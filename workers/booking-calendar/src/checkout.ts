@@ -3,6 +3,7 @@ import { CABIN_CONFIG } from '../../../src/environments/cabin-config';
 import {
   claimCheckoutIdempotency,
   completeCheckoutIdempotency,
+  indeterminateCheckoutIdempotency,
   releaseCheckoutIdempotency,
 } from './booking-coordinator';
 import {
@@ -162,11 +163,14 @@ export async function createBookingCheckout(
     );
   }
 
+  let checkoutSubmitted = false;
+
   try {
     const validatedRaw = await client.cartValidate({ items });
     const validated = assertCartValidateResponse(submittedIds, validatedRaw);
     assertCartItemsValid(validated);
 
+    checkoutSubmitted = true;
     const confirmation = await withTimeout(
       client.cartCheckout({ items }),
       UPSTREAM_TIMEOUT_MS,
@@ -193,9 +197,34 @@ export async function createBookingCheckout(
 
     return result;
   } catch (error) {
+    if (checkoutOutcomeUncertain(error, checkoutSubmitted)) {
+      await indeterminateCheckoutIdempotency(env, scopeKey, fingerprint);
+      throw new HttpError(
+        503,
+        'Checkout outcome is indeterminate after an upstream error. Contact the host before retrying.',
+      );
+    }
+
     await releaseCheckoutIdempotency(env, scopeKey, fingerprint);
     throw error;
   }
+}
+
+/** True when cart-checkout may have created a booking and we must not release the idempotency claim. */
+function checkoutOutcomeUncertain(error: unknown, checkoutSubmitted: boolean): boolean {
+  if (!checkoutSubmitted) {
+    return false;
+  }
+
+  if (error instanceof Error && error.message.includes('timed out')) {
+    return true;
+  }
+
+  if (error instanceof HttpError) {
+    return error.status >= 500;
+  }
+
+  return true;
 }
 
 async function withTimeout<T>(promise: Promise<T>, ms: number, message: string): Promise<T> {

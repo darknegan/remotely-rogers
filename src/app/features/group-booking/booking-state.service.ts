@@ -533,6 +533,8 @@ export class BookingStateService {
             this.checkoutReference.set(response.reference);
           }
 
+          this.api.resetCheckoutIdempotencyKey();
+
           const paymentUrl = response.paymentUrl ?? response.url;
           if (typeof window !== 'undefined' && paymentUrl) {
             window.location.assign(paymentUrl);

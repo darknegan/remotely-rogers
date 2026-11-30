@@ -1,12 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { createBookingCheckout } from './checkout';
-import { BookingmoodClient } from './bookingmood-client';
+import { BookingmoodClient, HttpError } from './bookingmood-client';
 
 vi.mock('./booking-coordinator', () => ({
   claimCheckoutIdempotency: vi.fn(),
   completeCheckoutIdempotency: vi.fn(),
   releaseCheckoutIdempotency: vi.fn(),
+  indeterminateCheckoutIdempotency: vi.fn(),
 }));
 
 vi.mock('./booking-status-coordinator', () => ({
@@ -20,12 +21,32 @@ vi.mock('./booking-reference-map', () => ({
 import {
   claimCheckoutIdempotency,
   completeCheckoutIdempotency,
+  indeterminateCheckoutIdempotency,
   releaseCheckoutIdempotency,
 } from './booking-coordinator';
 
 const PRODUCT = '11111111-1111-4111-8111-111111111111';
 const CAPACITY = '22222222-2222-4222-8222-222222222222';
 const SERVICE = '33333333-3333-4333-8333-333333333333';
+
+const checkoutRequest = {
+  guest: { firstName: 'A', lastName: 'B', email: 'a@example.com' },
+  adults: 2,
+  cabins: [{ cabinId: 1, arrival: '2026-07-01', departure: '2026-07-03' }],
+};
+
+const openAvailability = {
+  product_id: PRODUCT,
+  intervals: [{ start: '2026-07-01T00:00', end: '2026-07-05T00:00', status: 'available' }],
+};
+
+const validCartRow = {
+  id: 'cabin-1',
+  valid: true,
+  availabilityMatch: true,
+  occupancyMatch: true,
+  price: { currency: 'USD', subtotal: 10000, tax: 0, total: 10000, deposit: 0 },
+};
 
 const env = {
   ASSETS: {} as Fetcher,
@@ -48,6 +69,7 @@ describe('createBookingCheckout', () => {
     vi.mocked(claimCheckoutIdempotency).mockResolvedValue({ status: 'claimed', fingerprint: 'fp' });
     vi.mocked(completeCheckoutIdempotency).mockResolvedValue(true);
     vi.mocked(releaseCheckoutIdempotency).mockResolvedValue(true);
+    vi.mocked(indeterminateCheckoutIdempotency).mockResolvedValue(true);
   });
 
   it('rejects before validate when booking writes are disabled', async () => {
@@ -171,5 +193,111 @@ describe('createBookingCheckout', () => {
 
     expect(result.paymentUrl).toBe('https://www.bookingmood.com/pay/abc');
     expect(result.reference).toBe('REF123');
+  });
+
+  it('marks checkout indeterminate after cart-checkout timeout and blocks duplicate upstream checkout', async () => {
+    const client = {
+      getAvailability: vi.fn().mockResolvedValue([openAvailability]),
+      cartValidate: vi.fn().mockResolvedValue([validCartRow]),
+      cartCheckout: vi.fn(
+        () =>
+          new Promise((_resolve, reject) => {
+            setTimeout(() => reject(new Error('Bookingmood cart-checkout timed out.')), 15);
+          }),
+      ),
+    } as unknown as BookingmoodClient;
+
+    await expect(
+      createBookingCheckout(checkoutRequest, client, env, 'https://example.com', 'timeout-key'),
+    ).rejects.toMatchObject({
+      status: 503,
+      message: expect.stringContaining('Contact the host'),
+    });
+    expect(indeterminateCheckoutIdempotency).toHaveBeenCalled();
+    expect(releaseCheckoutIdempotency).not.toHaveBeenCalled();
+    expect(client.cartCheckout).toHaveBeenCalledTimes(1);
+
+    vi.mocked(claimCheckoutIdempotency).mockResolvedValue({
+      status: 'indeterminate',
+      fingerprint: 'fp',
+    });
+
+    await expect(
+      createBookingCheckout(checkoutRequest, client, env, 'https://example.com', 'timeout-key'),
+    ).rejects.toMatchObject({
+      status: 503,
+      message: expect.stringContaining('Contact the host'),
+    });
+    expect(client.cartCheckout).toHaveBeenCalledTimes(1);
+  });
+
+  it('marks checkout indeterminate after cart-checkout 5xx and blocks duplicate upstream checkout', async () => {
+    const client = {
+      getAvailability: vi.fn().mockResolvedValue([openAvailability]),
+      cartValidate: vi.fn().mockResolvedValue([validCartRow]),
+      cartCheckout: vi.fn().mockRejectedValue(new HttpError(502, 'Bookingmood checkout failed.')),
+    } as unknown as BookingmoodClient;
+
+    await expect(
+      createBookingCheckout(checkoutRequest, client, env, 'https://example.com', 'five-xx-key'),
+    ).rejects.toMatchObject({
+      status: 503,
+      message: expect.stringContaining('Contact the host'),
+    });
+    expect(indeterminateCheckoutIdempotency).toHaveBeenCalled();
+    expect(releaseCheckoutIdempotency).not.toHaveBeenCalled();
+    expect(client.cartCheckout).toHaveBeenCalledTimes(1);
+
+    vi.mocked(claimCheckoutIdempotency).mockResolvedValue({
+      status: 'indeterminate',
+      fingerprint: 'fp',
+    });
+
+    await expect(
+      createBookingCheckout(checkoutRequest, client, env, 'https://example.com', 'five-xx-key'),
+    ).rejects.toMatchObject({
+      status: 503,
+      message: expect.stringContaining('Contact the host'),
+    });
+    expect(client.cartCheckout).toHaveBeenCalledTimes(1);
+  });
+
+  it('releases idempotency on cart validate failure and allows a successful retry', async () => {
+    const client = {
+      getAvailability: vi.fn().mockResolvedValue([openAvailability]),
+      cartValidate: vi
+        .fn()
+        .mockResolvedValueOnce([
+          {
+            id: 'cabin-1',
+            valid: false,
+            availabilityMatch: false,
+            occupancyMatch: true,
+          },
+        ])
+        .mockResolvedValueOnce([validCartRow]),
+      cartCheckout: vi.fn().mockResolvedValue({
+        booking_id: 'booking-1',
+        reference: 'REF123',
+        payment_url: 'https://www.bookingmood.com/pay/abc',
+      }),
+    } as unknown as BookingmoodClient;
+
+    await expect(
+      createBookingCheckout(checkoutRequest, client, env, 'https://example.com', 'retry-key'),
+    ).rejects.toMatchObject({ status: 409 });
+    expect(releaseCheckoutIdempotency).toHaveBeenCalledTimes(1);
+    expect(indeterminateCheckoutIdempotency).not.toHaveBeenCalled();
+    expect(client.cartCheckout).not.toHaveBeenCalled();
+
+    const result = await createBookingCheckout(
+      checkoutRequest,
+      client,
+      env,
+      'https://example.com',
+      'retry-key',
+    );
+    expect(result.reference).toBe('REF123');
+    expect(client.cartCheckout).toHaveBeenCalledTimes(1);
   });
 });
