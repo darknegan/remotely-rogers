@@ -23,7 +23,7 @@
       <p>{{ state.error() }}</p>
       <button type="button" class="rr-btn rr-btn--ghost" (click)="state.loadChannel()">Retry</button>
     </div>
-  } @else if (state.loading()) {
+  } @else if (state.showInitialPageSkeleton()) {
     <div class="rr-custom-group__skeleton-page" aria-busy="true" aria-live="polite">
       <div class="rr-custom-group__skeleton-page-inner">
         <div class="rr-custom-group__skeleton-spinner"></div>
@@ -43,6 +43,9 @@
         <app-booking-calendar (daySelected)="state.refreshWorkerQuotes()" />
 
         <h3>Select cabins</h3>
+        @if (!state.checkIn() || !state.checkOut()) {
+          <p class="rr-cabin-pick-hint">Pick dates to choose cabins.</p>
+        }
         <ul class="rr-cabin-pick-list">
           @for (cabin of cabins; track cabin.id) {
             @if (productIdForCabin(cabin.id); as pid) {

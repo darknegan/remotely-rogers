@@ -24,6 +24,9 @@ export class BookingCalendar {
   );
 
   readonly weeks = computed(() => {
+    void this.state.checkIn();
+    void this.state.checkOut();
+    void this.state.rangeConflictError();
     const monthStart = this.state.calendarMonth();
     const first = new Date(monthStart.getFullYear(), monthStart.getMonth(), 1);
     const gridStart = addDays(first, -first.getDay());
@@ -46,23 +49,37 @@ export class BookingCalendar {
     return weeks;
   });
 
+  /** Past / reserved / closed nights cannot start a new stay (mock check-in rules). */
+  private blockedForNewCheckIn(kind: CalendarDayKind, date: Date): boolean {
+    if (kind === 'past') {
+      return true;
+    }
+    const blockKind =
+      this.state.calendarBlockDayMap()[toDateKey(startOfDay(date))] ??
+      (kind === 'reserved' || kind === 'closed' ? kind : 'available');
+    return blockKind === 'reserved' || blockKind === 'closed';
+  }
+
   dayIsDisabled(kind: CalendarDayKind, date: Date): boolean {
     if (this.disabled() || kind === 'past') {
       return true;
     }
-    if (kind !== 'reserved' && kind !== 'closed') {
-      return false;
-    }
+
+    const normalized = startOfDay(date);
+    const blocked = this.blockedForNewCheckIn(kind, date);
 
     const checkIn = this.state.checkIn();
     const checkOut = this.state.checkOut();
     if (!checkIn || checkOut) {
+      return blocked;
+    }
+
+    if (normalized <= checkIn) {
       return true;
     }
 
-    const normalized = startOfDay(date);
-    if (normalized <= checkIn) {
-      return true;
+    if (!blocked) {
+      return false;
     }
 
     const firstBlocked = this.firstBlockedDayAfterCheckIn();
@@ -75,9 +92,10 @@ export class BookingCalendar {
       return null;
     }
 
+    const blocks = this.state.calendarBlockDayMap();
     let cursor = addDays(checkIn, 1);
     for (let step = 0; step < 400; step++) {
-      const kind = this.state.calendarDayMap()[toDateKey(cursor)];
+      const kind = blocks[toDateKey(cursor)];
       if (kind === 'reserved' || kind === 'closed') {
         return startOfDay(cursor);
       }
@@ -95,11 +113,23 @@ export class BookingCalendar {
     }
 
     const normalized = startOfDay(date);
+    const key = toDateKey(normalized);
+    const displayKind = this.state.calendarDayMap()[key] ?? 'available';
+
     const checkIn = this.state.checkIn();
     const checkOut = this.state.checkOut();
+    const restarting =
+      Boolean(this.state.rangeConflictError()) || !checkIn || Boolean(checkOut);
 
-    if (this.state.rangeConflictError() || !checkIn || checkOut) {
+    if (restarting) {
+      if (this.blockedForNewCheckIn(displayKind, date)) {
+        return;
+      }
       this.state.beginDateSelection(normalized);
+      return;
+    }
+
+    if (this.dayIsDisabled(displayKind, date)) {
       return;
     }
 

@@ -53,31 +53,51 @@ export function buildDayKinds(
   }
 
   if (range) {
-    const checkInKey = toDateKey(range.checkIn);
-    const checkOutKey = toDateKey(range.checkOut);
-
-    for (let cursor = startOfDay(range.checkIn); cursor < range.checkOut; cursor = addDays(cursor, 1)) {
-      const key = toDateKey(cursor);
-      if (!(key in days)) {
-        continue;
-      }
-      const base = days[key];
-      if (base === 'reserved' || base === 'closed' || base === 'past') {
-        continue;
-      }
-      days[key] = key === checkInKey ? 'selected-endpoint' : 'in-stay';
-    }
-
-    const checkoutDay = startOfDay(range.checkOut);
-    if (checkoutDay >= visibleStart && checkoutDay < visibleEnd) {
-      const base = days[checkOutKey];
-      if (base !== 'past') {
-        days[checkOutKey] = 'selected-endpoint';
-      }
-    }
+    return paintStayRangeSelection(days, range, visibleStart, visibleEnd);
   }
 
   return days;
+}
+
+/** Apply mock 01 check-in / in-stay / check-out highlighting on an availability map. */
+export function paintStayRangeSelection(
+  days: Record<string, CalendarDayKind>,
+  range: StayRange,
+  visibleStart: Date,
+  visibleEnd: Date,
+): Record<string, CalendarDayKind> {
+  const next = { ...days };
+  const checkInKey = toDateKey(range.checkIn);
+  const checkOutKey = toDateKey(range.checkOut);
+
+  for (let cursor = startOfDay(range.checkIn); cursor < range.checkOut; cursor = addDays(cursor, 1)) {
+    const key = toDateKey(cursor);
+    if (!(key in next)) {
+      continue;
+    }
+    const base = next[key];
+    if (base === 'reserved' || base === 'closed' || base === 'past') {
+      continue;
+    }
+    next[key] = key === checkInKey ? 'selected-endpoint' : 'in-stay';
+  }
+
+  const checkoutDay = startOfDay(range.checkOut);
+  if (checkoutDay >= visibleStart && checkoutDay < visibleEnd) {
+    const base = next[checkOutKey];
+    if (base !== 'past') {
+      next[checkOutKey] = 'selected-endpoint';
+    }
+  }
+
+  if (checkInKey === checkOutKey && checkOutKey in next) {
+    const base = next[checkInKey];
+    if (base !== 'past' && base !== 'reserved' && base !== 'closed') {
+      next[checkInKey] = 'selected-endpoint';
+    }
+  }
+
+  return next;
 }
 
 export function isReservedNight(date: Date, events: BookingmoodChannelEvent[] | undefined): boolean {
@@ -213,6 +233,9 @@ export function overlayWorkerDayStatuses(
   const next = { ...kinds };
   for (const [key, status] of Object.entries(days)) {
     if (status === 'available' || !(key in next) || next[key] === 'past') {
+      continue;
+    }
+    if (next[key] === 'selected-endpoint' || next[key] === 'in-stay') {
       continue;
     }
     next[key] = 'reserved';

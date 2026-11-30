@@ -15,6 +15,10 @@ class BookingChannelStateStub {
     return {};
   }
 
+  calendarBlockDayMap(): Record<string, string> {
+    return {};
+  }
+
   beginDateSelection(checkIn: Date): void {
     this.checkIn.set(checkIn);
     this.checkOut.set(null);
