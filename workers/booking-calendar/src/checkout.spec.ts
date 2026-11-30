@@ -7,6 +7,7 @@ vi.mock('./booking-coordinator', () => ({
   claimCheckoutIdempotency: vi.fn(),
   completeCheckoutIdempotency: vi.fn(),
   indeterminateCheckoutIdempotency: vi.fn(),
+  releaseCheckoutIdempotency: vi.fn(),
 }));
 
 vi.mock('./booking-status-coordinator', () => ({
@@ -20,6 +21,7 @@ vi.mock('./booking-reference-map', () => ({
 import {
   claimCheckoutIdempotency,
   completeCheckoutIdempotency,
+  releaseCheckoutIdempotency,
 } from './booking-coordinator';
 
 const PRODUCT = '11111111-1111-4111-8111-111111111111';
@@ -45,6 +47,7 @@ describe('createBookingCheckout', () => {
   beforeEach(() => {
     vi.mocked(claimCheckoutIdempotency).mockResolvedValue({ status: 'claimed', fingerprint: 'fp' });
     vi.mocked(completeCheckoutIdempotency).mockResolvedValue(true);
+    vi.mocked(releaseCheckoutIdempotency).mockResolvedValue(true);
   });
 
   it('rejects before validate when booking writes are disabled', async () => {
@@ -144,5 +147,34 @@ describe('createBookingCheckout', () => {
 
     expect(result.paymentUrl).toBe('https://www.bookingmood.com/pay/abc');
     expect(result.reference).toBe('REF123');
+  });
+
+  it('uses performSync on checkout range check and releases idempotency when sync fails', async () => {
+    const client = {
+      getAvailability: vi.fn().mockRejectedValue(new Error('ical sync failed')),
+      cartValidate: vi.fn(),
+      cartCheckout: vi.fn(),
+    } as unknown as BookingmoodClient;
+
+    await expect(
+      createBookingCheckout(
+        {
+          guest: { firstName: 'A', lastName: 'B', email: 'a@example.com' },
+          adults: 2,
+          cabins: [{ cabinId: 1, arrival: '2026-07-01', departure: '2026-07-03' }],
+        },
+        client,
+        env,
+        'https://example.com',
+      ),
+    ).rejects.toMatchObject({ status: 409 });
+
+    expect(client.getAvailability).toHaveBeenCalledWith({
+      productIds: [PRODUCT],
+      performSync: true,
+    });
+    expect(releaseCheckoutIdempotency).toHaveBeenCalled();
+    expect(client.cartValidate).not.toHaveBeenCalled();
+    expect(client.cartCheckout).not.toHaveBeenCalled();
   });
 });

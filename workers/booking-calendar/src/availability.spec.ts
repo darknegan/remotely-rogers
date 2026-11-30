@@ -276,6 +276,41 @@ describe('buildAvailabilityResponse', () => {
     expect(client.search).toHaveBeenCalledWith(expect.objectContaining({ occupancy: {} }));
     expect(client.cartValidate).toHaveBeenCalled();
   });
+
+  it('marks a stay unavailable when imported booked nights fall inside the search window', async () => {
+    const client = {
+      getAvailability: vi.fn().mockResolvedValue([
+        {
+          product_id: PRODUCT,
+          intervals: [
+            { start: '2026-11-12T00:00', end: '2026-11-13T00:00', status: 'available' },
+            { start: '2026-11-13T00:00', end: '2026-11-16T00:00', status: 'booked' },
+            { start: '2026-11-16T00:00', end: '2026-11-18T00:00', status: 'available' },
+          ],
+        },
+      ]),
+      search: vi.fn().mockResolvedValue([]),
+      listCapacityGroups: vi.fn(),
+      cartValidate: vi.fn(),
+    } as unknown as BookingmoodClient;
+
+    const result = await buildAvailabilityResponse(
+      { arrival: '2026-11-13', departure: '2026-11-16', adults: 2 },
+      client,
+      env(),
+      'https://example.com',
+    );
+
+    const blackGum = result.cabins.find((cabin) => cabin.cabinId === 1)!;
+    expect(blackGum.days['2026-11-13']).toBe('booked');
+    expect(blackGum.days['2026-11-14']).toBe('booked');
+    expect(blackGum.days['2026-11-15']).toBe('booked');
+    expect(blackGum.available).toBe(false);
+    expect(client.getAvailability).toHaveBeenCalledWith({
+      productIds: [PRODUCT],
+      performSync: true,
+    });
+  });
 });
 
 describe('isCabinRangeAvailable', () => {
@@ -314,5 +349,25 @@ describe('isCabinRangeAvailable', () => {
       performSync: true,
     });
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('refuses the range when performSync fails instead of throwing', async () => {
+    const client = {
+      getAvailability: vi.fn().mockRejectedValue(new Error('ical sync failed')),
+    } as unknown as BookingmoodClient;
+
+    const open = await isCabinRangeAvailable(
+      client,
+      env(),
+      1,
+      '2026-11-13',
+      '2026-11-16',
+    );
+
+    expect(open).toBe(false);
+    expect(client.getAvailability).toHaveBeenCalledWith({
+      productIds: [PRODUCT],
+      performSync: true,
+    });
   });
 });

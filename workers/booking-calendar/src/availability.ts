@@ -222,7 +222,18 @@ export async function isCabinRangeAvailable(
     return false;
   }
 
-  const rows = await client.getAvailability({ productIds: [productId], performSync: true });
+  let rows: Awaited<ReturnType<BookingmoodClient['getAvailability']>>;
+  try {
+    rows = await client.getAvailability({ productIds: [productId], performSync: true });
+  } catch (error) {
+    console.error('bookingmood_range_availability_sync_failed', {
+      cabinId,
+      productId,
+      message: error instanceof Error ? error.message : String(error),
+    });
+    return false;
+  }
+
   const nights = eachNight(parseDateKey(arrival), parseDateKey(departure));
   const days = mapAvailabilityRowsToDays(rows, productId, nights);
   return isStayAvailable(days, arrival, departure);

@@ -474,9 +474,13 @@ git commit -m "docs: drop the temporary Airbnb calendar preview"
 
 ### Task 3: Point the deployed Worker at the product map, then remove the old secrets
 
+> **Post-merge ops only — needs Drake's explicit approval.** Nothing in this section is for cloud agents to run as written. Run these steps from a human-controlled terminal after Tasks 1–2 land on `main`.
+
 This task is done after Tasks 1 and 2 are deployed. Do not commit secret values. Do not run `wrangler secret delete` before the new Worker is serving Bookingmood nights.
 
 **Files:** none. Cloudflare secrets and the local gitignored `.dev.vars` only.
+
+**Note:** A stray `AIRBNB_PREVIEW_ENABLED=true` **secret** no longer disables booking writes. The iCal path ignores Airbnb preview env; `bookingEnabled` follows `BOOKINGMOOD_*` bindings only. The var was removed in Task 2 — only delete obsolete secrets after Step 3 passes.
 
 **Interfaces:**
 - Consumes: the deployed Worker from Tasks 1 and 2, and the six live Bookingmood product ids below.
@@ -505,19 +509,28 @@ Paste the existing Rentals by Hong Davis API key when prompted for the first sec
 
 In local `.dev.vars` (gitignored), set the same two values and delete any `AIRBNB_PREVIEW_ENABLED`, `AIRBNB_LISTING_MAP`, `AIRBNB_WEB_API_KEY`, and `AIRBNB_PREVIEW_UPSTREAM` lines.
 
-- [ ] **Step 2: Deploy the booking Worker**
+- [ ] **Step 2: Deploy the booking Worker** (Drake only — not agent-automatable)
 
 ```bash
-npm run deploy:booking-worker
+npm run build:booking-worker
+npx wrangler deploy -c wrangler.jsonc
 ```
 
 Expected: Wrangler reports a successful deploy of `remotely-rogers-booking`.
 
-- [ ] **Step 3: Check a known Airbnb stay on the live calendar**
+- [ ] **Step 3: Check a known Airbnb stay on the live calendar** (read-only curl — Drake only after Step 2)
+
+**Reviewer's pre-deploy checklist**
+
+1. Confirm all six Bookingmood iCal imports are current in the Rentals by Hong Davis account.
+2. Confirm `BOOKINGMOOD_PRODUCT_MAP` is set on production and test Workers (production may already have it and the capacity group).
+3. After deploy, run the read-only availability curl below — Black Gum **Nov 13–15, 2026** must show `booked` nights and `available: false` for that stay.
+4. Only then delete the unused `AIRBNB_*` secrets (Step 4). Do not delete secrets before Step 3 matches.
 
 Black Gum's imported feed has a confirmed stay November 13–16, 2026 (departure exclusive, so the nights are the 13th, 14th, and 15th).
 
 ```bash
+# Read-only verification against the production workers.dev host — run manually after deploy; do not run from agents.
 curl -s -X POST https://remotely-rogers-booking.drakedavisdev.workers.dev/api/availability \
   -H 'content-type: application/json' \
   -H 'origin: https://remotelyrogers.com' \
@@ -534,11 +547,12 @@ Then open `https://remotely-rogers-booking.drakedavisdev.workers.dev/group-booki
 
 If cabin 1 is `unconfigured`, stop. The product map secret did not apply. Do not delete the Airbnb secrets.
 
-- [ ] **Step 4: Delete the unused Airbnb secrets**
+- [ ] **Step 4: Delete the unused Airbnb secrets** (Drake only — production `wrangler`; not agent-automatable)
 
-Only after Step 3 matches. These secrets are unused by the new code. Deleting them first would matter only if you rolled back to the preview build.
+Only after Step 3 matches. These secrets are unused by the new code. Deleting them first would matter only if you rolled back to the preview build. `AIRBNB_PREVIEW_ENABLED` is a **var** in old configs, not a secret — Step 4 targets stale **secrets** only.
 
 ```bash
+# Production Cloudflare — explicit human approval required.
 npx wrangler secret delete AIRBNB_PREVIEW_ENABLED
 npx wrangler secret delete AIRBNB_WEB_API_KEY
 ```

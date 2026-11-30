@@ -4,6 +4,7 @@ import {
   claimCheckoutIdempotency,
   completeCheckoutIdempotency,
   indeterminateCheckoutIdempotency,
+  releaseCheckoutIdempotency,
 } from './booking-coordinator';
 import {
   buildGuestFormValues,
@@ -146,6 +147,7 @@ export async function createBookingCheckout(
   }
 
   if (unavailable.length > 0) {
+    await releaseCheckoutIdempotency(env, scopeKey, fingerprint);
     throw new HttpError(
       409,
       `Some cabins are no longer available: ${unavailable.join(', ')}.`,

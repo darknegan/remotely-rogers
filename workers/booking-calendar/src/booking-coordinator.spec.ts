@@ -73,6 +73,32 @@ describe('BookingCoordinator idempotency', () => {
 
     expect((await response.json()).status).toBe('indeterminate');
   });
+
+  it('releases a pending claim so checkout can be retried', async () => {
+    const coordinator = new BookingCoordinator({ storage: new MemoryStorage() } as DurableObjectState, {});
+    await coordinator.fetch(
+      new Request('https://coordinator/idempotency/claim', {
+        method: 'POST',
+        body: JSON.stringify({ scopeKey: 'scope-release', fingerprint: 'fp-r' }),
+      }),
+    );
+
+    const released = await coordinator.fetch(
+      new Request('https://coordinator/idempotency/release', {
+        method: 'POST',
+        body: JSON.stringify({ scopeKey: 'scope-release', fingerprint: 'fp-r' }),
+      }),
+    );
+    expect((await released.json()).ok).toBe(true);
+
+    const reclaim = await coordinator.fetch(
+      new Request('https://coordinator/idempotency/claim', {
+        method: 'POST',
+        body: JSON.stringify({ scopeKey: 'scope-release', fingerprint: 'fp-r' }),
+      }),
+    );
+    expect((await reclaim.json()).status).toBe('claimed');
+  });
 });
 
 describe('BookingCoordinator public status', () => {
