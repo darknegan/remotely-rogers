@@ -1,6 +1,6 @@
 import { Injectable, computed, effect, inject, signal } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
-import { finalize } from 'rxjs';
+import { finalize, take } from 'rxjs';
 
 import { BookingApiService } from '../../core/services/booking-api.service';
 import {
@@ -39,6 +39,7 @@ interface PendingCellSelection {
 
 interface PersistedCart {
   guestCount: number;
+  cabinGuestCounts?: Record<string, number>;
   cabinSelections: Record<string, { cabinId: number; arrival: string; departure: string }>;
   availabilityMap: Record<number, CabinAvailability>;
 }
@@ -55,6 +56,8 @@ export class BookingStateService {
   readonly viewStartDate = signal<Date | null>(null);
   readonly viewDayCount = signal(DEFAULT_VIEW_DAYS);
   readonly guestCount = signal(2);
+  /** Per-cabin guest counts from custom channel occupancy (falls back to shared guestCount). */
+  readonly cabinGuestCounts = signal<Record<number, number>>({});
   readonly availabilityMap = signal<Record<number, CabinAvailability>>({});
   readonly cabinSelections = signal<Record<number, CabinSelection>>({});
   readonly pendingSelection = signal<PendingCellSelection | null>(null);
@@ -66,9 +69,12 @@ export class BookingStateService {
   readonly checkoutLoading = signal(false);
   readonly checkoutError = signal<string | null>(null);
   readonly checkoutReference = signal<string | null>(null);
-  readonly bookingEnabled = signal(false);
+  /** `true` / `false` only after an availability response; `null` while unknown (loading or never fetched). */
+  readonly bookingEnabled = signal<boolean | null>(null);
   readonly bookingStatus = signal<BookingStatusResponse | null>(null);
   readonly nextOpenLabels = signal<Record<number, string>>({});
+  /** Set when session cart lines were dropped or corrected after revalidation. */
+  readonly savedCartAdjusted = signal(false);
   /** Stay dates from the cabins listing bar (checkout-exclusive). */
   readonly listingStayRange = signal<DateRange | null>(null);
   private readonly listingQuotes = signal<Record<number, CabinAvailability>>({});
@@ -126,6 +132,7 @@ export class BookingStateService {
           cabin,
           selection,
           nights,
+          guests: this.cabinGuestCounts()[cabin.id] ?? this.guestCount(),
           totalPrice: nightsTotal + (quote?.cleaningFee ?? 0),
           currency: quote?.currency ?? 'USD',
         };
@@ -136,13 +143,29 @@ export class BookingStateService {
     this.cartItems().reduce((sum, item) => sum + item.totalPrice, 0),
   );
 
-  /** Open the checkout page. Payment itself still requires booking writes. */
+  readonly cartMinStayError = computed(() => {
+    const min = this.config.minNights;
+    for (const item of this.cartItems()) {
+      if (item.nights < min) {
+        return `Minimum stay is ${min} nights per cabin.`;
+      }
+    }
+    return null;
+  });
+
+  /** Mirrors Worker availability when writes are explicitly off (`bookingEnabled === false`). */
+  readonly reservationsOff = computed(() => this.bookingEnabled() === false);
+
+  readonly checkoutBlockedByWorker = computed(() => this.bookingEnabled() === false);
+
+  /** Cart is ready to open checkout (does not treat loading/error as write-disabled). */
   readonly canContinue = computed(
-    () => this.cartItems().length > 0 && !this.loading() && !this.dateError(),
+    () =>
+      this.cartItems().length > 0 && !this.dateError() && !this.cartMinStayError(),
   );
 
   readonly canCheckout = computed(
-    () => this.bookingEnabled() && this.canContinue(),
+    () => this.bookingEnabled() === true && this.canContinue(),
   );
 
   constructor() {
@@ -341,7 +364,11 @@ export class BookingStateService {
       .pipe(finalize(() => this.loading.set(false)))
       .subscribe({
         next: (response) => {
-          this.bookingEnabled.set(response.bookingEnabled === true);
+          if (response.bookingEnabled === true) {
+            this.bookingEnabled.set(true);
+          } else if (response.bookingEnabled === false) {
+            this.bookingEnabled.set(false);
+          }
           const map: Record<number, CabinAvailability> = {};
           for (const cabin of response.cabins) {
             map[cabin.cabinId] = cabin;
@@ -351,7 +378,6 @@ export class BookingStateService {
         },
         error: () => {
           this.error.set('Availability unavailable. Please try again later.');
-          this.bookingEnabled.set(false);
           this.availabilityMap.set({});
         },
       });
@@ -373,6 +399,20 @@ export class BookingStateService {
     }
 
     if (!existing) {
+      const pending = this.pendingSelection();
+      if (pending?.cabinId === cabinId && toDateKey(pending.arrival) !== toDateKey(normalized)) {
+        const anchor = startOfDay(pending.arrival);
+        const gapDays = Math.abs(differenceInCalendarDays(anchor, normalized));
+
+        if (gapDays >= 1 && gapDays <= MAX_AUTO_FILL_GAP_DAYS) {
+          const rangeStart = anchor <= normalized ? anchor : normalized;
+          const rangeEnd = anchor <= normalized ? normalized : anchor;
+          this.applySelection(cabinId, rangeStart, rangeEnd);
+          this.pendingSelection.set({ cabinId, arrival: normalized });
+          return;
+        }
+      }
+
       this.applySelection(cabinId, normalized, normalized, { merge: false });
       this.pendingSelection.set({ cabinId, arrival: normalized });
       return;
@@ -469,7 +509,7 @@ export class BookingStateService {
   }
 
   submitCheckout(guest: GuestDetails): void {
-    if (!this.bookingEnabled() || this.cartItems().length === 0 || this.checkoutLoading()) {
+    if (this.bookingEnabled() !== true || this.cartItems().length === 0 || this.checkoutLoading()) {
       return;
     }
 
@@ -582,6 +622,13 @@ export class BookingStateService {
       return;
     }
 
+    if (nightCount(arrival, departure) < this.config.minNights) {
+      this.selectionError.set(`Minimum stay is ${this.config.minNights} nights per cabin.`);
+      return;
+    }
+
+    this.selectionError.set(null);
+
     this.cabinSelections.update((current) => ({
       ...current,
       [cabinId]: { cabinId, arrival, departure },
@@ -644,6 +691,93 @@ export class BookingStateService {
     });
   }
 
+  /** Drop or fix session cart lines that no longer match availability, guests, or min-stay. */
+  revalidateSavedCart(onComplete?: () => void): void {
+    const selections = this.cabinSelections();
+    const cabinIds = Object.keys(selections).map(Number).filter(Number.isFinite);
+    if (cabinIds.length === 0) {
+      onComplete?.();
+      return;
+    }
+
+    const first = selections[cabinIds[0]!];
+    if (!first) {
+      onComplete?.();
+      return;
+    }
+
+    const min = this.config.minNights;
+    const initialGuestTotal = this.guestCount();
+    this.api
+      .fetchAvailability({
+        arrival: toDateKey(first.arrival),
+        departure: toDateKey(first.departure),
+        adults: Math.max(1, this.guestCount()),
+      })
+      .pipe(take(1))
+      .subscribe({
+        next: (response) => {
+          this.bookingEnabled.set(response.bookingEnabled ?? null);
+          const quotes = Object.fromEntries(response.cabins.map((row) => [row.cabinId, row]));
+          this.availabilityMap.set(quotes);
+
+          const nextSelections: Record<number, CabinSelection> = {};
+          const nextGuestCounts: Record<number, number> = {};
+          let guestTotal = 0;
+
+          for (const cabinId of cabinIds) {
+            const selection = selections[cabinId];
+            if (!selection) {
+              continue;
+            }
+            if (nightCount(selection.arrival, selection.departure) < min) {
+              continue;
+            }
+            if (
+              selection.arrival.getTime() !== first.arrival.getTime() ||
+              selection.departure.getTime() !== first.departure.getTime()
+            ) {
+              continue;
+            }
+            if (!this.isRangeAvailable(cabinId, selection.arrival, selection.departure)) {
+              continue;
+            }
+            const quote = quotes[cabinId];
+            if (!quote?.available) {
+              continue;
+            }
+
+            nextSelections[cabinId] = selection;
+            const guests = Math.max(1, this.cabinGuestCounts()[cabinId] ?? this.guestCount());
+            nextGuestCounts[cabinId] = guests;
+            guestTotal += guests;
+          }
+
+          this.cabinSelections.set(nextSelections);
+          this.cabinGuestCounts.set(nextGuestCounts);
+          if (guestTotal > 0) {
+            this.guestCount.set(guestTotal);
+          } else if (Object.keys(nextSelections).length === 0) {
+            this.guestCount.set(2);
+          }
+
+          const trimmed =
+            Object.keys(nextSelections).length < cabinIds.length ||
+            (guestTotal > 0 && guestTotal !== initialGuestTotal && cabinIds.length > 0);
+          if (trimmed) {
+            this.savedCartAdjusted.set(true);
+          }
+          onComplete?.();
+        },
+        error: () => {
+          this.cabinSelections.set({});
+          this.cabinGuestCounts.set({});
+          this.guestCount.set(2);
+          onComplete?.();
+        },
+      });
+  }
+
   private hydrateCart(): void {
     if (typeof sessionStorage === 'undefined') {
       return;
@@ -658,6 +792,17 @@ export class BookingStateService {
       const parsed = JSON.parse(raw) as PersistedCart;
       if (typeof parsed.guestCount === 'number') {
         this.guestCount.set(parsed.guestCount);
+      }
+
+      if (parsed.cabinGuestCounts && typeof parsed.cabinGuestCounts === 'object') {
+        const counts: Record<number, number> = {};
+        for (const [id, count] of Object.entries(parsed.cabinGuestCounts)) {
+          const cabinId = Number(id);
+          if (Number.isFinite(cabinId) && typeof count === 'number') {
+            counts[cabinId] = count;
+          }
+        }
+        this.cabinGuestCounts.set(counts);
       }
 
       if (parsed.availabilityMap && typeof parsed.availabilityMap === 'object') {
@@ -677,7 +822,14 @@ export class BookingStateService {
             departure: parseDateKey(selection.departure),
           };
         }
-        this.cabinSelections.set(next);
+        const min = this.config.minNights;
+        const filtered: Record<number, CabinSelection> = {};
+        for (const selection of Object.values(next)) {
+          if (nightCount(selection.arrival, selection.departure) >= min) {
+            filtered[selection.cabinId] = selection;
+          }
+        }
+        this.cabinSelections.set(filtered);
       }
     } catch {
       sessionStorage.removeItem(CART_STORAGE_KEY);
@@ -691,6 +843,9 @@ export class BookingStateService {
 
     const payload: PersistedCart = {
       guestCount: this.guestCount(),
+      cabinGuestCounts: Object.fromEntries(
+        Object.entries(this.cabinGuestCounts()).map(([id, count]) => [String(id), count]),
+      ),
       availabilityMap: this.availabilityMap(),
       cabinSelections: Object.fromEntries(
         Object.entries(this.cabinSelections()).map(([id, selection]) => [

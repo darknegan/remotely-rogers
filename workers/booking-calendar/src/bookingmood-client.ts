@@ -14,14 +14,9 @@ export interface BookingmoodAvailabilityRow {
   }>;
 }
 
-export interface BookingmoodSearchResult {
-  productId: string;
-  match: boolean;
-  availability: BookingmoodIntervalStatus | null;
-  occupancyMatches: boolean;
-  optionsMatch: boolean;
-  price: { min: number; max: number } | null;
-}
+import type { NormalizedSearchResult } from './bookingmood-search';
+
+export type BookingmoodSearchResult = NormalizedSearchResult;
 
 export interface BookingmoodCartValidateItem {
   id: string;
@@ -57,6 +52,9 @@ export type BookingmoodFetch = (
   input: RequestInfo | URL,
   init?: RequestInit,
 ) => Promise<Response>;
+
+import { coerceCartValidateRows } from './bookingmood-cart-validate';
+import { normalizeSearchResults } from './bookingmood-search';
 
 const BASE = 'https://api.bookingmood.com/v1';
 
@@ -116,6 +114,62 @@ export class BookingmoodClient {
     return JSON.parse(text) as BookingmoodAvailabilityRow[];
   }
 
+  buildSearchRequestBody(body: {
+    interval: { start: string; end: string };
+    productIds: string[];
+    occupancy: Record<string, number>;
+    showBookedAs?: 'booked' | 'unavailable';
+    showClosedAs?: 'closed' | 'unavailable';
+    showPendingAs?: 'CONFIRMED' | 'TENTATIVE' | 'CANCELLED';
+  }): Record<string, unknown> {
+    return {
+      interval: body.interval,
+      product_ids: body.productIds,
+      occupancy: body.occupancy,
+      option_ids: [],
+      show_booked_as: body.showBookedAs ?? 'booked',
+      show_closed_as: body.showClosedAs ?? 'closed',
+      show_pending_as: body.showPendingAs ?? 'TENTATIVE',
+    };
+  }
+
+  buildCartValidateRequestBody(body: {
+    items: Array<{
+      id: string;
+      product_id: string;
+      interval: { start: string; end: string };
+      occupancy: Record<string, number>;
+      form_values: Record<string, BookingmoodFormValue>;
+    }>;
+    couponCodes?: string[];
+  }): Record<string, unknown> {
+    return {
+      coupon_codes: body.couponCodes ?? [],
+      items: body.items,
+    };
+  }
+
+  /** Live `JSON.parse(response.text())` from POST /search before normalization. */
+  async searchRaw(body: {
+    interval: { start: string; end: string };
+    productIds: string[];
+    occupancy: Record<string, number>;
+    showBookedAs?: 'booked' | 'unavailable';
+    showClosedAs?: 'closed' | 'unavailable';
+    showPendingAs?: 'CONFIRMED' | 'TENTATIVE' | 'CANCELLED';
+  }): Promise<unknown> {
+    const response = await this.request('/search', {
+      method: 'POST',
+      body: JSON.stringify(this.buildSearchRequestBody(body)),
+    });
+    const text = await response.text();
+    if (!response.ok) {
+      throw new Error(`Bookingmood search failed (${response.status}): ${text.slice(0, 200)}`);
+    }
+
+    return JSON.parse(text) as unknown;
+  }
+
   async search(body: {
     interval: { start: string; end: string };
     productIds: string[];
@@ -124,24 +178,55 @@ export class BookingmoodClient {
     showClosedAs?: 'closed' | 'unavailable';
     showPendingAs?: 'CONFIRMED' | 'TENTATIVE' | 'CANCELLED';
   }): Promise<BookingmoodSearchResult[]> {
-    const response = await this.request('/search', {
+    return normalizeSearchResults(await this.searchRaw(body));
+  }
+
+  /** Live `JSON.parse(response.text())` from POST /cart-validate before coercion. */
+  async cartValidateRaw(body: {
+    items: Array<{
+      id: string;
+      product_id: string;
+      interval: { start: string; end: string };
+      occupancy: Record<string, number>;
+      form_values: Record<string, BookingmoodFormValue>;
+    }>;
+    couponCodes?: string[];
+  }): Promise<unknown> {
+    const response = await this.request('/cart-validate', {
       method: 'POST',
-      body: JSON.stringify({
-        interval: body.interval,
-        product_ids: body.productIds,
-        occupancy: body.occupancy,
-        option_ids: [],
-        show_booked_as: body.showBookedAs ?? 'booked',
-        show_closed_as: body.showClosedAs ?? 'closed',
-        show_pending_as: body.showPendingAs ?? 'TENTATIVE',
-      }),
+      body: JSON.stringify(this.buildCartValidateRequestBody(body)),
     });
     const text = await response.text();
     if (!response.ok) {
-      throw new Error(`Bookingmood search failed (${response.status}): ${text.slice(0, 200)}`);
+      throw new Error(`Bookingmood cart-validate failed (${response.status}): ${text.slice(0, 200)}`);
     }
 
-    return JSON.parse(text) as BookingmoodSearchResult[];
+    return JSON.parse(text) as unknown;
+  }
+
+  async listCapacityGroups(): Promise<Array<{ id: string }>> {
+    const response = await this.request('/capacity_groups?select=id&order=order.asc&limit=1');
+    const text = await response.text();
+    if (!response.ok) {
+      throw new Error(
+        `Bookingmood capacity_groups failed (${response.status}): ${text.slice(0, 200)}`,
+      );
+    }
+
+    const parsed = JSON.parse(text) as unknown;
+    if (!Array.isArray(parsed)) {
+      return [];
+    }
+
+    return parsed
+      .map((row) => {
+        if (!row || typeof row !== 'object') {
+          return null;
+        }
+        const id = String((row as { id?: unknown }).id ?? '').trim();
+        return id ? { id } : null;
+      })
+      .filter((row): row is { id: string } => row != null);
   }
 
   async cartValidate(body: {
@@ -154,19 +239,8 @@ export class BookingmoodClient {
     }>;
     couponCodes?: string[];
   }): Promise<BookingmoodCartValidateItem[]> {
-    const response = await this.request('/cart-validate', {
-      method: 'POST',
-      body: JSON.stringify({
-        coupon_codes: body.couponCodes ?? [],
-        items: body.items,
-      }),
-    });
-    const text = await response.text();
-    if (!response.ok) {
-      throw new Error(`Bookingmood cart-validate failed (${response.status}): ${text.slice(0, 200)}`);
-    }
-
-    return JSON.parse(text) as BookingmoodCartValidateItem[];
+    const parsed = await this.cartValidateRaw(body);
+    return coerceCartValidateRows(parsed) as BookingmoodCartValidateItem[];
   }
 
   async cartCheckout(body: {

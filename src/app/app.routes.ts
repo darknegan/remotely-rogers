@@ -1,6 +1,8 @@
 import { inject } from '@angular/core';
 import { Router, Routes, UrlTree } from '@angular/router';
 
+import { channelCheckoutStepsGuard } from './core/booking/channel/channel-checkout-steps.guard';
+
 function redirectToCabinsGroup(): UrlTree {
   return inject(Router).createUrlTree(['/cabins'], { fragment: 'group' });
 }
@@ -71,6 +73,29 @@ export const routes: Routes = [
         loadComponent: () =>
           import('./features/group-booking/checkout/checkout-page/checkout-page').then(
             (m) => m.CheckoutPage,
+          ),
+      },
+      {
+        path: 'checkout/guest',
+        canActivate: [channelCheckoutStepsGuard],
+        loadComponent: () =>
+          import('./features/custom-booking/channel-guest-form/channel-guest-form').then(
+            (m) => m.ChannelGuestForm,
+          ),
+      },
+      {
+        path: 'checkout/review',
+        canActivate: [channelCheckoutStepsGuard],
+        loadComponent: () =>
+          import('./features/custom-booking/channel-review/channel-review').then(
+            (m) => m.ChannelReview,
+          ),
+      },
+      {
+        path: 'status/:bookingId',
+        loadComponent: () =>
+          import('./features/custom-booking/channel-booking-status/channel-booking-status').then(
+            (m) => m.ChannelBookingStatus,
           ),
       },
       {

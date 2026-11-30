@@ -1,0 +1,148 @@
+.rr-custom-group {
+  padding: 1.5rem;
+}
+
+.rr-group-cart-note {
+  margin-top: 0.75rem;
+  font-size: 0.8rem;
+  color: var(--rr-sage);
+  max-width: 52rem;
+}
+
+.rr-custom-group__layout {
+  display: grid;
+  grid-template-columns: 1fr 320px;
+  gap: 2rem;
+}
+
+@media (max-width: 900px) {
+  .rr-custom-group__layout {
+    grid-template-columns: 1fr;
+  }
+}
+
+.rr-cabin-pick-hint {
+  margin: 0.35rem 0 0;
+  font-size: 0.8rem;
+  color: var(--rr-sage);
+}
+
+.rr-cabin-pick-list {
+  list-style: none;
+  margin: 1rem 0 0;
+  padding: 0;
+}
+
+.rr-cabin-pick-list li {
+  border: 1px solid var(--rr-brass-line);
+  padding: 12px;
+  margin-bottom: 10px;
+  background: var(--rr-ivory);
+}
+
+.rr-cabin-pick-list li.is-selected {
+  border-color: var(--rr-oxblood);
+}
+
+.rr-cabin-pick-list label {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  cursor: pointer;
+}
+
+.rr-cabin-unavailable {
+  color: var(--rr-oxblood);
+  font-size: 0.8rem;
+  margin: 0.5rem 0 0 1.5rem;
+}
+
+.rr-custom-group__summary {
+  position: sticky;
+  top: 96px;
+  align-self: start;
+  border: 1px solid var(--rr-brass-line);
+  padding: 1rem;
+  background: var(--rr-ivory);
+}
+
+.rr-custom-group__skeleton-page {
+  min-height: 28rem;
+  display: flex;
+  justify-content: center;
+  padding: 2rem 1rem;
+}
+
+.rr-custom-group__skeleton-page-inner {
+  width: 100%;
+  max-width: 56rem;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.75rem;
+  text-align: center;
+}
+
+.rr-custom-group__skeleton-spinner {
+  width: 2.75rem;
+  height: 2.75rem;
+  border-radius: 50%;
+  border: 3px solid rgba(176, 138, 74, 0.25);
+  border-top-color: var(--rr-brass);
+  animation: rr-spin 1s linear infinite;
+}
+
+.rr-custom-group__skeleton-title {
+  margin: 0;
+  font-family: var(--rr-font-display);
+  font-size: 1.15rem;
+}
+
+.rr-custom-group__skeleton-copy {
+  margin: 0;
+  font-size: 0.85rem;
+  color: var(--rr-sage);
+}
+
+.rr-custom-group__notice {
+  margin: 0.75rem 0 0;
+  padding: 0.75rem 0.85rem;
+  background: #f7e7e1;
+  border-left: 3px solid #9c2b1b;
+  font-size: 0.85rem;
+  line-height: 1.5;
+  color: #7a2415;
+}
+
+@keyframes rr-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.rr-custom-group__skeleton-calendar {
+  width: 100%;
+  max-width: 42rem;
+  height: 16rem;
+  margin-top: 0.5rem;
+  border: 1px dashed var(--rr-brass-line);
+  background: linear-gradient(180deg, var(--rr-ivory) 0%, #f1ebdf 100%);
+  border-radius: 4px;
+}
+
+.rr-custom-group__skeleton-cabins {
+  width: 100%;
+  max-width: 42rem;
+  margin: 0.5rem 0 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 0.5rem;
+}
+
+.rr-custom-group__skeleton-cabins li {
+  height: 3.25rem;
+  border: 1px dashed var(--rr-brass-line);
+  background: var(--rr-ivory);
+  border-radius: 2px;
+}

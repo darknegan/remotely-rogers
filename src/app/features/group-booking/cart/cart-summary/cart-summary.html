@@ -25,6 +25,18 @@
       }
     </div>
 
+    @if (state.reservationsOff()) {
+      <p-message
+        severity="info"
+        text="Reservations are temporarily unavailable. Browse dates and pricing, but checkout is disabled."
+        styleClass="rr-cart__warning"
+      />
+    }
+
+    @if (state.cartMinStayError(); as minStayError) {
+      <p-message severity="warn" [text]="minStayError" styleClass="rr-cart__warning" />
+    }
+
     @if (state.selectionError(); as selectionError) {
       <p-message severity="warn" [text]="selectionError" styleClass="rr-cart__warning" />
     }
@@ -55,7 +67,7 @@
               </div>
               <span class="rr-cart__item-dates">
                 {{ formatDateRangeLabel(item.selection.arrival, item.selection.departure) }} ·
-                check-out 11 AM
+                {{ formatGuestCount(state.guestCount()) }} per cabin · check-out 11 AM
               </span>
               <div class="rr-cart__item-price">
                 <span>{{ item.nights === 1 ? '1 night' : item.nights + ' nights' }}</span>
@@ -77,13 +89,15 @@
         <p-button
           label="Continue to checkout"
           styleClass="rr-cart__checkout rr-group-booking-cta"
-          [disabled]="!state.canContinue()"
+          [disabled]="continueDisabled()"
           (onClick)="continueToCheckout()"
         />
 
-        <p class="rr-cart__note">
-          Checkout opens the Bookingmood cart. Add every cabin there to pay once through Stripe.
-        </p>
+        @if (showPaymentNote()) {
+          <p class="rr-cart__note">
+            Checkout opens the Bookingmood cart. Add every cabin there to pay once through Stripe.
+          </p>
+        }
       </div>
     }
   }
