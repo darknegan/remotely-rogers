@@ -155,6 +155,11 @@ export class BookingChannelStateService {
   });
 
   readonly summaryNightsLabel = computed(() => {
+    const checkIn = this.checkIn();
+    const checkOut = this.checkOut();
+    if (checkIn && !checkOut) {
+      return 'Pick check-out';
+    }
     const nights = this.nights();
     if (nights <= 0) {
       return '0 nights';

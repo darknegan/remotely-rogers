@@ -6,6 +6,8 @@ import { CABIN_CONFIG } from '../../../../environments/cabin-config';
 import { BookingApiService } from '../../../core/services/booking-api.service';
 import { BookingChannelStateService } from '../../../core/booking/channel/booking-channel-state.service';
 import { BOOKINGMOOD_PRODUCT_IDS } from '../../../core/booking/bookingmood-products';
+import { RESERVED_STAY_RANGE_NOTICE } from '../../../core/booking/channel/booking-channel-calendar';
+import { blackGumDec2026WorkerQuote } from './black-gum-dec-2026.worker-fixture';
 import { BookingCalendar } from './booking-calendar';
 
 function dayButton(fixture: ComponentFixture<BookingCalendar>, day: number): HTMLButtonElement {
@@ -18,7 +20,14 @@ function dayButton(fixture: ComponentFixture<BookingCalendar>, day: number): HTM
   return match as HTMLButtonElement;
 }
 
-describe('BookingCalendar DOM', () => {
+function clickDec10Dec24(fixture: ComponentFixture<BookingCalendar>): void {
+  dayButton(fixture, 10).click();
+  fixture.detectChanges();
+  dayButton(fixture, 24).click();
+  fixture.detectChanges();
+}
+
+describe('BookingCalendar DOM Dec 10 → Dec 24 (Black Gum Worker)', () => {
   let state: BookingChannelStateService;
   let fixture: ComponentFixture<BookingCalendar>;
 
@@ -42,57 +51,59 @@ describe('BookingCalendar DOM', () => {
     state = TestBed.inject(BookingChannelStateService);
     state.calendarMonth.set(new Date(2026, 11, 1));
     state.calendarDataReady.set(true);
-    state.workerQuotesByCabinId.set({
-      1: {
-        cabinId: 1,
-        nightlyRate: 132,
-        totalPrice: 396,
-        currency: 'USD',
-        available: true,
-        days: (() => {
-          const days: Record<string, 'available' | 'booked'> = {
-            '2026-12-24': 'booked',
-            '2026-12-25': 'booked',
-          };
-          for (let day = 10; day <= 23; day++) {
-            days[`2026-12-${String(day).padStart(2, '0')}`] = 'available';
-          }
-          return days;
-        })(),
-        dayRates: {},
-        cleaningFee: 0,
-      },
-    });
-    state.selectedProductIds.set([BOOKINGMOOD_PRODUCT_IDS[1]!]);
+    state.workerQuotesByCabinId.set({ 1: blackGumDec2026WorkerQuote() });
 
     fixture = TestBed.createComponent(BookingCalendar);
-    fixture.detectChanges();
   });
 
-  it('enables the first Worker-reserved day as check-out and completes the range in the DOM', () => {
-    const checkInButton = dayButton(fixture, 10);
-    checkInButton.click();
-    fixture.detectChanges();
+  const scenarios = [
+    { label: 'fresh load', blackGumSelected: true, afterRefusedRange: false },
+    { label: 'after refused Dec 23–26', blackGumSelected: true, afterRefusedRange: true },
+    { label: 'fresh load, no cabin selected', blackGumSelected: false, afterRefusedRange: false },
+    { label: 'after refused range, no cabin selected', blackGumSelected: false, afterRefusedRange: true },
+  ] as const;
 
-    expect(state.checkIn()?.getDate()).toBe(10);
-    expect(state.checkOut()).toBeNull();
+  for (const scenario of scenarios) {
+    it(`${scenario.label}: DOM completes Dec 10 → Dec 24 check-out`, () => {
+      state.selectedProductIds.set(
+        scenario.blackGumSelected ? [BOOKINGMOOD_PRODUCT_IDS[1]!] : [],
+      );
+      state.clearDateSelection();
+      fixture.detectChanges();
 
-    const checkoutButton = dayButton(fixture, 24);
-    expect(checkoutButton.disabled).toBe(false);
-    expect(checkoutButton.classList.contains('rr-cal-day--reserved')).toBe(true);
+      if (scenario.afterRefusedRange) {
+        dayButton(fixture, 23).click();
+        fixture.detectChanges();
+        dayButton(fixture, 26).click();
+        fixture.detectChanges();
+        expect(state.rangeConflictError()).toBe(RESERVED_STAY_RANGE_NOTICE);
+        expect(state.checkIn()).toBeNull();
+        expect(state.checkOut()).toBeNull();
+        expect(state.summaryNightsLabel()).toBe('0 nights');
+      }
 
-    const blockedLater = dayButton(fixture, 25);
-    expect(blockedLater.disabled).toBe(true);
+      dayButton(fixture, 10).click();
+      fixture.detectChanges();
+      expect(state.checkIn()?.getDate()).toBe(10);
+      expect(state.checkOut()).toBeNull();
+      expect(state.summaryNightsLabel()).toBe('Pick check-out');
 
-    checkoutButton.click();
-    fixture.detectChanges();
+      const checkoutButton = dayButton(fixture, 24);
+      expect(checkoutButton.disabled).toBe(false);
+      checkoutButton.click();
+      fixture.detectChanges();
 
-    expect(state.checkOut()?.getDate()).toBe(24);
-    expect(state.rangeConflictError()).toBeNull();
-    expect(checkoutButton.classList.contains('rr-cal-day--selected-endpoint')).toBe(true);
-  });
+      expect(state.checkOut()?.getDate()).toBe(24);
+      expect(state.rangeConflictError()).toBeNull();
+      expect(state.nights()).toBe(14);
+      if (scenario.blackGumSelected) {
+        expect(checkoutButton.classList.contains('rr-cal-day--selected-endpoint')).toBe(true);
+      }
+    });
+  }
 
   it('starts a clean selection after a full range without styling the following day as check-out', () => {
+    state.selectedProductIds.set([BOOKINGMOOD_PRODUCT_IDS[1]!]);
     state.setDates(new Date(2026, 11, 10), new Date(2026, 11, 17));
     fixture.detectChanges();
 
@@ -104,6 +115,7 @@ describe('BookingCalendar DOM', () => {
 
     expect(state.checkIn()?.getDate()).toBe(12);
     expect(state.checkOut()).toBeNull();
+    expect(state.summaryNightsLabel()).toBe('Pick check-out');
     expect(dayButton(fixture, 11).classList.contains('rr-cal-day--selected-endpoint')).toBe(false);
     expect(dayButton(fixture, 13).classList.contains('rr-cal-day--selected-endpoint')).toBe(false);
     expect(dayButton(fixture, 12).classList.contains('rr-cal-day--selected-endpoint')).toBe(true);

@@ -104,13 +104,19 @@ export class BookingCalendar {
     const normalized = startOfDay(date);
     const key = toDateKey(normalized);
     const displayKind = this.state.calendarDayMap()[key] ?? 'available';
+
+    if (this.state.rangeConflictError()) {
+      this.state.beginDateSelection(normalized);
+      return;
+    }
+
     if (this.dayIsDisabled(displayKind, date)) {
       return;
     }
     const checkIn = this.state.checkIn();
     const checkOut = this.state.checkOut();
 
-    if (this.state.rangeConflictError() || !checkIn || checkOut) {
+    if (!checkIn || checkOut) {
       this.state.beginDateSelection(normalized);
       return;
     }
