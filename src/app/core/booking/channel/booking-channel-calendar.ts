@@ -215,6 +215,9 @@ export function overlayWorkerDayStatuses(
     if (status === 'available' || !(key in next) || next[key] === 'past') {
       continue;
     }
+    if (next[key] === 'selected-endpoint' || next[key] === 'in-stay') {
+      continue;
+    }
     next[key] = 'reserved';
   }
   return next;

@@ -67,6 +67,8 @@ export class BookingChannelStateService {
   readonly channelPayload = signal<BookingmoodChannelPayload | null>(null);
   readonly availabilityByProduct = signal<Record<string, BookingmoodProductAvailability>>({});
   readonly loading = signal(false);
+  /** True after the first Worker calendar window fetch finishes (success or failure). */
+  readonly calendarDataReady = signal(false);
   readonly error = signal<string | null>(null);
   readonly validating = signal(false);
   readonly validateError = signal<string | null>(null);
@@ -195,20 +197,36 @@ export class BookingChannelStateService {
     return product?.services ?? [];
   });
 
+  /** Channel + Worker availability without guest selection highlighting. */
+  readonly calendarBlockDayMap = computed((): Record<string, CalendarDayKind> =>
+    this.buildScopedCalendarDayMap(null),
+  );
+
   readonly calendarDayMap = computed((): Record<string, CalendarDayKind> => {
+    const start = this.checkIn();
+    const end = this.checkOut();
+    if (!start) {
+      return this.calendarBlockDayMap();
+    }
+    const range = end
+      ? { checkIn: start, checkOut: end }
+      : { checkIn: start, checkOut: startOfDay(start) };
+    return this.buildScopedCalendarDayMap(range);
+  });
+
+  readonly showInitialPageSkeleton = computed(
+    () => this.loading() || !this.calendarDataReady(),
+  );
+
+  private buildScopedCalendarDayMap(
+    range: { checkIn: Date; checkOut: Date } | null,
+  ): Record<string, CalendarDayKind> {
     const scopeIds = this.calendarScopeProductIds();
     if (scopeIds.length === 0) {
       return {};
     }
     const month = this.calendarMonth();
     const visibleEnd = new Date(month.getFullYear(), month.getMonth() + 1, 1);
-    const start = this.checkIn();
-    const end = this.checkOut();
-    const range = start
-      ? end
-        ? { checkIn: start, checkOut: end }
-        : { checkIn: start, checkOut: addDays(start, 1) }
-      : null;
 
     const perProduct = scopeIds.map((productId) => {
       const row = this.availabilityByProduct()[productId];
@@ -227,7 +245,7 @@ export class BookingChannelStateService {
       kinds = overlayWorkerDayStatuses(kinds, workerDays);
     }
     return kinds;
-  });
+  }
 
   private channelBookable(): boolean {
     return this.channelPayload()?.channel.bookable === true;
@@ -270,6 +288,7 @@ export class BookingChannelStateService {
     }
 
     this.loading.set(true);
+    this.calendarDataReady.set(false);
     this.error.set(null);
 
     void this.client
@@ -282,10 +301,13 @@ export class BookingChannelStateService {
           map[row.product_id] = row;
         }
         this.availabilityByProduct.set(map);
-        this.loading.set(false);
-        this.refreshWorkerCalendarWindow();
+        this.refreshWorkerCalendarWindow(() => {
+          this.calendarDataReady.set(true);
+          this.loading.set(false);
+        });
       })
       .catch((err: unknown) => {
+        this.calendarDataReady.set(true);
         this.loading.set(false);
         this.error.set(this.readableError(err));
       });
@@ -417,7 +439,7 @@ export class BookingChannelStateService {
       });
   }
 
-  refreshWorkerCalendarWindow(): void {
+  refreshWorkerCalendarWindow(onSettled?: () => void): void {
     const month = this.calendarMonth();
     const windowStart = startOfDay(month);
     const windowEnd = new Date(month.getFullYear(), month.getMonth() + 1, 1);
@@ -433,9 +455,11 @@ export class BookingChannelStateService {
       .subscribe({
         next: (response) => {
           this.storeWorkerCabins(response.cabins);
+          onSettled?.();
         },
         error: () => {
           /* calendar still works from channel events */
+          onSettled?.();
         },
       });
   }

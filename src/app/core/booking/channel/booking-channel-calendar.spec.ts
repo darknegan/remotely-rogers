@@ -26,6 +26,14 @@ describe('booking-channel-calendar', () => {
     expect(kinds['2026-12-23']).toBe('selected-endpoint');
   });
 
+  it('paints only the check-in day when the guest has not chosen check-out yet', () => {
+    const onlyCheckIn = new Date(2026, 11, 10);
+    const kinds = buildDayKinds([], [], { checkIn: onlyCheckIn, checkOut: onlyCheckIn }, month, visibleEnd);
+    expect(kinds['2026-12-10']).toBe('selected-endpoint');
+    expect(kinds['2026-12-11']).not.toBe('selected-endpoint');
+    expect(kinds['2026-12-11']).not.toBe('in-stay');
+  });
+
   it('paints check-in and check-out days as endpoints with in-stay between', () => {
     const clearCheckIn = new Date(2026, 11, 23);
     const clearCheckOut = new Date(2026, 11, 26);

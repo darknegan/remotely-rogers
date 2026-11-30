@@ -38,6 +38,11 @@
   color: var(--rr-walnut);
   font-size: 0.8rem;
   cursor: pointer;
+
+  &:disabled {
+    cursor: not-allowed;
+    opacity: 0.85;
+  }
 }
 
 .rr-cal-day--muted {

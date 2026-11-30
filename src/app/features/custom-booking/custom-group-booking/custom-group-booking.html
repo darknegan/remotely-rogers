@@ -23,7 +23,7 @@
       <p>{{ state.error() }}</p>
       <button type="button" class="rr-btn rr-btn--ghost" (click)="state.loadChannel()">Retry</button>
     </div>
-  } @else if (state.loading()) {
+  } @else if (state.showInitialPageSkeleton()) {
     <div class="rr-custom-group__skeleton-page" aria-busy="true" aria-live="polite">
       <div class="rr-custom-group__skeleton-page-inner">
         <div class="rr-custom-group__skeleton-spinner"></div>

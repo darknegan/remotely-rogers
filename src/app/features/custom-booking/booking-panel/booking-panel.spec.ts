@@ -19,6 +19,7 @@ describe('BookingPanel reservations-off UI', () => {
     checkIn: signal<Date | null>(null),
     checkOut: signal<Date | null>(null),
     calendarDayMap: signal({}),
+    calendarBlockDayMap: signal({}),
     formServices: signal([]),
     products: signal([]),
     validatedItems: signal(null),

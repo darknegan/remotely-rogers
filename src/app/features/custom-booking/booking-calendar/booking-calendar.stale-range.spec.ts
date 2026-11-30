@@ -81,6 +81,8 @@ describe('BookingCalendar after refused range', () => {
 
   it('lets guests click the first reserved day as check-out after check-in', () => {
     state.beginDateSelection(new Date(2026, 11, 10));
+    const blockMap = state.calendarBlockDayMap();
+    expect(blockMap['2026-12-24']).toBe('reserved');
     expect(calendar.dayIsDisabled('reserved', new Date(2026, 11, 24))).toBe(false);
     expect(calendar.dayIsDisabled('reserved', new Date(2026, 11, 25))).toBe(true);
     expect(calendar.dayIsDisabled('reserved', new Date(2026, 11, 10))).toBe(true);
