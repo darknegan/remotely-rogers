@@ -13,7 +13,9 @@ import { CustomGroupBooking } from './custom-group-booking';
 
 function dayButton(fixture: ComponentFixture<CustomGroupBooking>, day: number): HTMLButtonElement {
   const match = [...fixture.nativeElement.querySelectorAll('button.rr-cal-day')].find(
-    (node) => (node as HTMLButtonElement).textContent?.trim() === String(day),
+    (node) =>
+      !node.classList.contains('rr-cal-day--muted') &&
+      (node as HTMLButtonElement).textContent?.trim() === String(day),
   );
   if (!match) {
     throw new Error(`No calendar day button for ${day}`);
@@ -68,9 +70,13 @@ describe('CustomGroupBooking DOM (sidebar + calendar)', () => {
     fixture.detectChanges();
 
     expect(state.checkIn()?.getDate()).toBe(10);
-    expect(state.summaryNightsLabel()).toBe('Pick check-out');
+    expect(state.summaryNightsLabel()).toBe('Select check-out');
+    expect(dayButton(fixture, 10).classList.contains('rr-cal-day--selected-endpoint')).toBe(true);
     expect(fixture.nativeElement.querySelector('.rr-custom-group__summary')?.textContent).toContain(
-      'Pick check-out',
+      'Select check-out',
+    );
+    expect(fixture.nativeElement.querySelector('.rr-cabin-pick-hint')?.textContent).toContain(
+      'Pick dates to choose cabins',
     );
 
     dayButton(fixture, 24).click();

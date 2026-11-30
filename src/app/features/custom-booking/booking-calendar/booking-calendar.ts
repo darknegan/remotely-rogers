@@ -24,6 +24,9 @@ export class BookingCalendar {
   );
 
   readonly weeks = computed(() => {
+    void this.state.checkIn();
+    void this.state.checkOut();
+    void this.state.rangeConflictError();
     const monthStart = this.state.calendarMonth();
     const first = new Date(monthStart.getFullYear(), monthStart.getMonth(), 1);
     const gridStart = addDays(first, -first.getDay());
@@ -105,19 +108,20 @@ export class BookingCalendar {
     const key = toDateKey(normalized);
     const displayKind = this.state.calendarDayMap()[key] ?? 'available';
 
-    if (this.state.rangeConflictError()) {
+    const checkIn = this.state.checkIn();
+    const checkOut = this.state.checkOut();
+    const restarting =
+      Boolean(this.state.rangeConflictError()) || !checkIn || Boolean(checkOut);
+
+    if (restarting) {
+      if (this.disabled() || displayKind === 'past') {
+        return;
+      }
       this.state.beginDateSelection(normalized);
       return;
     }
 
     if (this.dayIsDisabled(displayKind, date)) {
-      return;
-    }
-    const checkIn = this.state.checkIn();
-    const checkOut = this.state.checkOut();
-
-    if (!checkIn || checkOut) {
-      this.state.beginDateSelection(normalized);
       return;
     }
 

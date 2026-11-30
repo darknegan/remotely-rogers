@@ -9,7 +9,14 @@ import { CabinAvailability } from '../../models/booking.models';
 const BOOKINGMOOD_CAPACITY_GROUP_MAX_FALLBACK = 2;
 import { environment } from '../../../../environments/environment';
 import { BOOKINGMOOD_PRODUCT_IDS, bookingmoodProductId } from '../bookingmood-products';
-import { addDays, formatDateRangeLabel, nightCount, startOfDay, toDateKey } from '../../utils/date-utils';
+import {
+  addDays,
+  formatDateRangeLabel,
+  formatShortDate,
+  nightCount,
+  startOfDay,
+  toDateKey,
+} from '../../utils/date-utils';
 import {
   assertAllowedPaymentUrl,
 } from './booking-payment-url';
@@ -25,6 +32,7 @@ import {
   mergeScopedCalendarDayKinds,
   mergeWorkerBlockedDays,
   overlayWorkerDayStatuses,
+  paintStayRangeSelection,
   productLabel,
   stayRangeIsBookable,
   stayRangeIsWorkerAvailable,
@@ -125,8 +133,11 @@ export class BookingChannelStateService {
   readonly sharedRangeLabel = computed(() => {
     const start = this.checkIn();
     const end = this.checkOut();
-    if (!start || !end) {
+    if (!start) {
       return '';
+    }
+    if (!end) {
+      return `${formatShortDate(start)} · Select check-out`;
     }
     return formatDateRangeLabel(start, end);
   });
@@ -158,7 +169,7 @@ export class BookingChannelStateService {
     const checkIn = this.checkIn();
     const checkOut = this.checkOut();
     if (checkIn && !checkOut) {
-      return 'Pick check-out';
+      return 'Select check-out';
     }
     const nights = this.nights();
     if (nights <= 0) {
@@ -235,10 +246,13 @@ export class BookingChannelStateService {
 
     const perProduct = scopeIds.map((productId) => {
       const row = this.availabilityByProduct()[productId];
-      return buildDayKinds(row?.events, row?.price_calendar_entries, range, month, visibleEnd);
+      return buildDayKinds(row?.events, row?.price_calendar_entries, null, month, visibleEnd);
     });
     let kinds =
       scopeIds.length === 1 ? perProduct[0]! : mergeScopedCalendarDayKinds(perProduct);
+    if (range) {
+      kinds = paintStayRangeSelection(kinds, range, month, visibleEnd);
+    }
 
     const workerMaps = scopeIds.map((productId) => {
       const cabinId = this.cabinIdForProductId(productId);
@@ -339,9 +353,13 @@ export class BookingChannelStateService {
       });
   }
 
+  /** Clears a completed or refused range and anchors a new check-in (mock 01). */
   beginDateSelection(checkIn: Date): void {
     this.clearDateSelection();
     this.checkIn.set(startOfDay(checkIn));
+    this.workerQuotesByProduct.set({});
+    this.quoteLoading.set(false);
+    this.quoteError.set(null);
   }
 
   clearDateSelection(): void {
