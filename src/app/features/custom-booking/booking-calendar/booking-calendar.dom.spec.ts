@@ -83,9 +83,9 @@ describe('BookingCalendar DOM Dec 10 → Dec 24 (Black Gum Worker)', () => {
         dayButton(fixture, 26).click();
         fixture.detectChanges();
         expect(state.rangeConflictError()).toBe(RESERVED_STAY_RANGE_NOTICE);
-        expect(state.checkIn()).toBeNull();
+        expect(state.checkIn()?.getDate()).toBe(23);
         expect(state.checkOut()).toBeNull();
-        expect(state.summaryNightsLabel()).toBe('0 nights');
+        expect(state.summaryNightsLabel()).toBe('Select check-out');
       }
 
       dayButton(fixture, 10).click();
@@ -144,7 +144,7 @@ describe('BookingCalendar DOM Dec 10 → Dec 24 (Black Gum Worker)', () => {
     expect(state.checkOut()?.getDate()).toBe(17);
   });
 
-  it('does not start check-in on a reserved night after a refused range', () => {
+  it('after a refused range, completes check-out on the first reserved night via DOM click', () => {
     state.selectedProductIds.set([BOOKINGMOOD_PRODUCT_IDS[1]!]);
     state.clearDateSelection();
     fixture.detectChanges();
@@ -155,11 +155,12 @@ describe('BookingCalendar DOM Dec 10 → Dec 24 (Black Gum Worker)', () => {
     fixture.detectChanges();
     expect(state.rangeConflictError()).toBe(RESERVED_STAY_RANGE_NOTICE);
 
-    fixture.componentInstance.pickDay(new Date(2026, 11, 24));
+    dayButton(fixture, 24).click();
     fixture.detectChanges();
 
-    expect(state.checkIn()).toBeNull();
-    expect(state.rangeConflictError()).toBe(RESERVED_STAY_RANGE_NOTICE);
+    expect(state.checkIn()?.getDate()).toBe(23);
+    expect(state.checkOut()?.getDate()).toBe(24);
+    expect(state.rangeConflictError()).toBeNull();
   });
 
   it('does not start check-in on a night blocked for every cabin when none are selected', () => {
@@ -180,9 +181,43 @@ describe('BookingCalendar DOM Dec 10 → Dec 24 (Black Gum Worker)', () => {
 
     const ok = state.completeStayRange(new Date(2026, 11, 26));
     expect(ok).toBe(false);
-    expect(state.checkIn()).toBeNull();
+    expect(state.checkIn()?.getDate()).toBe(23);
     expect(state.checkOut()).toBeNull();
     expect(state.rangeConflictError()).toBe(RESERVED_STAY_RANGE_NOTICE);
+  });
+
+  it('Dec 7–9 then refused Dec 23–26 then completes Dec 14–16 via DOM clicks', () => {
+    state.selectedProductIds.set([BOOKINGMOOD_PRODUCT_IDS[1]!]);
+    state.clearDateSelection();
+    fixture.detectChanges();
+
+    dayButton(fixture, 7).click();
+    fixture.detectChanges();
+    dayButton(fixture, 9).click();
+    fixture.detectChanges();
+    expect(state.checkOut()?.getDate()).toBe(9);
+
+    dayButton(fixture, 23).click();
+    fixture.detectChanges();
+    dayButton(fixture, 26).click();
+    fixture.detectChanges();
+    expect(state.rangeConflictError()).toBe(RESERVED_STAY_RANGE_NOTICE);
+    expect(state.checkIn()?.getDate()).toBe(23);
+    expect(state.checkOut()).toBeNull();
+
+    dayButton(fixture, 14).click();
+    fixture.detectChanges();
+    expect(state.checkIn()?.getDate()).toBe(14);
+    expect(state.checkOut()).toBeNull();
+    expect(state.summaryNightsLabel()).toBe('Select check-out');
+    expect(state.rangeConflictError()).toBeNull();
+
+    dayButton(fixture, 16).click();
+    fixture.detectChanges();
+    expect(state.checkIn()?.getDate()).toBe(14);
+    expect(state.checkOut()?.getDate()).toBe(16);
+    expect(state.rangeConflictError()).toBeNull();
+    expect(state.nights()).toBe(2);
   });
 
   it('starts a clean selection after a full range without styling the following day as check-out', () => {

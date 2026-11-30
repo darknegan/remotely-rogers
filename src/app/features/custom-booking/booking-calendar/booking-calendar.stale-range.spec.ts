@@ -64,7 +64,7 @@ describe('BookingCalendar after refused range', () => {
   it('clears selection after a refused range and starts fresh on the next click', () => {
     state.beginDateSelection(new Date(2026, 11, 23));
     expect(state.completeStayRange(new Date(2026, 11, 26))).toBe(false);
-    expect(state.checkIn()).toBeNull();
+    expect(state.checkIn()?.getDate()).toBe(23);
     expect(state.checkOut()).toBeNull();
 
     calendar.pickDay(new Date(2026, 11, 10));

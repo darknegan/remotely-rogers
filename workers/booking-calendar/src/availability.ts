@@ -30,6 +30,8 @@ import {
   mapAvailabilityRowsToDays,
 } from './bookingmood-interval-map';
 import { mapPublicProducts } from './public-product-dto';
+import { assertMinimumStay, minNightsForCabin } from './min-stay';
+import { HttpError } from './bookingmood-client';
 
 export interface AvailabilityRequest {
   arrival: string;
@@ -48,6 +50,15 @@ export async function buildAvailabilityResponse(
 ): Promise<{ cabins: CabinAvailability[]; bookingEnabled: boolean }> {
   const arrival = parseDateKey(request.arrival);
   const departure = parseDateKey(request.departure);
+  if (!request.arrival?.trim() || !request.departure?.trim()) {
+    throw new HttpError(400, 'Arrival and departure are required.');
+  }
+  const productsForMinStay = resolveCabinProducts(env);
+  const requiredMinNights = Math.max(
+    ...productsForMinStay.map((cabin) => minNightsForCabin(env, cabin.cabinId)),
+    1,
+  );
+  assertMinimumStay(request.arrival, request.departure, requiredMinNights);
   const nights = eachNight(arrival, departure);
   const windowStart = addDays(arrival, -2);
   const windowEnd = addDays(departure, 2);

@@ -396,11 +396,11 @@ export class BookingChannelStateService {
     }
     const normalizedOut = startOfDay(checkOut);
     if (!this.stayRangeAllowed(checkIn, normalizedOut)) {
-      this.checkIn.set(null);
       this.checkOut.set(null);
       this.workerQuotesByProduct.set({});
       this.quoteError.set(null);
       this.rangeConflictError.set(RESERVED_STAY_RANGE_NOTICE);
+      this.refreshWorkerQuotes();
       return false;
     }
     this.setDates(checkIn, normalizedOut);

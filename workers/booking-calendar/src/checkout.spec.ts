@@ -6,7 +6,7 @@ import { BookingmoodClient } from './bookingmood-client';
 vi.mock('./booking-coordinator', () => ({
   claimCheckoutIdempotency: vi.fn(),
   completeCheckoutIdempotency: vi.fn(),
-  indeterminateCheckoutIdempotency: vi.fn(),
+  releaseCheckoutIdempotency: vi.fn(),
 }));
 
 vi.mock('./booking-status-coordinator', () => ({
@@ -20,6 +20,7 @@ vi.mock('./booking-reference-map', () => ({
 import {
   claimCheckoutIdempotency,
   completeCheckoutIdempotency,
+  releaseCheckoutIdempotency,
 } from './booking-coordinator';
 
 const PRODUCT = '11111111-1111-4111-8111-111111111111';
@@ -43,8 +44,10 @@ const env = {
 
 describe('createBookingCheckout', () => {
   beforeEach(() => {
+    vi.clearAllMocks();
     vi.mocked(claimCheckoutIdempotency).mockResolvedValue({ status: 'claimed', fingerprint: 'fp' });
     vi.mocked(completeCheckoutIdempotency).mockResolvedValue(true);
+    vi.mocked(releaseCheckoutIdempotency).mockResolvedValue(true);
   });
 
   it('rejects before validate when booking writes are disabled', async () => {
@@ -103,6 +106,30 @@ describe('createBookingCheckout', () => {
         'https://example.com',
       ),
     ).rejects.toMatchObject({ status: 409 });
+    expect(releaseCheckoutIdempotency).toHaveBeenCalled();
+  });
+
+  it('rejects checkout below minimum stay before claim', async () => {
+    const client = {
+      cartValidate: vi.fn(),
+      cartCheckout: vi.fn(),
+    } as unknown as BookingmoodClient;
+
+    await expect(
+      createBookingCheckout(
+        {
+          guest: { firstName: 'A', lastName: 'B', email: 'a@example.com' },
+          adults: 2,
+          cabins: [{ cabinId: 1, arrival: '2026-07-01', departure: '2026-07-02' }],
+        },
+        client,
+        env,
+        'https://example.com',
+      ),
+    ).rejects.toMatchObject({ status: 400 });
+
+    expect(claimCheckoutIdempotency).not.toHaveBeenCalled();
+    expect(client.cartValidate).not.toHaveBeenCalled();
   });
 
   it('returns allowlisted https payment url from cart-checkout', async () => {

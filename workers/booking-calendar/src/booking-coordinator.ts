@@ -51,6 +51,11 @@ export class BookingCoordinator implements DurableObject {
       return Response.json(await this.markIndeterminate(body.scopeKey, body.fingerprint));
     }
 
+    if (url.pathname === '/idempotency/release' && request.method === 'POST') {
+      const body = (await request.json()) as { scopeKey: string; fingerprint: string };
+      return Response.json(await this.release(body.scopeKey, body.fingerprint));
+    }
+
     if (url.pathname === '/status/seed' && request.method === 'POST') {
       const body = (await request.json()) as { reference: string };
       return Response.json(await this.seedStatus(body.reference));
@@ -184,6 +189,18 @@ export class BookingCoordinator implements DurableObject {
     return { ok: true };
   }
 
+  private async release(scopeKey: string, fingerprint: string): Promise<{ ok: boolean }> {
+    const existing = await this.read(scopeKey);
+    if (!existing || existing.fingerprint !== fingerprint) {
+      return { ok: false };
+    }
+    if (existing.state === 'completed') {
+      return { ok: false };
+    }
+    await this.state.storage.delete(scopeKey);
+    return { ok: true };
+  }
+
   private async markIndeterminate(
     scopeKey: string,
     fingerprint: string,
@@ -230,6 +247,22 @@ export async function completeCheckoutIdempotency(
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ scopeKey, fingerprint, result }),
+  });
+  const payload = (await response.json()) as { ok: boolean };
+  return payload.ok;
+}
+
+export async function releaseCheckoutIdempotency(
+  env: { BOOKING_COORDINATOR: DurableObjectNamespace },
+  scopeKey: string,
+  fingerprint: string,
+): Promise<boolean> {
+  const id = env.BOOKING_COORDINATOR.idFromName(scopeKey);
+  const stub = env.BOOKING_COORDINATOR.get(id);
+  const response = await stub.fetch('https://booking-coordinator/idempotency/release', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ scopeKey, fingerprint }),
   });
   const payload = (await response.json()) as { ok: boolean };
   return payload.ok;

@@ -13,6 +13,28 @@ describe('buildAvailabilityResponse', () => {
     resetCapacityGroupCacheForTests();
   });
 
+  it('rejects quote requests below minimum stay', async () => {
+    const client = {
+      getAvailability: vi.fn(),
+      search: vi.fn(),
+    } as unknown as BookingmoodClient;
+
+    await expect(
+      buildAvailabilityResponse(
+        { arrival: '2026-07-01', departure: '2026-07-02', adults: 2 },
+        client,
+        {
+          ASSETS: {} as Fetcher,
+          BOOKINGMOOD_API_KEY: 'test',
+          BOOKINGMOOD_PRODUCT_MAP: JSON.stringify({ 1: PRODUCT }),
+        },
+        'https://example.com',
+      ),
+    ).rejects.toMatchObject({ status: 400 });
+
+    expect(client.getAvailability).not.toHaveBeenCalled();
+  });
+
   it('marks cabins unavailable on provider errors (never falsely available)', async () => {
     const client = {
       getAvailability: vi.fn().mockRejectedValue(new Error('upstream down')),

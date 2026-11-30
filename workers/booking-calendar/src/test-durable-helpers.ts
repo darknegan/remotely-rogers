@@ -10,6 +10,10 @@ export class MemoryStorage {
   async put(key: string, value: unknown): Promise<void> {
     this.map.set(key, value);
   }
+
+  async delete(key: string): Promise<boolean> {
+    return this.map.delete(key);
+  }
 }
 
 export function createMockKv(): KVNamespace {

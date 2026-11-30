@@ -3,7 +3,7 @@ import { CABIN_CONFIG } from '../../../src/environments/cabin-config';
 import {
   claimCheckoutIdempotency,
   completeCheckoutIdempotency,
-  indeterminateCheckoutIdempotency,
+  releaseCheckoutIdempotency,
 } from './booking-coordinator';
 import {
   buildGuestFormValues,
@@ -22,6 +22,7 @@ import { BookingmoodClient, HttpError } from './bookingmood-client';
 import { isCabinRangeAvailable } from './availability';
 import { sanitizePaymentUrl } from './payment-url';
 import { shortCabinName } from './checkout-format';
+import { assertMinimumStay, minNightsForCabin } from './min-stay';
 
 const DATE_KEY = /^\d{4}-\d{2}-\d{2}$/;
 const UPSTREAM_TIMEOUT_MS = 25_000;
@@ -52,29 +53,6 @@ export async function createBookingCheckout(
     throw new HttpError(
       503,
       'Booking checkout requires BOOKING_STATE KV and BOOKING_COORDINATOR durable object bindings.',
-    );
-  }
-
-  const fingerprint = await checkoutRequestFingerprint(request);
-  const scopeKey = idempotencyScopeKey(idempotencyKey, fingerprint);
-  const claim = await claimCheckoutIdempotency(env, scopeKey, fingerprint);
-
-  if (claim.status === 'completed' && claim.result) {
-    return { ...claim.result, indeterminate: false };
-  }
-
-  if (claim.status === 'conflict') {
-    throw new HttpError(409, 'Idempotency key does not match this checkout payload.');
-  }
-
-  if (claim.status === 'in_progress') {
-    throw new HttpError(409, 'Checkout is already in progress for this idempotency scope.');
-  }
-
-  if (claim.status === 'indeterminate') {
-    throw new HttpError(
-      503,
-      'A previous checkout attempt has an indeterminate outcome. Contact the host before retrying.',
     );
   }
 
@@ -125,6 +103,13 @@ export async function createBookingCheckout(
       throw new HttpError(400, 'Arrival and departure must be YYYY-MM-DD.');
     }
 
+    assertMinimumStay(
+      line.arrival,
+      line.departure,
+      minNightsForCabin(env, line.cabinId),
+      shortCabinName(cabin.name),
+    );
+
     const productId = productIdForCabin(env, line.cabinId);
     if (!productId) {
       throw new HttpError(400, `${shortCabinName(cabin.name)} is not mapped to a Bookingmood product.`);
@@ -153,6 +138,29 @@ export async function createBookingCheckout(
   }
 
   const submittedIds = items.map((item) => item.id);
+
+  const fingerprint = await checkoutRequestFingerprint(request);
+  const scopeKey = idempotencyScopeKey(idempotencyKey, fingerprint);
+  const claim = await claimCheckoutIdempotency(env, scopeKey, fingerprint);
+
+  if (claim.status === 'completed' && claim.result) {
+    return { ...claim.result, indeterminate: false };
+  }
+
+  if (claim.status === 'conflict') {
+    throw new HttpError(409, 'Idempotency key does not match this checkout payload.');
+  }
+
+  if (claim.status === 'in_progress') {
+    throw new HttpError(409, 'Checkout is already in progress for this idempotency scope.');
+  }
+
+  if (claim.status === 'indeterminate') {
+    throw new HttpError(
+      503,
+      'A previous checkout attempt has an indeterminate outcome. Contact the host before retrying.',
+    );
+  }
 
   try {
     const validatedRaw = await client.cartValidate({ items });
@@ -185,22 +193,7 @@ export async function createBookingCheckout(
 
     return result;
   } catch (error) {
-    if (error instanceof HttpError && error.status >= 500) {
-      await indeterminateCheckoutIdempotency(env, scopeKey, fingerprint);
-      throw new HttpError(
-        503,
-        'Checkout outcome is indeterminate after an upstream error. Do not retry automatically.',
-      );
-    }
-
-    if (error instanceof Error && error.message.includes('timed out')) {
-      await indeterminateCheckoutIdempotency(env, scopeKey, fingerprint);
-      throw new HttpError(
-        504,
-        'Checkout outcome is indeterminate after a timeout. Do not retry automatically.',
-      );
-    }
-
+    await releaseCheckoutIdempotency(env, scopeKey, fingerprint);
     throw error;
   }
 }
