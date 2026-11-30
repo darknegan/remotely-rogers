@@ -132,6 +132,59 @@ describe('BookingCalendar DOM Dec 10 → Dec 24 (Black Gum Worker)', () => {
     expect(dayButton(fixture, 11).classList.contains('rr-cal-day--selected-endpoint')).toBe(false);
   });
 
+  it('does not start check-in on a reserved night after a completed range', () => {
+    state.selectedProductIds.set([BOOKINGMOOD_PRODUCT_IDS[1]!]);
+    state.setDates(new Date(2026, 11, 10), new Date(2026, 11, 17));
+    fixture.detectChanges();
+
+    fixture.componentInstance.pickDay(new Date(2026, 11, 24));
+    fixture.detectChanges();
+
+    expect(state.checkIn()?.getDate()).toBe(10);
+    expect(state.checkOut()?.getDate()).toBe(17);
+  });
+
+  it('does not start check-in on a reserved night after a refused range', () => {
+    state.selectedProductIds.set([BOOKINGMOOD_PRODUCT_IDS[1]!]);
+    state.clearDateSelection();
+    fixture.detectChanges();
+
+    dayButton(fixture, 23).click();
+    fixture.detectChanges();
+    dayButton(fixture, 26).click();
+    fixture.detectChanges();
+    expect(state.rangeConflictError()).toBe(RESERVED_STAY_RANGE_NOTICE);
+
+    fixture.componentInstance.pickDay(new Date(2026, 11, 24));
+    fixture.detectChanges();
+
+    expect(state.checkIn()).toBeNull();
+    expect(state.rangeConflictError()).toBe(RESERVED_STAY_RANGE_NOTICE);
+  });
+
+  it('does not start check-in on a night blocked for every cabin when none are selected', () => {
+    state.selectedProductIds.set([]);
+    fixture.detectChanges();
+
+    fixture.componentInstance.pickDay(new Date(2026, 11, 24));
+    fixture.detectChanges();
+
+    expect(state.checkIn()).toBeNull();
+    expect(state.calendarBlockDayMap()['2026-12-24']).toBe('reserved');
+  });
+
+  it('still refuses a stay that spans reserved nights', () => {
+    state.selectedProductIds.set([BOOKINGMOOD_PRODUCT_IDS[1]!]);
+    state.beginDateSelection(new Date(2026, 11, 23));
+    fixture.detectChanges();
+
+    const ok = state.completeStayRange(new Date(2026, 11, 26));
+    expect(ok).toBe(false);
+    expect(state.checkIn()).toBeNull();
+    expect(state.checkOut()).toBeNull();
+    expect(state.rangeConflictError()).toBe(RESERVED_STAY_RANGE_NOTICE);
+  });
+
   it('starts a clean selection after a full range without styling the following day as check-out', () => {
     state.selectedProductIds.set([BOOKINGMOOD_PRODUCT_IDS[1]!]);
     state.setDates(new Date(2026, 11, 10), new Date(2026, 11, 17));

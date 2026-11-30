@@ -49,16 +49,24 @@ export class BookingCalendar {
     return weeks;
   });
 
+  /** Past / reserved / closed nights cannot start a new stay (mock check-in rules). */
+  private blockedForNewCheckIn(kind: CalendarDayKind, date: Date): boolean {
+    if (kind === 'past') {
+      return true;
+    }
+    const blockKind =
+      this.state.calendarBlockDayMap()[toDateKey(startOfDay(date))] ??
+      (kind === 'reserved' || kind === 'closed' ? kind : 'available');
+    return blockKind === 'reserved' || blockKind === 'closed';
+  }
+
   dayIsDisabled(kind: CalendarDayKind, date: Date): boolean {
     if (this.disabled() || kind === 'past') {
       return true;
     }
 
     const normalized = startOfDay(date);
-    const blockKind =
-      this.state.calendarBlockDayMap()[toDateKey(normalized)] ??
-      (kind === 'reserved' || kind === 'closed' ? kind : 'available');
-    const blocked = blockKind === 'reserved' || blockKind === 'closed';
+    const blocked = this.blockedForNewCheckIn(kind, date);
 
     const checkIn = this.state.checkIn();
     const checkOut = this.state.checkOut();
@@ -114,7 +122,7 @@ export class BookingCalendar {
       Boolean(this.state.rangeConflictError()) || !checkIn || Boolean(checkOut);
 
     if (restarting) {
-      if (this.disabled() || displayKind === 'past') {
+      if (this.blockedForNewCheckIn(displayKind, date)) {
         return;
       }
       this.state.beginDateSelection(normalized);
