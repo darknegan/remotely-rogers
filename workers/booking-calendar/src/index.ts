@@ -5,6 +5,7 @@ import { createBookingCheckout } from './checkout';
 import { handleBookingmoodWebhook } from './bookingmood-webhook';
 import { getPublicBookingStatusFromCoordinator } from './booking-status-coordinator';
 import { BookingmoodClient, HttpError, requireBookingmoodClient } from './bookingmood-client';
+import { clientIp, enforceRateLimit } from './rate-limit';
 
 export { BookingCoordinator } from './booking-coordinator';
 
@@ -44,12 +45,18 @@ function withEmbedHeaders(response: Response): Response {
   });
 }
 
-function json(request: Request, body: unknown, status = 200): Response {
+function json(
+  request: Request,
+  body: unknown,
+  status = 200,
+  extraHeaders?: Record<string, string>,
+): Response {
   return Response.json(body, {
     status,
     headers: {
       ...corsHeaders(request),
       'Cache-Control': 'no-store',
+      ...(extraHeaders ?? {}),
     },
   });
 }
@@ -73,6 +80,18 @@ export default {
 
     try {
       if (url.pathname === '/api/availability' && request.method === 'POST') {
+        const rate = await enforceRateLimit(env, clientIp(request), 'availability');
+        if (!rate.allowed) {
+          return json(
+            request,
+            { error: 'Too many requests.' },
+            429,
+            rate.retryAfterSeconds
+              ? { 'Retry-After': String(rate.retryAfterSeconds) }
+              : undefined,
+          );
+        }
+
         const body = (await request.json()) as {
           arrival: string;
           departure: string;
@@ -122,6 +141,18 @@ export default {
       }
 
       if (url.pathname === '/api/checkout' && request.method === 'POST') {
+        const rate = await enforceRateLimit(env, clientIp(request), 'checkout');
+        if (!rate.allowed) {
+          return json(
+            request,
+            { error: 'Too many requests.' },
+            429,
+            rate.retryAfterSeconds
+              ? { 'Retry-After': String(rate.retryAfterSeconds) }
+              : undefined,
+          );
+        }
+
         const body = (await request.json()) as GroupCheckoutRequest;
         const client = requireBookingmoodClient(env.BOOKINGMOOD_API_KEY);
         const idempotencyKey = request.headers.get('Idempotency-Key') ?? undefined;

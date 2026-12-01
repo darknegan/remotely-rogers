@@ -92,7 +92,8 @@ describe('iCal import safety (no Airbnb overlay)', () => {
       productIds: [PRODUCT],
       performSync: true,
     });
-    expect(releaseCheckoutIdempotency).toHaveBeenCalled();
+    expect(claimCheckoutIdempotency).not.toHaveBeenCalled();
+    expect(releaseCheckoutIdempotency).not.toHaveBeenCalled();
     expect(checkoutClient.cartValidate).not.toHaveBeenCalled();
     expect(checkoutClient.cartCheckout).not.toHaveBeenCalled();
   });

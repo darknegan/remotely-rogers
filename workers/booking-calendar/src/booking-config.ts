@@ -11,6 +11,10 @@ export interface BookingWorkerEnv {
   BOOKINGMOOD_BOOKING_ENABLED?: string;
   BOOKING_STATE?: KVNamespace;
   BOOKING_COORDINATOR?: DurableObjectNamespace;
+  /** Seconds to block duplicate checkout for the same cart fingerprint after an indeterminate attempt. */
+  BOOKING_INDETERMINATE_BLOCK_SEC?: string;
+  BOOKING_RATE_LIMIT_WINDOW_MS?: string;
+  BOOKING_RATE_LIMIT_MAX?: string;
 }
 
 export interface ResolvedCabinProduct {

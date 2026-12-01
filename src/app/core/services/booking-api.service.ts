@@ -1,4 +1,4 @@
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, HttpHeaders } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable, delay, of } from 'rxjs';
 
@@ -20,6 +20,9 @@ import { environment } from '../../../environments/environment';
 @Injectable({ providedIn: 'root' })
 export class BookingApiService {
   private readonly http = inject(HttpClient);
+
+  /** Reused for automatic retries of the same checkout attempt. */
+  private checkoutIdempotencyKey: string | null = null;
 
   getConfig(): BookingConfig {
     return CABIN_CONFIG;
@@ -43,7 +46,27 @@ export class BookingApiService {
   }
 
   createCheckout(request: GroupCheckoutRequest): Observable<BookingCheckoutResponse> {
-    return this.http.post<BookingCheckoutResponse>(`${environment.apiBaseUrl}/api/checkout`, request);
+    const headers = new HttpHeaders({
+      'Idempotency-Key': this.ensureCheckoutIdempotencyKey(),
+    });
+
+    return this.http.post<BookingCheckoutResponse>(
+      `${environment.apiBaseUrl}/api/checkout`,
+      request,
+      { headers },
+    );
+  }
+
+  /** Call after a successful checkout so the next attempt gets a fresh key. */
+  resetCheckoutIdempotencyKey(): void {
+    this.checkoutIdempotencyKey = null;
+  }
+
+  private ensureCheckoutIdempotencyKey(): string {
+    if (!this.checkoutIdempotencyKey) {
+      this.checkoutIdempotencyKey = crypto.randomUUID();
+    }
+    return this.checkoutIdempotencyKey;
   }
 
   /** Local-only deterministic calendar blocks for UI development. */

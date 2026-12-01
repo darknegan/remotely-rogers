@@ -19,10 +19,19 @@ import { seedBookingIdReferenceMapping } from './booking-reference-map';
 import { seedPublicBookingStatus } from './booking-status-coordinator';
 import { assertCartItemsValid, assertCartValidateResponse } from './cart-validate';
 import { checkoutRequestFingerprint, idempotencyScopeKey } from './checkout-fingerprint';
+import {
+  blockCheckoutFingerprint,
+  checkoutFingerprintBlocked,
+} from './checkout-fingerprint-block';
 import { BookingmoodClient, HttpError } from './bookingmood-client';
 import { isCabinRangeAvailable } from './availability';
 import { sanitizePaymentUrl } from './payment-url';
 import { shortCabinName } from './checkout-format';
+import { assertAdultsAllowed } from './guest-adults';
+import { assertMinimumStayForCabinLine } from './min-stay';
+
+const INDETERMINATE_CHECKOUT_MESSAGE =
+  'A previous checkout attempt for these dates is still processing. Please wait a couple of minutes or contact the host before trying again.';
 
 const DATE_KEY = /^\d{4}-\d{2}-\d{2}$/;
 const UPSTREAM_TIMEOUT_MS = 25_000;
@@ -56,36 +65,12 @@ export async function createBookingCheckout(
     );
   }
 
-  const fingerprint = await checkoutRequestFingerprint(request);
-  const scopeKey = idempotencyScopeKey(idempotencyKey, fingerprint);
-  const claim = await claimCheckoutIdempotency(env, scopeKey, fingerprint);
-
-  if (claim.status === 'completed' && claim.result) {
-    return { ...claim.result, indeterminate: false };
-  }
-
-  if (claim.status === 'conflict') {
-    throw new HttpError(409, 'Idempotency key does not match this checkout payload.');
-  }
-
-  if (claim.status === 'in_progress') {
-    throw new HttpError(409, 'Checkout is already in progress for this idempotency scope.');
-  }
-
-  if (claim.status === 'indeterminate') {
-    throw new HttpError(
-      503,
-      'A previous checkout attempt has an indeterminate outcome. Contact the host before retrying.',
-    );
-  }
-
   const guest = request.guest;
   const firstName = guest?.firstName?.trim() ?? '';
   const lastName = guest?.lastName?.trim() ?? '';
   const email = guest?.email?.trim() ?? '';
   const phone = guest?.phone?.trim() ?? '';
   const notes = guest?.notes?.trim() ?? '';
-  const adults = Math.max(1, request.adults || 1);
   const cabins = Array.isArray(request.cabins) ? request.cabins : [];
 
   if (!firstName || !lastName || !email) {
@@ -95,6 +80,8 @@ export async function createBookingCheckout(
   if (cabins.length === 0) {
     throw new HttpError(400, 'Select at least one cabin.');
   }
+
+  const adults = await assertAdultsAllowed(request.adults, client, env);
 
   const services = parseGuestFormServices(env.BOOKINGMOOD_FORM_SERVICES);
   const formTemplate = buildGuestFormValues(services, {
@@ -126,6 +113,15 @@ export async function createBookingCheckout(
       throw new HttpError(400, 'Arrival and departure must be YYYY-MM-DD.');
     }
 
+    await assertMinimumStayForCabinLine(
+      client,
+      env,
+      line.cabinId,
+      line.arrival,
+      line.departure,
+      shortCabinName(cabin.name),
+    );
+
     const productId = productIdForCabin(env, line.cabinId);
     if (!productId) {
       throw new HttpError(400, `${shortCabinName(cabin.name)} is not mapped to a Bookingmood product.`);
@@ -147,7 +143,6 @@ export async function createBookingCheckout(
   }
 
   if (unavailable.length > 0) {
-    await releaseCheckoutIdempotency(env, scopeKey, fingerprint);
     throw new HttpError(
       409,
       `Some cabins are no longer available: ${unavailable.join(', ')}.`,
@@ -156,11 +151,38 @@ export async function createBookingCheckout(
 
   const submittedIds = items.map((item) => item.id);
 
+  const fingerprint = await checkoutRequestFingerprint(request);
+  if (await checkoutFingerprintBlocked(env, fingerprint)) {
+    throw new HttpError(503, INDETERMINATE_CHECKOUT_MESSAGE);
+  }
+  const scopeKey = idempotencyScopeKey(idempotencyKey, fingerprint);
+  const claim = await claimCheckoutIdempotency(env, scopeKey, fingerprint);
+
+  if (claim.status === 'completed' && claim.result) {
+    return { ...claim.result, indeterminate: false };
+  }
+
+  if (claim.status === 'conflict') {
+    throw new HttpError(409, 'Idempotency key does not match this checkout payload.');
+  }
+
+  if (claim.status === 'in_progress') {
+    throw new HttpError(409, 'Checkout is already in progress for this idempotency scope.');
+  }
+
+  if (claim.status === 'indeterminate') {
+    await blockCheckoutFingerprint(env, fingerprint);
+    throw new HttpError(503, INDETERMINATE_CHECKOUT_MESSAGE);
+  }
+
+  let checkoutSubmitted = false;
+
   try {
     const validatedRaw = await client.cartValidate({ items });
     const validated = assertCartValidateResponse(submittedIds, validatedRaw);
     assertCartItemsValid(validated);
 
+    checkoutSubmitted = true;
     const confirmation = await withTimeout(
       client.cartCheckout({ items }),
       UPSTREAM_TIMEOUT_MS,
@@ -187,24 +209,32 @@ export async function createBookingCheckout(
 
     return result;
   } catch (error) {
-    if (error instanceof HttpError && error.status >= 500) {
+    if (checkoutOutcomeUncertain(error, checkoutSubmitted)) {
       await indeterminateCheckoutIdempotency(env, scopeKey, fingerprint);
-      throw new HttpError(
-        503,
-        'Checkout outcome is indeterminate after an upstream error. Do not retry automatically.',
-      );
+      await blockCheckoutFingerprint(env, fingerprint);
+      throw new HttpError(503, INDETERMINATE_CHECKOUT_MESSAGE);
     }
 
-    if (error instanceof Error && error.message.includes('timed out')) {
-      await indeterminateCheckoutIdempotency(env, scopeKey, fingerprint);
-      throw new HttpError(
-        504,
-        'Checkout outcome is indeterminate after a timeout. Do not retry automatically.',
-      );
-    }
-
+    await releaseCheckoutIdempotency(env, scopeKey, fingerprint);
     throw error;
   }
+}
+
+/** True when cart-checkout may have created a booking and we must not release the idempotency claim. */
+function checkoutOutcomeUncertain(error: unknown, checkoutSubmitted: boolean): boolean {
+  if (!checkoutSubmitted) {
+    return false;
+  }
+
+  if (error instanceof Error && error.message.includes('timed out')) {
+    return true;
+  }
+
+  if (error instanceof HttpError) {
+    return error.status >= 500;
+  }
+
+  return true;
 }
 
 async function withTimeout<T>(promise: Promise<T>, ms: number, message: string): Promise<T> {

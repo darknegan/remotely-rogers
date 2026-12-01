@@ -33,6 +33,14 @@ class BookingChannelStateStub {
     return true;
   }
 
+  effectiveMinNights(): number {
+    return 1;
+  }
+
+  minStayError(): string | null {
+    return null;
+  }
+
   completeStayRange(checkOut: Date): boolean {
     const checkIn = this.checkIn();
     if (!checkIn) {
