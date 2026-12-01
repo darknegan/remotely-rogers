@@ -1,4 +1,5 @@
 import { CABIN_CONFIG } from '../../../src/environments/cabin-config';
+import { parseDateKey } from '../../../src/app/core/utils/date-utils';
 import { BookingWorkerEnv } from './booking-config';
 import { BookingmoodClient, HttpError } from './bookingmood-client';
 
@@ -23,34 +24,99 @@ export function resetProductMinStayCacheForTests(): void {
   cache.clear();
 }
 
-function entryCoversArrival(entry: ProductPriceCalendarEntry, arrivalKey: string): boolean {
-  const raw = entry.intervals;
+function parseIntervalBounds(raw?: string): { start: string; end: string } | null {
   if (!raw || typeof raw !== 'string') {
-    return true;
+    return null;
   }
   const match = raw.match(/\{\[([^,]+),([^)\]]+)\)\}/);
   if (!match) {
-    return true;
+    return null;
   }
-  const start = match[1].trim().slice(0, 10);
-  const end = match[2].trim().slice(0, 10);
-  return arrivalKey >= start && arrivalKey < end;
+  return {
+    start: match[1].trim().slice(0, 10),
+    end: match[2].trim().slice(0, 10),
+  };
 }
 
-export function minNightsFromCalendarEntries(
-  entries: ProductPriceCalendarEntry[],
-  arrivalKey: string,
-  absoluteFloor: number,
-): number {
-  const applicable = entries.filter((entry) => entryCoversArrival(entry, arrivalKey));
-  const pool = applicable.length > 0 ? applicable : entries;
+function dayDiff(earlierKey: string, laterKey: string): number {
+  const ms = parseDateKey(laterKey).getTime() - parseDateKey(earlierKey).getTime();
+  return Math.round(ms / (24 * 60 * 60 * 1000));
+}
+
+function intervalDistanceToArrival(start: string, end: string, arrivalKey: string): number {
+  if (arrivalKey >= start && arrivalKey < end) {
+    return 0;
+  }
+  if (arrivalKey < start) {
+    return dayDiff(arrivalKey, start);
+  }
+  return dayDiff(end, arrivalKey);
+}
+
+function maxMinDuration(entries: ProductPriceCalendarEntry[], absoluteFloor: number): number {
   let maxMin = absoluteFloor;
-  for (const entry of pool) {
+  for (const entry of entries) {
     if (typeof entry.min_duration === 'number' && entry.min_duration > 0) {
       maxMin = Math.max(maxMin, Math.floor(entry.min_duration));
     }
   }
   return maxMin;
+}
+
+/**
+ * Resolve minimum nights for check-in from Bookingmood calendar rows.
+ *
+ * When no `intervals` range contains the arrival, we take the **max `min_duration` among the
+ * nearest calendar entries** (ties included), not the max across every entry on the product.
+ * That avoids applying an unrelated season's rule to a gap or edge date — stricter than
+ * guessing from the whole product, but still grounded in Bookingmood config when a direct match
+ * is missing.
+ */
+export function minNightsFromCalendarEntries(
+  entries: ProductPriceCalendarEntry[],
+  arrivalKey: string,
+  absoluteFloor: number,
+): number {
+  const universal: ProductPriceCalendarEntry[] = [];
+  const bounded: Array<{ entry: ProductPriceCalendarEntry; start: string; end: string }> = [];
+
+  for (const entry of entries) {
+    const bounds = parseIntervalBounds(entry.intervals);
+    if (!bounds) {
+      universal.push(entry);
+    } else {
+      bounded.push({ entry, start: bounds.start, end: bounds.end });
+    }
+  }
+
+  const covering = [
+    ...universal,
+    ...bounded
+      .filter((row) => arrivalKey >= row.start && arrivalKey < row.end)
+      .map((row) => row.entry),
+  ];
+  if (covering.length > 0) {
+    return maxMinDuration(covering, absoluteFloor);
+  }
+
+  if (bounded.length === 0) {
+    return maxMinDuration(universal, absoluteFloor);
+  }
+
+  let nearestDist = Infinity;
+  const nearest: ProductPriceCalendarEntry[] = [];
+  for (const row of bounded) {
+    const dist = intervalDistanceToArrival(row.start, row.end, arrivalKey);
+    if (dist < nearestDist) {
+      nearestDist = dist;
+      nearest.length = 0;
+      nearest.push(row.entry);
+    } else if (dist === nearestDist) {
+      nearest.push(row.entry);
+    }
+  }
+
+  return maxMinDuration(nearest, absoluteFloor);
 }
 
 function parseProductMinStayRows(rows: unknown[], productId: string): ProductPriceCalendarEntry[] {
@@ -72,13 +138,15 @@ export async function loadProductPriceCalendarEntries(
   productId: string,
 ): Promise<ProductPriceCalendarEntry[]> {
   const cached = cache.get(productId);
-  if (cached && Date.now() - cached.fetchedAt < CACHE_MS) {
+  if (cached && cached.entries.length > 0 && Date.now() - cached.fetchedAt < CACHE_MS) {
     return cached.entries;
   }
 
   const rows = await client.listProducts(PRODUCT_MIN_STAY_SELECT, [productId]);
   const entries = parseProductMinStayRows(rows, productId);
-  cache.set(productId, { fetchedAt: Date.now(), entries });
+  if (entries.length > 0) {
+    cache.set(productId, { fetchedAt: Date.now(), entries });
+  }
   return entries;
 }
 

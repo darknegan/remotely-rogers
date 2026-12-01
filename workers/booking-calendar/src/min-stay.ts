@@ -1,4 +1,5 @@
 import { eachNight, parseDateKey } from '../../../src/app/core/utils/date-utils';
+import { CABIN_CONFIG } from '../../../src/environments/cabin-config';
 import { BookingWorkerEnv } from './booking-config';
 import { BookingmoodClient, HttpError } from './bookingmood-client';
 import { minNightsForProductAtCheckIn, strictestMinNightsForProducts } from './product-min-stay';
