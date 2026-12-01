@@ -4,6 +4,9 @@ import { buildAvailabilityResponse } from './availability';
 import type { BookingmoodClient } from './bookingmood-client';
 
 import { resetCapacityGroupCacheForTests } from './bookingmood-occupancy';
+import { resetProductMinStayCacheForTests } from './product-min-stay';
+import { listProductsMinStayMock } from './test-min-stay-mocks';
+import { CABIN_CONFIG } from '../../../src/environments/cabin-config';
 
 const PRODUCT = '11111111-1111-4111-8111-111111111111';
 const CAPACITY = 'f8558449-6548-4559-8f5d-31448942969d';
@@ -11,10 +14,12 @@ const CAPACITY = 'f8558449-6548-4559-8f5d-31448942969d';
 describe('buildAvailabilityResponse', () => {
   beforeEach(() => {
     resetCapacityGroupCacheForTests();
+    resetProductMinStayCacheForTests();
   });
 
   it('rejects quote requests below minimum stay', async () => {
     const client = {
+      listProducts: listProductsMinStayMock(PRODUCT, CABIN_CONFIG.minNights),
       getAvailability: vi.fn(),
       search: vi.fn(),
     } as unknown as BookingmoodClient;
@@ -33,10 +38,12 @@ describe('buildAvailabilityResponse', () => {
     ).rejects.toMatchObject({ status: 400 });
 
     expect(client.getAvailability).not.toHaveBeenCalled();
+    expect(client.search).not.toHaveBeenCalled();
   });
 
   it('marks cabins unavailable on provider errors (never falsely available)', async () => {
     const client = {
+      listProducts: listProductsMinStayMock(PRODUCT, CABIN_CONFIG.minNights),
       getAvailability: vi.fn().mockRejectedValue(new Error('upstream down')),
       search: vi.fn(),
       listCapacityGroups: vi.fn(),
@@ -61,6 +68,7 @@ describe('buildAvailabilityResponse', () => {
 
   it('spreads search stay price across per-night dayRates', async () => {
     const client = {
+      listProducts: listProductsMinStayMock(PRODUCT, CABIN_CONFIG.minNights),
       getAvailability: vi.fn().mockResolvedValue([
         {
           product_id: PRODUCT,
@@ -100,6 +108,8 @@ describe('buildAvailabilityResponse', () => {
     expect(cabin.totalPrice).toBe(264);
     expect(cabin.dayRates['2026-07-01']?.price).toBe(132);
     expect(cabin.dayRates['2026-07-02']?.price).toBe(132);
+    expect(cabin.dayRates['2026-07-01']?.minStay).toBe(CABIN_CONFIG.minNights);
+    expect(cabin.minNights).toBe(CABIN_CONFIG.minNights);
     expect(client.search).toHaveBeenCalledWith(
       expect.objectContaining({
         occupancy: {},
@@ -110,6 +120,7 @@ describe('buildAvailabilityResponse', () => {
 
   it('falls back to cart-validate when search returns no price', async () => {
     const client = {
+      listProducts: listProductsMinStayMock(PRODUCT, CABIN_CONFIG.minNights),
       getAvailability: vi.fn().mockResolvedValue([
         {
           product_id: PRODUCT,
@@ -165,6 +176,7 @@ describe('buildAvailabilityResponse', () => {
 
   it('uses cart occupancy on validate even when search sends an empty occupancy map', async () => {
     const client = {
+      listProducts: listProductsMinStayMock(PRODUCT, CABIN_CONFIG.minNights),
       getAvailability: vi.fn().mockResolvedValue([
         {
           product_id: PRODUCT,

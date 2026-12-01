@@ -56,6 +56,8 @@ vi.mock('./bookingmood-client', async (importOriginal) => {
 
 import worker from './index';
 import { claimCheckoutIdempotency } from './booking-coordinator';
+import { resetProductMinStayCacheForTests } from './product-min-stay';
+import { CABIN_CONFIG } from '../../../src/environments/cabin-config';
 
 function mockBookingStateKv(): KVNamespace {
   const counts = new Map<string, string>();
@@ -170,12 +172,25 @@ async function getProducts(env: BookingWorkerEnv) {
 
 describe('booking worker fetch handler', () => {
   beforeEach(() => {
+    resetProductMinStayCacheForTests();
     vi.clearAllMocks();
     providerClient.cartValidate.mockReset();
     providerClient.cartCheckout.mockReset();
     providerClient.getAvailability.mockReset();
     providerClient.search.mockReset();
     providerClient.listProducts.mockReset();
+    providerClient.listProducts.mockImplementation(async (_select, productIds) => {
+      const ids = productIds?.length ? productIds : [PRODUCT];
+      return ids.map((id) => ({
+        id,
+        price_calendar_entries: [
+          {
+            min_duration: CABIN_CONFIG.minNights,
+            intervals: '{[2020-01-01,2032-01-01)}',
+          },
+        ],
+      }));
+    });
   });
 
   describe('GET /api/products', () => {

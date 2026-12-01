@@ -30,7 +30,10 @@ import {
   mapAvailabilityRowsToDays,
 } from './bookingmood-interval-map';
 import { mapPublicProducts } from './public-product-dto';
-import { assertMinimumStay, minNightsForCabin } from './min-stay';
+import {
+  assertMinimumStayForQuote,
+  minNightsForCabinAtCheckIn,
+} from './min-stay';
 import { HttpError } from './bookingmood-client';
 
 export interface AvailabilityRequest {
@@ -53,12 +56,6 @@ export async function buildAvailabilityResponse(
   if (!request.arrival?.trim() || !request.departure?.trim()) {
     throw new HttpError(400, 'Arrival and departure are required.');
   }
-  const productsForMinStay = resolveCabinProducts(env);
-  const requiredMinNights = Math.max(
-    ...productsForMinStay.map((cabin) => minNightsForCabin(env, cabin.cabinId)),
-    1,
-  );
-  assertMinimumStay(request.arrival, request.departure, requiredMinNights);
   const nights = eachNight(arrival, departure);
   const windowStart = addDays(arrival, -2);
   const windowEnd = addDays(departure, 2);
@@ -92,6 +89,30 @@ export async function buildAvailabilityResponse(
       ),
     };
   }
+
+  await assertMinimumStayForQuote(
+    client,
+    env,
+    request.arrival,
+    request.departure,
+    allowlisted,
+  );
+
+  const minNightsByCabin = new Map<number, number>();
+  await Promise.all(
+    products.map(async (cabin) => {
+      if (!cabin.productId) {
+        return;
+      }
+      const min = await minNightsForCabinAtCheckIn(
+        client,
+        env,
+        cabin.cabinId,
+        request.arrival,
+      );
+      minNightsByCabin.set(cabin.cabinId, min);
+    }),
+  );
 
   let rows: Awaited<ReturnType<BookingmoodClient['getAvailability']>> = [];
   let availabilityError = false;
@@ -188,6 +209,16 @@ export async function buildAvailabilityResponse(
     }
 
     const currency = 'USD';
+    const cabinMinNights =
+      minNightsByCabin.get(cabin.cabinId) ?? CABIN_CONFIG.minNights;
+    const enrichedDayRates: CabinAvailability['dayRates'] = { ...dayRates };
+    for (const night of nights) {
+      const key = toDateKey(night);
+      enrichedDayRates[key] = {
+        price: enrichedDayRates[key]?.price ?? nightlyRate,
+        minStay: cabinMinNights,
+      };
+    }
 
     return {
       cabinId: cabin.cabinId,
@@ -196,7 +227,8 @@ export async function buildAvailabilityResponse(
       currency,
       available: stayAvailable,
       days,
-      dayRates,
+      dayRates: enrichedDayRates,
+      minNights: cabinMinNights,
       cleaningFee: 0,
       availabilityState: 'ok' satisfies AvailabilityState,
       bookingUrl: `${origin}/cabins/${cabin.slug}`,

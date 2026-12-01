@@ -46,6 +46,8 @@ export interface CabinAvailability {
   days: Record<string, DayStatus>;
   dayRates: Record<string, DayRate>;
   cleaningFee: number;
+  /** Minimum stay (nights) for check-in on the quoted range (from Bookingmood product settings). */
+  minNights?: number;
   bookingUrl?: string;
   availabilityState?: AvailabilityState;
 }

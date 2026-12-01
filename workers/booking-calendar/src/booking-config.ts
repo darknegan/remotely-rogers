@@ -15,8 +15,8 @@ export interface BookingWorkerEnv {
   AIRBNB_PREVIEW_UPSTREAM?: string;
   BOOKING_STATE?: KVNamespace;
   BOOKING_COORDINATOR?: DurableObjectNamespace;
-  /** JSON map of cabin id → minimum nights (overrides CABIN_CONFIG.minNights per cabin). */
-  BOOKINGMOOD_PRODUCT_MIN_NIGHTS?: string;
+  /** Seconds to block duplicate checkout for the same cart fingerprint after an indeterminate attempt. */
+  BOOKING_INDETERMINATE_BLOCK_SEC?: string;
   BOOKING_RATE_LIMIT_WINDOW_MS?: string;
   BOOKING_RATE_LIMIT_MAX?: string;
 }

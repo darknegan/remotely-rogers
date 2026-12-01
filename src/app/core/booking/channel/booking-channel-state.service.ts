@@ -142,13 +142,33 @@ export class BookingChannelStateService {
     return formatDateRangeLabel(start, end);
   });
 
+  readonly effectiveMinNights = computed(() => {
+    const start = this.checkIn();
+    const fallback = CABIN_CONFIG.minNights;
+    if (!start) {
+      return fallback;
+    }
+    const checkInKey = toDateKey(start);
+    let max = fallback;
+    for (const quote of Object.values(this.workerQuotesByCabinId())) {
+      if (quote?.minNights != null && quote.minNights > max) {
+        max = quote.minNights;
+      }
+      const fromRate = quote?.dayRates?.[checkInKey]?.minStay;
+      if (fromRate != null && fromRate > max) {
+        max = fromRate;
+      }
+    }
+    return max;
+  });
+
   readonly minStayError = computed(() => {
     const start = this.checkIn();
     const end = this.checkOut();
     if (!start || !end) {
       return null;
     }
-    const min = CABIN_CONFIG.minNights;
+    const min = this.effectiveMinNights();
     if (nightCount(start, end) < min) {
       return `Minimum stay is ${min} nights.`;
     }
@@ -177,7 +197,7 @@ export class BookingChannelStateService {
     }
     const nightsWord = nights === 1 ? '1 night' : `${nights} nights`;
     if (this.minStayError()) {
-      return `${nightsWord} (minimum ${CABIN_CONFIG.minNights} nights)`;
+      return `${nightsWord} (minimum ${this.effectiveMinNights()} nights)`;
     }
     return nightsWord;
   });

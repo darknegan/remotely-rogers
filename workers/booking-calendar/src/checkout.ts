@@ -19,11 +19,18 @@ import { seedBookingIdReferenceMapping } from './booking-reference-map';
 import { seedPublicBookingStatus } from './booking-status-coordinator';
 import { assertCartItemsValid, assertCartValidateResponse } from './cart-validate';
 import { checkoutRequestFingerprint, idempotencyScopeKey } from './checkout-fingerprint';
+import {
+  blockCheckoutFingerprint,
+  checkoutFingerprintBlocked,
+} from './checkout-fingerprint-block';
 import { BookingmoodClient, HttpError } from './bookingmood-client';
 import { isCabinRangeAvailable } from './availability';
 import { sanitizePaymentUrl } from './payment-url';
 import { shortCabinName } from './checkout-format';
-import { assertMinimumStay, minNightsForCabin } from './min-stay';
+import { assertMinimumStayForCabinLine } from './min-stay';
+
+const INDETERMINATE_CHECKOUT_MESSAGE =
+  'A previous checkout attempt for these dates is still processing. Please wait a couple of minutes or contact the host before trying again.';
 
 const DATE_KEY = /^\d{4}-\d{2}-\d{2}$/;
 const UPSTREAM_TIMEOUT_MS = 25_000;
@@ -104,10 +111,12 @@ export async function createBookingCheckout(
       throw new HttpError(400, 'Arrival and departure must be YYYY-MM-DD.');
     }
 
-    assertMinimumStay(
+    await assertMinimumStayForCabinLine(
+      client,
+      env,
+      line.cabinId,
       line.arrival,
       line.departure,
-      minNightsForCabin(env, line.cabinId),
       shortCabinName(cabin.name),
     );
 
@@ -141,6 +150,9 @@ export async function createBookingCheckout(
   const submittedIds = items.map((item) => item.id);
 
   const fingerprint = await checkoutRequestFingerprint(request);
+  if (await checkoutFingerprintBlocked(env, fingerprint)) {
+    throw new HttpError(503, INDETERMINATE_CHECKOUT_MESSAGE);
+  }
   const scopeKey = idempotencyScopeKey(idempotencyKey, fingerprint);
   const claim = await claimCheckoutIdempotency(env, scopeKey, fingerprint);
 
@@ -157,10 +169,8 @@ export async function createBookingCheckout(
   }
 
   if (claim.status === 'indeterminate') {
-    throw new HttpError(
-      503,
-      'A previous checkout attempt has an indeterminate outcome. Contact the host before retrying.',
-    );
+    await blockCheckoutFingerprint(env, fingerprint);
+    throw new HttpError(503, INDETERMINATE_CHECKOUT_MESSAGE);
   }
 
   let checkoutSubmitted = false;
@@ -199,10 +209,8 @@ export async function createBookingCheckout(
   } catch (error) {
     if (checkoutOutcomeUncertain(error, checkoutSubmitted)) {
       await indeterminateCheckoutIdempotency(env, scopeKey, fingerprint);
-      throw new HttpError(
-        503,
-        'Checkout outcome is indeterminate after an upstream error. Contact the host before retrying.',
-      );
+      await blockCheckoutFingerprint(env, fingerprint);
+      throw new HttpError(503, INDETERMINATE_CHECKOUT_MESSAGE);
     }
 
     await releaseCheckoutIdempotency(env, scopeKey, fingerprint);
