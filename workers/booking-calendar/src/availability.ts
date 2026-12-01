@@ -31,10 +31,8 @@ import {
 } from './bookingmood-interval-map';
 import { mapPublicProducts } from './public-product-dto';
 import { assertAdultsAllowed } from './guest-adults';
-import {
-  assertMinimumStayForQuote,
-  minNightsForCabinAtCheckIn,
-} from './min-stay';
+import { BOOKINGMOOD_MIN_STAY_FLOOR } from './product-min-stay';
+import { enforceMinimumStayForQuoteWhenVerified, minNightsForCabinAtCheckIn } from './min-stay';
 import { HttpError } from './bookingmood-client';
 
 export interface AvailabilityRequest {
@@ -51,7 +49,7 @@ export async function buildAvailabilityResponse(
   client: BookingmoodClient,
   env: BookingWorkerEnv,
   origin: string,
-): Promise<{ cabins: CabinAvailability[]; bookingEnabled: boolean }> {
+): Promise<{ cabins: CabinAvailability[]; bookingEnabled: boolean; minStayVerified: boolean }> {
   const arrival = parseDateKey(request.arrival);
   const departure = parseDateKey(request.departure);
   if (!request.arrival?.trim() || !request.departure?.trim()) {
@@ -71,6 +69,7 @@ export async function buildAvailabilityResponse(
       departure: request.departure,
     });
     return {
+      minStayVerified: false,
       bookingEnabled: false,
       cabins: await buildAirbnbPreviewCabins(
         env,
@@ -87,6 +86,7 @@ export async function buildAvailabilityResponse(
 
   if (!hasBookingmoodApiKey(env) || allowlisted.length === 0) {
     return {
+      minStayVerified: false,
       bookingEnabled: false,
       cabins: products.map((cabin) =>
         unavailableCabin(cabin.cabinId, windowNights, origin, cabin.slug, 'unconfigured'),
@@ -94,7 +94,7 @@ export async function buildAvailabilityResponse(
     };
   }
 
-  await assertMinimumStayForQuote(
+  const { minStayVerified } = await enforceMinimumStayForQuoteWhenVerified(
     client,
     env,
     request.arrival,
@@ -103,6 +103,7 @@ export async function buildAvailabilityResponse(
   );
 
   const minNightsByCabin = new Map<number, number>();
+  let cabinMinStayVerified = true;
   await Promise.all(
     products.map(async (cabin) => {
       if (!cabin.productId) {
@@ -114,7 +115,10 @@ export async function buildAvailabilityResponse(
         cabin.cabinId,
         request.arrival,
       );
-      minNightsByCabin.set(cabin.cabinId, min);
+      minNightsByCabin.set(cabin.cabinId, min.minNights);
+      if (!min.verified) {
+        cabinMinStayVerified = false;
+      }
     }),
   );
 
@@ -214,7 +218,7 @@ export async function buildAvailabilityResponse(
 
     const currency = 'USD';
     const cabinMinNights =
-      minNightsByCabin.get(cabin.cabinId) ?? CABIN_CONFIG.minNights;
+      minNightsByCabin.get(cabin.cabinId) ?? BOOKINGMOOD_MIN_STAY_FLOOR;
     const enrichedDayRates: CabinAvailability['dayRates'] = { ...dayRates };
     for (const night of nights) {
       const key = toDateKey(night);
@@ -277,6 +281,7 @@ export async function buildAvailabilityResponse(
   return {
     cabins,
     bookingEnabled: isBookingWriteEnabled(env),
+    minStayVerified: minStayVerified && cabinMinStayVerified,
   };
 }
 

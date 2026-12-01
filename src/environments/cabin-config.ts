@@ -2,7 +2,7 @@ import { BookingConfig } from '../app/core/models/booking.models';
 
 /** Public cabin metadata — map Bookingmood product UUIDs via Worker `BOOKINGMOOD_PRODUCT_MAP`. */
 export const CABIN_CONFIG: BookingConfig = {
-  minNights: 2,
+  minNights: 1,
   maxGuestsPerCabin: 4,
   cabins: [
     {

@@ -108,9 +108,69 @@ describe('buildAvailabilityResponse', () => {
     expect(client.getAvailability).toHaveBeenCalled();
   });
 
-  it('rejects quote requests below minimum stay', async () => {
+  it('allows a 1-night stay when Bookingmood min_duration is 1', async () => {
     const client = {
-      listProducts: listProductsMinStayMock(PRODUCT, CABIN_CONFIG.minNights),
+      listProducts: listProductsMinStayMock(PRODUCT, 1),
+      getAvailability: vi.fn().mockResolvedValue([
+        {
+          product_id: PRODUCT,
+          intervals: [{ start: '2026-07-01', end: '2026-07-02', status: 'available' }],
+        },
+      ]),
+      search: vi.fn().mockResolvedValue([]),
+      listCapacityGroups: vi.fn(),
+      cartValidate: vi.fn(),
+    } as unknown as BookingmoodClient;
+
+    const result = await buildAvailabilityResponse(
+      { arrival: '2026-07-01', departure: '2026-07-02', adults: 2 },
+      client,
+      {
+        ASSETS: {} as Fetcher,
+        BOOKINGMOOD_API_KEY: 'test',
+        BOOKINGMOOD_PRODUCT_MAP: JSON.stringify({ 1: PRODUCT }),
+        BOOKINGMOOD_CAPACITY_GROUP_ID: CAPACITY,
+      },
+      'https://example.com',
+    );
+
+    expect(result.minStayVerified).toBe(true);
+    expect(client.getAvailability).toHaveBeenCalled();
+  });
+
+  it('returns minStayVerified false when min-stay lookup is unavailable', async () => {
+    const client = {
+      listProducts: vi.fn().mockRejectedValue(new Error('down')),
+      getAvailability: vi.fn().mockResolvedValue([
+        {
+          product_id: PRODUCT,
+          intervals: [{ start: '2026-07-01', end: '2026-07-05', status: 'available' }],
+        },
+      ]),
+      search: vi.fn().mockResolvedValue([]),
+      listCapacityGroups: vi.fn(),
+      cartValidate: vi.fn(),
+    } as unknown as BookingmoodClient;
+
+    const result = await buildAvailabilityResponse(
+      { arrival: '2026-07-01', departure: '2026-07-02', adults: 2 },
+      client,
+      {
+        ASSETS: {} as Fetcher,
+        BOOKINGMOOD_API_KEY: 'test',
+        BOOKINGMOOD_PRODUCT_MAP: JSON.stringify({ 1: PRODUCT }),
+        BOOKINGMOOD_CAPACITY_GROUP_ID: CAPACITY,
+      },
+      'https://example.com',
+    );
+
+    expect(result.minStayVerified).toBe(false);
+    expect(client.getAvailability).toHaveBeenCalled();
+  });
+
+  it('rejects quote requests below Bookingmood minimum stay', async () => {
+    const client = {
+      listProducts: listProductsMinStayMock(PRODUCT, 2),
       getAvailability: vi.fn(),
       search: vi.fn(),
     } as unknown as BookingmoodClient;

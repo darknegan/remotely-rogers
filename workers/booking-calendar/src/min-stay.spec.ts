@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { CABIN_CONFIG } from '../../../src/environments/cabin-config';
 import { assertMinimumStay, minNightsForCabinAtCheckIn, nightsBetween } from './min-stay';
+import { BOOKINGMOOD_MIN_STAY_FLOOR } from './product-min-stay';
 import { HttpError } from './bookingmood-client';
 import type { BookingmoodClient } from './bookingmood-client';
 
@@ -25,7 +25,7 @@ describe('min-stay', () => {
 
     const min = await minNightsForCabinAtCheckIn(client, {}, 99, '2026-07-01');
 
-    expect(min).toBe(CABIN_CONFIG.minNights);
+    expect(min).toEqual({ minNights: BOOKINGMOOD_MIN_STAY_FLOOR, verified: false });
     expect(listProducts).not.toHaveBeenCalled();
   });
 });

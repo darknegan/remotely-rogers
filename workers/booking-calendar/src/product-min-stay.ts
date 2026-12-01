@@ -1,16 +1,23 @@
-import { CABIN_CONFIG } from '../../../src/environments/cabin-config';
 import { parseDateKey } from '../../../src/app/core/utils/date-utils';
-import { BookingWorkerEnv } from './booking-config';
-import { BookingmoodClient, HttpError } from './bookingmood-client';
+import { BookingWorkerEnv, allowlistedProductIds } from './booking-config';
+import { BookingmoodClient } from './bookingmood-client';
 
 /** GET /products — `price_calendar_entries.min_duration` is Bookingmood's per-product minimum stay (nights). */
 export const PRODUCT_MIN_STAY_SELECT = 'id,price_calendar_entries';
+
+/** Minimum nights when Bookingmood has no rule (or lookup failed). The site does not impose its own minimum. */
+export const BOOKINGMOOD_MIN_STAY_FLOOR = 1;
 
 const CACHE_MS = 5 * 60_000;
 
 export interface ProductPriceCalendarEntry {
   min_duration?: number;
   intervals?: string;
+}
+
+export interface ProductMinStayResult {
+  minNights: number;
+  verified: boolean;
 }
 
 interface CachedProductMinStay {
@@ -63,7 +70,7 @@ function maxMinDuration(entries: ProductPriceCalendarEntry[], absoluteFloor: num
   return maxMin;
 }
 
-/** Switch to `'strictest'` to use max `min_duration` across all entries when check-in is in a gap. */
+/** Switch to `'nearest'` for the alternate gap pool. Compile-time constant. */
 export type MinStayGapFallbackMode = 'nearest' | 'strictest';
 
 export const MIN_STAY_GAP_FALLBACK_MODE: MinStayGapFallbackMode = 'strictest';
@@ -97,10 +104,9 @@ function entriesForGapFallback(
  * Resolve minimum nights for check-in from Bookingmood calendar rows.
  *
  * When no `intervals` range contains the arrival, {@link MIN_STAY_GAP_FALLBACK_MODE} is a
- * compile-time constant. With **`strictest`** (Drake's choice), the gap pool is every bounded
- * entry plus universal rows — the **max `min_duration` across that product's seasons**. Check-ins
- * inside a matching interval are unchanged. Result never goes below `absoluteFloor`
- * (`CABIN_CONFIG.minNights`, currently 2 nights).
+ * compile-time constant. With **`strictest`**, the gap pool is every bounded entry plus universal
+ * rows — the max `min_duration` across that product's seasons. In-season check-ins are unchanged.
+ * Never below {@link BOOKINGMOOD_MIN_STAY_FLOOR} (1 night).
  */
 export function minNightsFromCalendarEntries(
   entries: ProductPriceCalendarEntry[],
@@ -168,31 +174,60 @@ export async function loadProductPriceCalendarEntries(
   return entries;
 }
 
-/** Fail-closed: 503 when Bookingmood product min-stay cannot be loaded (no checkout/quote guess). */
+export async function lookupProductMinStayAtCheckIn(
+  client: BookingmoodClient,
+  productId: string,
+  arrivalKey: string,
+): Promise<ProductMinStayResult> {
+  try {
+    const entries = await loadProductPriceCalendarEntries(client, productId);
+    if (entries.length === 0) {
+      return { minNights: BOOKINGMOOD_MIN_STAY_FLOOR, verified: false };
+    }
+    return {
+      minNights: minNightsFromCalendarEntries(entries, arrivalKey, BOOKINGMOOD_MIN_STAY_FLOOR),
+      verified: true,
+    };
+  } catch (error) {
+    console.error('bookingmood_min_stay_lookup_failed', {
+      productId,
+      message: error instanceof Error ? error.message : String(error),
+    });
+    return { minNights: BOOKINGMOOD_MIN_STAY_FLOOR, verified: false };
+  }
+}
+
+/** @deprecated Use lookupProductMinStayAtCheckIn — checkout/availability paths differ on unverified. */
 export async function minNightsForProductAtCheckIn(
   client: BookingmoodClient,
   _env: BookingWorkerEnv,
   productId: string,
   arrivalKey: string,
 ): Promise<number> {
-  try {
-    const entries = await loadProductPriceCalendarEntries(client, productId);
-    if (entries.length === 0) {
-      throw new HttpError(
-        503,
-        'Unable to verify minimum stay for this cabin. Try again in a few minutes or contact the host.',
-      );
-    }
-    return minNightsFromCalendarEntries(entries, arrivalKey, CABIN_CONFIG.minNights);
-  } catch (error) {
-    if (error instanceof HttpError && error.status === 503) {
-      throw error;
-    }
-    throw new HttpError(
-      503,
-      'Unable to verify minimum stay for this cabin. Try again in a few minutes or contact the host.',
-    );
+  const result = await lookupProductMinStayAtCheckIn(client, productId, arrivalKey);
+  return result.minNights;
+}
+
+export async function quoteMinStayForProducts(
+  client: BookingmoodClient,
+  env: BookingWorkerEnv,
+  productIds: string[],
+  arrivalKey: string,
+): Promise<{ minNights: number; verified: boolean }> {
+  if (productIds.length === 0) {
+    return { minNights: BOOKINGMOOD_MIN_STAY_FLOOR, verified: false };
   }
+
+  let maxMin = BOOKINGMOOD_MIN_STAY_FLOOR;
+  let allVerified = true;
+  for (const productId of productIds) {
+    const result = await lookupProductMinStayAtCheckIn(client, productId, arrivalKey);
+    maxMin = Math.max(maxMin, result.minNights);
+    if (!result.verified) {
+      allVerified = false;
+    }
+  }
+  return { minNights: maxMin, verified: allVerified };
 }
 
 export async function strictestMinNightsForProducts(
@@ -201,13 +236,6 @@ export async function strictestMinNightsForProducts(
   productIds: string[],
   arrivalKey: string,
 ): Promise<number> {
-  if (productIds.length === 0) {
-    return CABIN_CONFIG.minNights;
-  }
-  let maxMin = CABIN_CONFIG.minNights;
-  for (const productId of productIds) {
-    const min = await minNightsForProductAtCheckIn(client, env, productId, arrivalKey);
-    maxMin = Math.max(maxMin, min);
-  }
-  return maxMin;
+  const quote = await quoteMinStayForProducts(client, env, productIds, arrivalKey);
+  return quote.minNights;
 }

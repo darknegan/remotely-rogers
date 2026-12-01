@@ -144,7 +144,7 @@ export class BookingChannelStateService {
 
   readonly effectiveMinNights = computed(() => {
     const start = this.checkIn();
-    const fallback = CABIN_CONFIG.minNights;
+    const fallback = 1;
     if (!start) {
       return fallback;
     }

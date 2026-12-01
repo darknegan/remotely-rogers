@@ -1,8 +1,11 @@
 import { eachNight, parseDateKey } from '../../../src/app/core/utils/date-utils';
-import { CABIN_CONFIG } from '../../../src/environments/cabin-config';
 import { BookingWorkerEnv } from './booking-config';
 import { BookingmoodClient, HttpError } from './bookingmood-client';
-import { minNightsForProductAtCheckIn, strictestMinNightsForProducts } from './product-min-stay';
+import {
+  BOOKINGMOOD_MIN_STAY_FLOOR,
+  lookupProductMinStayAtCheckIn,
+  quoteMinStayForProducts,
+} from './product-min-stay';
 import { productIdForCabin } from './booking-config';
 
 export function nightsBetween(arrivalKey: string, departureKey: string): number {
@@ -24,16 +27,19 @@ export function assertMinimumStay(
   }
 }
 
-export async function assertMinimumStayForQuote(
+/** Enforce Bookingmood minimum stay when every product row was loaded; no-op when unverified (availability degrade). */
+export async function enforceMinimumStayForQuoteWhenVerified(
   client: BookingmoodClient,
   env: BookingWorkerEnv,
   arrivalKey: string,
   departureKey: string,
   productIds: string[],
-): Promise<number> {
-  const minNights = await strictestMinNightsForProducts(client, env, productIds, arrivalKey);
-  assertMinimumStay(arrivalKey, departureKey, minNights);
-  return minNights;
+): Promise<{ minNights: number; minStayVerified: boolean }> {
+  const quote = await quoteMinStayForProducts(client, env, productIds, arrivalKey);
+  if (quote.verified) {
+    assertMinimumStay(arrivalKey, departureKey, quote.minNights);
+  }
+  return { minNights: quote.minNights, minStayVerified: quote.verified };
 }
 
 export async function assertMinimumStayForCabinLine(
@@ -43,14 +49,15 @@ export async function assertMinimumStayForCabinLine(
   arrivalKey: string,
   departureKey: string,
   label?: string,
-): Promise<number> {
+): Promise<void> {
   const productId = productIdForCabin(env, cabinId);
   if (!productId) {
     throw new HttpError(400, `${label ?? 'Cabin'} is not mapped to a Bookingmood product.`);
   }
-  const minNights = await minNightsForProductAtCheckIn(client, env, productId, arrivalKey);
-  assertMinimumStay(arrivalKey, departureKey, minNights, label);
-  return minNights;
+  const lookup = await lookupProductMinStayAtCheckIn(client, productId, arrivalKey);
+  if (lookup.verified) {
+    assertMinimumStay(arrivalKey, departureKey, lookup.minNights, label);
+  }
 }
 
 export async function minNightsForCabinAtCheckIn(
@@ -58,10 +65,28 @@ export async function minNightsForCabinAtCheckIn(
   env: BookingWorkerEnv,
   cabinId: number,
   arrivalKey: string,
-): Promise<number> {
+): Promise<{ minNights: number; verified: boolean }> {
   const productId = productIdForCabin(env, cabinId);
   if (!productId) {
-    return CABIN_CONFIG.minNights;
+    return { minNights: BOOKINGMOOD_MIN_STAY_FLOOR, verified: false };
   }
-  return minNightsForProductAtCheckIn(client, env, productId, arrivalKey);
+  return lookupProductMinStayAtCheckIn(client, productId, arrivalKey);
+}
+
+/** @deprecated Use enforceMinimumStayForQuoteWhenVerified */
+export async function assertMinimumStayForQuote(
+  client: BookingmoodClient,
+  env: BookingWorkerEnv,
+  arrivalKey: string,
+  departureKey: string,
+  productIds: string[],
+): Promise<number> {
+  const result = await enforceMinimumStayForQuoteWhenVerified(
+    client,
+    env,
+    arrivalKey,
+    departureKey,
+    productIds,
+  );
+  return result.minNights;
 }

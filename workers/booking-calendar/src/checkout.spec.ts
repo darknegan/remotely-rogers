@@ -215,9 +215,36 @@ describe('createBookingCheckout', () => {
     expect(client.listProducts).not.toHaveBeenCalled();
   });
 
-  it('rejects checkout below minimum stay before claim', async () => {
+  it('allows a 1-night checkout when Bookingmood min_duration is 1', async () => {
     const client = {
-      listProducts: minStay,
+      listProducts: listProductsMinStayMock(PRODUCT, 1),
+      getAvailability: vi.fn().mockResolvedValue([openAvailability]),
+      cartValidate: vi.fn().mockResolvedValue([validCartRow]),
+      cartCheckout: vi.fn().mockResolvedValue({
+        booking_id: 'booking-1',
+        reference: 'REF1N',
+        payment_url: 'https://www.bookingmood.com/pay/abc',
+      }),
+    } as unknown as BookingmoodClient;
+
+    const result = await createBookingCheckout(
+      {
+        guest: { firstName: 'A', lastName: 'B', email: 'a@example.com' },
+        adults: 2,
+        cabins: [{ cabinId: 1, arrival: '2026-07-01', departure: '2026-07-02' }],
+      },
+      client,
+      env,
+      'https://example.com',
+    );
+
+    expect(result.reference).toBe('REF1N');
+    expect(client.cartCheckout).toHaveBeenCalled();
+  });
+
+  it('rejects checkout below Bookingmood minimum stay before claim', async () => {
+    const client = {
+      listProducts: listProductsMinStayMock(PRODUCT, 2),
       cartValidate: vi.fn(),
       cartCheckout: vi.fn(),
     } as unknown as BookingmoodClient;

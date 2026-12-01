@@ -112,6 +112,23 @@ describe('BookingCalendar DOM Dec 10 → Dec 24 (Black Gum Worker)', () => {
     });
   }
 
+  it('completes a 1-night stay via check-in then the next calendar day', () => {
+    state.selectedProductIds.set([BOOKINGMOOD_PRODUCT_IDS[1]!]);
+    state.clearDateSelection();
+    fixture.detectChanges();
+
+    dayButton(fixture, 10).click();
+    fixture.detectChanges();
+    dayButton(fixture, 11).click();
+    fixture.detectChanges();
+
+    expect(state.checkIn()?.getDate()).toBe(10);
+    expect(state.checkOut()?.getDate()).toBe(11);
+    expect(state.nights()).toBe(1);
+    expect(state.minStayError()).toBeNull();
+    expect(state.rangeConflictError()).toBeNull();
+  });
+
   it('starts a clean check-in after a refused range on the next DOM click', () => {
     state.selectedProductIds.set([BOOKINGMOOD_PRODUCT_IDS[1]!]);
     state.clearDateSelection();

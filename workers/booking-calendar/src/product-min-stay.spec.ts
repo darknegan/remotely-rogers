@@ -1,13 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { CABIN_CONFIG } from '../../../src/environments/cabin-config';
 import {
+  BOOKINGMOOD_MIN_STAY_FLOOR,
   loadProductPriceCalendarEntries,
   minNightsFromCalendarEntries,
   resetProductMinStayCacheForTests,
 } from './product-min-stay';
-import { minNightsForProductAtCheckIn } from './product-min-stay';
-import { BookingmoodClient, HttpError } from './bookingmood-client';
+import { lookupProductMinStayAtCheckIn } from './product-min-stay';
+import { BookingmoodClient } from './bookingmood-client';
 
 const PRODUCT = '11111111-1111-4111-8111-111111111111';
 
@@ -23,7 +23,7 @@ describe('product-min-stay', () => {
         { min_duration: 3, intervals: '{[2026-01-01,2032-01-01)}' },
       ],
       '2026-07-01',
-      CABIN_CONFIG.minNights,
+      BOOKINGMOOD_MIN_STAY_FLOOR,
     );
     expect(min).toBe(3);
   });
@@ -35,21 +35,21 @@ describe('product-min-stay', () => {
         { min_duration: 7, intervals: '{[2027-01-01,2032-01-01)}' },
       ],
       '2025-06-01',
-      CABIN_CONFIG.minNights,
+      BOOKINGMOOD_MIN_STAY_FLOOR,
     );
     expect(min).toBe(7);
   });
 
-  it('applies the CABIN_CONFIG floor when every calendar entry is below it in a gap', () => {
+  it('keeps the 1-night floor when every calendar entry is below it in a gap', () => {
     const min = minNightsFromCalendarEntries(
       [
         { min_duration: 1, intervals: '{[2020-01-01,2025-01-01)}' },
         { min_duration: 1, intervals: '{[2027-01-01,2032-01-01)}' },
       ],
       '2025-06-01',
-      CABIN_CONFIG.minNights,
+      BOOKINGMOOD_MIN_STAY_FLOOR,
     );
-    expect(min).toBe(CABIN_CONFIG.minNights);
+    expect(min).toBe(1);
   });
 
   it('uses max min_duration across all bounded entries in a gap', () => {
@@ -64,16 +64,14 @@ describe('product-min-stay', () => {
     expect(min).toBe(5);
   });
 
-  it('fails closed with 503 when product has no calendar entries', async () => {
+  it('marks lookup unverified when product has no calendar entries', async () => {
     const client = {
       listProducts: vi.fn().mockResolvedValue([{ id: PRODUCT, price_calendar_entries: [] }]),
     } as unknown as BookingmoodClient;
 
-    await expect(
-      minNightsForProductAtCheckIn(client, {}, PRODUCT, '2026-07-01'),
-    ).rejects.toMatchObject({
-      status: 503,
-      message: expect.stringContaining('minimum stay'),
+    await expect(lookupProductMinStayAtCheckIn(client, PRODUCT, '2026-07-01')).resolves.toEqual({
+      minNights: 1,
+      verified: false,
     });
   });
 
@@ -86,8 +84,8 @@ describe('product-min-stay', () => {
     ]);
     const client = { listProducts } as unknown as BookingmoodClient;
 
-    await minNightsForProductAtCheckIn(client, {}, PRODUCT, '2026-07-01');
-    await minNightsForProductAtCheckIn(client, {}, PRODUCT, '2026-07-01');
+    await lookupProductMinStayAtCheckIn(client, PRODUCT, '2026-07-01');
+    await lookupProductMinStayAtCheckIn(client, PRODUCT, '2026-07-01');
     expect(listProducts).toHaveBeenCalledTimes(1);
   });
 
@@ -95,14 +93,8 @@ describe('product-min-stay', () => {
     const listProducts = vi.fn().mockResolvedValue([{ id: PRODUCT, price_calendar_entries: [] }]);
     const client = { listProducts } as unknown as BookingmoodClient;
 
-    await expect(
-      minNightsForProductAtCheckIn(client, {}, PRODUCT, '2026-07-01'),
-    ).rejects.toMatchObject({ status: 503 });
-
-    await expect(
-      minNightsForProductAtCheckIn(client, {}, PRODUCT, '2026-07-01'),
-    ).rejects.toMatchObject({ status: 503 });
-
+    await lookupProductMinStayAtCheckIn(client, PRODUCT, '2026-07-01');
+    await lookupProductMinStayAtCheckIn(client, PRODUCT, '2026-07-01');
     expect(listProducts).toHaveBeenCalledTimes(2);
   });
 
@@ -115,13 +107,14 @@ describe('product-min-stay', () => {
     expect(listProducts).toHaveBeenCalledTimes(2);
   });
 
-  it('maps upstream listProducts failures to 503', async () => {
+  it('marks lookup unverified when listProducts fails', async () => {
     const client = {
-      listProducts: vi.fn().mockRejectedValue(new HttpError(502, 'down')),
+      listProducts: vi.fn().mockRejectedValue(new Error('down')),
     } as unknown as BookingmoodClient;
 
-    await expect(
-      minNightsForProductAtCheckIn(client, {}, PRODUCT, '2026-07-01'),
-    ).rejects.toMatchObject({ status: 503 });
+    await expect(lookupProductMinStayAtCheckIn(client, PRODUCT, '2026-07-01')).resolves.toEqual({
+      minNights: 1,
+      verified: false,
+    });
   });
 });

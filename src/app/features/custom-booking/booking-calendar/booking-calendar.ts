@@ -1,7 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input, output } from '@angular/core';
 
 import { BookingChannelStateService } from '../../../core/booking/channel/booking-channel-state.service';
-import { CABIN_CONFIG } from '../../../../environments/cabin-config';
 import { addDays, nightCount, startOfDay, toDateKey } from '../../../core/utils/date-utils';
 import { CalendarDayKind } from '../../../core/booking/channel/bookingmood-channel.types';
 
@@ -148,8 +147,8 @@ export class BookingCalendar {
       return;
     }
 
-    const minNights = CABIN_CONFIG.minNights;
-    if (nightCount(checkIn, normalized) < minNights) {
+    const minNights = this.state.effectiveMinNights();
+    if (minNights > 1 && nightCount(checkIn, normalized) < minNights) {
       this.state.completeStayRange(normalized);
       return;
     }

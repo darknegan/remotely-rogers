@@ -77,10 +77,23 @@ describe('BookingChannelStateService capacity', () => {
   });
 
   it('summaryNightsLabel matches min-stay when selection is too short', () => {
+    service.workerQuotesByCabinId.set({
+      1: {
+        cabinId: 1,
+        nightlyRate: 100,
+        totalPrice: 100,
+        currency: 'USD',
+        available: true,
+        days: {},
+        dayRates: { '2026-12-07': { price: 100, minStay: 3 } },
+        minNights: 3,
+        cleaningFee: 0,
+      },
+    });
     service.setDates(parseDateKey('2026-12-07'), parseDateKey('2026-12-08'));
     expect(service.nights()).toBe(1);
     expect(service.minStayError()).toContain('Minimum stay');
-    expect(service.summaryNightsLabel()).toBe('1 night (minimum 2 nights)');
+    expect(service.summaryNightsLabel()).toBe('1 night (minimum 3 nights)');
   });
 
   it('falls back to site max guests per cabin when channel capacity is missing', () => {

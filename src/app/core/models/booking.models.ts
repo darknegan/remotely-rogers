@@ -67,6 +67,8 @@ export interface AvailabilityRequest {
 export interface AvailabilityResponse {
   cabins: CabinAvailability[];
   bookingEnabled?: boolean;
+  /** False when Bookingmood minimum-stay rules could not be loaded (calendar still shown). */
+  minStayVerified?: boolean;
 }
 
 export interface GuestDetails {
