@@ -27,6 +27,7 @@ import { BookingmoodClient, HttpError } from './bookingmood-client';
 import { isCabinRangeAvailable } from './availability';
 import { sanitizePaymentUrl } from './payment-url';
 import { shortCabinName } from './checkout-format';
+import { assertAdultsAllowed } from './guest-adults';
 import { assertMinimumStayForCabinLine } from './min-stay';
 
 const INDETERMINATE_CHECKOUT_MESSAGE =
@@ -70,7 +71,6 @@ export async function createBookingCheckout(
   const email = guest?.email?.trim() ?? '';
   const phone = guest?.phone?.trim() ?? '';
   const notes = guest?.notes?.trim() ?? '';
-  const adults = Math.max(1, request.adults || 1);
   const cabins = Array.isArray(request.cabins) ? request.cabins : [];
 
   if (!firstName || !lastName || !email) {
@@ -80,6 +80,8 @@ export async function createBookingCheckout(
   if (cabins.length === 0) {
     throw new HttpError(400, 'Select at least one cabin.');
   }
+
+  const adults = await assertAdultsAllowed(request.adults, client, env);
 
   const services = parseGuestFormServices(env.BOOKINGMOOD_FORM_SERVICES);
   const formTemplate = buildGuestFormValues(services, {

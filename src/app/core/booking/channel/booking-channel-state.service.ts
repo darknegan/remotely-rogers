@@ -6,7 +6,7 @@ import { BookingApiService } from '../../services/booking-api.service';
 import { CabinAvailability } from '../../models/booking.models';
 
 /** Manual capacity group max from Bookingmood when channel capacity is not loaded yet. */
-const BOOKINGMOOD_CAPACITY_GROUP_MAX_FALLBACK = 2;
+const BOOKINGMOOD_CAPACITY_GROUP_MAX_FALLBACK = CABIN_CONFIG.maxGuestsPerCabin;
 import { environment } from '../../../../environments/environment';
 import { BOOKINGMOOD_PRODUCT_IDS, bookingmoodProductId } from '../bookingmood-products';
 import {

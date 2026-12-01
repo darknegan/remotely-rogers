@@ -30,6 +30,7 @@ import {
   mapAvailabilityRowsToDays,
 } from './bookingmood-interval-map';
 import { mapPublicProducts } from './public-product-dto';
+import { assertAdultsAllowed } from './guest-adults';
 import {
   assertMinimumStayForQuote,
   minNightsForCabinAtCheckIn,
@@ -56,6 +57,9 @@ export async function buildAvailabilityResponse(
   if (!request.arrival?.trim() || !request.departure?.trim()) {
     throw new HttpError(400, 'Arrival and departure are required.');
   }
+
+  await assertAdultsAllowed(request.adults, client, env);
+
   const nights = eachNight(arrival, departure);
   const windowStart = addDays(arrival, -2);
   const windowEnd = addDays(departure, 2);

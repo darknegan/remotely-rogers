@@ -4,6 +4,7 @@ import { buildAvailabilityResponse } from './availability';
 import type { BookingmoodClient } from './bookingmood-client';
 
 import { resetCapacityGroupCacheForTests } from './bookingmood-occupancy';
+import { resetGuestCapacityCacheForTests } from './guest-adults';
 import { resetProductMinStayCacheForTests } from './product-min-stay';
 import { listProductsMinStayMock } from './test-min-stay-mocks';
 import { CABIN_CONFIG } from '../../../src/environments/cabin-config';
@@ -15,6 +16,63 @@ describe('buildAvailabilityResponse', () => {
   beforeEach(() => {
     resetCapacityGroupCacheForTests();
     resetProductMinStayCacheForTests();
+    resetGuestCapacityCacheForTests();
+  });
+
+  it.each([
+    ['zero guests', 0],
+    ['too many guests', 5],
+    ['non-integer guests', 2.5],
+  ] as const)('rejects availability when adults is %s', async (_label, adults) => {
+    const client = {
+      listProducts: vi.fn(),
+      getAvailability: vi.fn(),
+      search: vi.fn(),
+    } as unknown as BookingmoodClient;
+
+    await expect(
+      buildAvailabilityResponse(
+        { arrival: '2026-07-01', departure: '2026-07-03', adults },
+        client,
+        {
+          ASSETS: {} as Fetcher,
+          BOOKINGMOOD_API_KEY: 'test',
+          BOOKINGMOOD_PRODUCT_MAP: JSON.stringify({ 1: PRODUCT }),
+        },
+        'https://example.com',
+      ),
+    ).rejects.toMatchObject({ status: 400 });
+
+    expect(client.listProducts).not.toHaveBeenCalled();
+    expect(client.getAvailability).not.toHaveBeenCalled();
+    expect(client.search).not.toHaveBeenCalled();
+  });
+
+  it('allows adults between 1 and 4 before upstream availability calls', async () => {
+    const client = {
+      listProducts: listProductsMinStayMock(PRODUCT, CABIN_CONFIG.minNights),
+      getAvailability: vi.fn().mockResolvedValue([
+        {
+          product_id: PRODUCT,
+          intervals: [{ start: '2026-07-01', end: '2026-07-05', status: 'available' }],
+        },
+      ]),
+      search: vi.fn().mockResolvedValue([]),
+    } as unknown as BookingmoodClient;
+
+    await buildAvailabilityResponse(
+      { arrival: '2026-07-01', departure: '2026-07-03', adults: 4 },
+      client,
+      {
+        ASSETS: {} as Fetcher,
+        BOOKINGMOOD_API_KEY: 'test',
+        BOOKINGMOOD_PRODUCT_MAP: JSON.stringify({ 1: PRODUCT }),
+        BOOKINGMOOD_CAPACITY_GROUP_ID: CAPACITY,
+      },
+      'https://example.com',
+    );
+
+    expect(client.getAvailability).toHaveBeenCalled();
   });
 
   it('rejects quote requests below minimum stay', async () => {

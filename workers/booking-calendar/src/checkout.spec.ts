@@ -149,6 +149,35 @@ describe('createBookingCheckout', () => {
     expect(releaseCheckoutIdempotency).toHaveBeenCalled();
   });
 
+  it.each([
+    ['zero guests', 0],
+    ['too many guests', 5],
+    ['non-integer guests', 1.5],
+  ] as const)('rejects checkout when adults is %s before claim', async (_label, adults) => {
+    const client = {
+      listProducts: minStay,
+      cartValidate: vi.fn(),
+      cartCheckout: vi.fn(),
+    } as unknown as BookingmoodClient;
+
+    await expect(
+      createBookingCheckout(
+        {
+          guest: { firstName: 'A', lastName: 'B', email: 'a@example.com' },
+          adults,
+          cabins: [{ cabinId: 1, arrival: '2026-07-01', departure: '2026-07-03' }],
+        },
+        client,
+        env,
+        'https://example.com',
+      ),
+    ).rejects.toMatchObject({ status: 400 });
+
+    expect(claimCheckoutIdempotency).not.toHaveBeenCalled();
+    expect(client.cartValidate).not.toHaveBeenCalled();
+    expect(client.listProducts).not.toHaveBeenCalled();
+  });
+
   it('rejects checkout below minimum stay before claim', async () => {
     const client = {
       listProducts: minStay,

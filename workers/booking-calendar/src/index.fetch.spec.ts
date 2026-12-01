@@ -57,6 +57,7 @@ vi.mock('./bookingmood-client', async (importOriginal) => {
 import worker from './index';
 import { claimCheckoutIdempotency } from './booking-coordinator';
 import { resetProductMinStayCacheForTests } from './product-min-stay';
+import { resetGuestCapacityCacheForTests } from './guest-adults';
 import { CABIN_CONFIG } from '../../../src/environments/cabin-config';
 
 function mockBookingStateKv(): KVNamespace {
@@ -173,6 +174,7 @@ async function getProducts(env: BookingWorkerEnv) {
 describe('booking worker fetch handler', () => {
   beforeEach(() => {
     resetProductMinStayCacheForTests();
+    resetGuestCapacityCacheForTests();
     vi.clearAllMocks();
     providerClient.cartValidate.mockReset();
     providerClient.cartCheckout.mockReset();
@@ -189,6 +191,9 @@ describe('booking worker fetch handler', () => {
             intervals: '{[2020-01-01,2032-01-01)}',
           },
         ],
+        capacity: {
+          [CAPACITY]: { min: 1, max: CABIN_CONFIG.maxGuestsPerCabin },
+        },
       }));
     });
   });
@@ -245,6 +250,24 @@ describe('booking worker fetch handler', () => {
       expect(claimCheckoutIdempotency).not.toHaveBeenCalled();
       expect(assetsFetch).not.toHaveBeenCalled();
     });
+
+    it.each([
+      ['zero', 0],
+      ['too many', 5],
+      ['non-integer', 2.5],
+    ] as const)('returns 400 for %s adults when checkout is enabled', async (_label, adults) => {
+      vi.mocked(claimCheckoutIdempotency).mockResolvedValue({ status: 'claimed', fingerprint: 'fp' });
+      const { response, payload } = await postCheckout(writeReadyEnv('true'), {
+        ...singleCheckout,
+        adults,
+      });
+
+      expect(response.status).toBe(400);
+      expect(payload.error).toMatch(/whole number/i);
+      expect(providerClient.cartValidate).not.toHaveBeenCalled();
+      expect(providerClient.cartCheckout).not.toHaveBeenCalled();
+      expect(claimCheckoutIdempotency).not.toHaveBeenCalled();
+    });
   });
 
   describe('POST /api/availability', () => {
@@ -289,6 +312,23 @@ describe('booking worker fetch handler', () => {
       expect(cabin?.availabilityState).toBe('error');
       expect(providerClient.search).not.toHaveBeenCalled();
       expect(assetsFetch).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['zero', 0],
+      ['too many', 5],
+      ['non-integer', 2.5],
+    ] as const)('returns 400 for %s adults before Bookingmood calls', async (_label, adults) => {
+      const { response, payload } = await postAvailability(writeReadyEnv('false'), {
+        arrival: '2026-07-01',
+        departure: '2026-07-03',
+        adults,
+      });
+
+      expect(response.status).toBe(400);
+      expect(payload.error).toMatch(/whole number/i);
+      expect(providerClient.getAvailability).not.toHaveBeenCalled();
+      expect(providerClient.search).not.toHaveBeenCalled();
     });
 
     it('returns 429 with Retry-After when rate limit exceeded', async () => {

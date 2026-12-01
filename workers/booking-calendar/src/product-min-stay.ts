@@ -63,14 +63,44 @@ function maxMinDuration(entries: ProductPriceCalendarEntry[], absoluteFloor: num
   return maxMin;
 }
 
+/** Switch to `'strictest'` to use max `min_duration` across all entries when check-in is in a gap. */
+export type MinStayGapFallbackMode = 'nearest' | 'strictest';
+
+export const MIN_STAY_GAP_FALLBACK_MODE: MinStayGapFallbackMode = 'nearest';
+
+function entriesForGapFallback(
+  universal: ProductPriceCalendarEntry[],
+  bounded: Array<{ entry: ProductPriceCalendarEntry; start: string; end: string }>,
+  arrivalKey: string,
+  mode: MinStayGapFallbackMode,
+): ProductPriceCalendarEntry[] {
+  if (mode === 'strictest') {
+    return [...universal, ...bounded.map((row) => row.entry)];
+  }
+
+  let nearestDist = Infinity;
+  const nearest: ProductPriceCalendarEntry[] = [];
+  for (const row of bounded) {
+    const dist = intervalDistanceToArrival(row.start, row.end, arrivalKey);
+    if (dist < nearestDist) {
+      nearestDist = dist;
+      nearest.length = 0;
+      nearest.push(row.entry);
+    } else if (dist === nearestDist) {
+      nearest.push(row.entry);
+    }
+  }
+  return nearest;
+}
+
 /**
  * Resolve minimum nights for check-in from Bookingmood calendar rows.
  *
- * When no `intervals` range contains the arrival, we take the **max `min_duration` among the
- * nearest calendar entries** (ties included), not the max across every entry on the product.
- * That avoids applying an unrelated season's rule to a gap or edge date — stricter than
- * guessing from the whole product, but still grounded in Bookingmood config when a direct match
- * is missing.
+ * When no `intervals` range contains the arrival, {@link MIN_STAY_GAP_FALLBACK_MODE} chooses the
+ * pool. **`nearest`** takes the max `min_duration` among calendar entries whose interval is
+ * closest to check-in (ties included). That is **looser** than the old max-across-all-entries
+ * rule when check-in falls between seasons and a farther season has a higher minimum (e.g. 2 vs 7
+ * in `product-min-stay.spec.ts`). Result never goes below `absoluteFloor` (`CABIN_CONFIG.minNights`).
  */
 export function minNightsFromCalendarEntries(
   entries: ProductPriceCalendarEntry[],
@@ -103,20 +133,8 @@ export function minNightsFromCalendarEntries(
     return maxMinDuration(universal, absoluteFloor);
   }
 
-  let nearestDist = Infinity;
-  const nearest: ProductPriceCalendarEntry[] = [];
-  for (const row of bounded) {
-    const dist = intervalDistanceToArrival(row.start, row.end, arrivalKey);
-    if (dist < nearestDist) {
-      nearestDist = dist;
-      nearest.length = 0;
-      nearest.push(row.entry);
-    } else if (dist === nearestDist) {
-      nearest.push(row.entry);
-    }
-  }
-
-  return maxMinDuration(nearest, absoluteFloor);
+  const gapPool = entriesForGapFallback(universal, bounded, arrivalKey, MIN_STAY_GAP_FALLBACK_MODE);
+  return maxMinDuration(gapPool, absoluteFloor);
 }
 
 function parseProductMinStayRows(rows: unknown[], productId: string): ProductPriceCalendarEntry[] {

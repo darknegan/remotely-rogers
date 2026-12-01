@@ -3,6 +3,7 @@ import { describe, expect, it, beforeEach } from 'vitest';
 
 import { parseDateKey } from '../../utils/date-utils';
 import { BookingChannelStateService } from './booking-channel-state.service';
+import { CABIN_CONFIG } from '../../../../environments/cabin-config';
 import { DEV_BOOKINGMOOD_CHANNEL_ID } from './bookingmood-channel-allowlist';
 import { BookingmoodChannelPayload } from './bookingmood-channel.types';
 
@@ -82,11 +83,11 @@ describe('BookingChannelStateService capacity', () => {
     expect(service.summaryNightsLabel()).toBe('1 night (minimum 2 nights)');
   });
 
-  it('falls back to Bookingmood capacity max (2) when channel capacity is missing', () => {
-    expect(service.maxGuestsForProduct(PRODUCT_ID)).toBe(2);
+  it('falls back to site max guests per cabin when channel capacity is missing', () => {
+    expect(service.maxGuestsForProduct(PRODUCT_ID)).toBe(CABIN_CONFIG.maxGuestsPerCabin);
     service.selectedProductIds.set([PRODUCT_ID]);
     service.seedOccupancy(PRODUCT_ID);
     service.changeOccupancy(PRODUCT_ID, GROUP_ID, 5);
-    expect(service.totalGuestsForProduct(PRODUCT_ID)).toBe(2);
+    expect(service.totalGuestsForProduct(PRODUCT_ID)).toBe(CABIN_CONFIG.maxGuestsPerCabin);
   });
 });
