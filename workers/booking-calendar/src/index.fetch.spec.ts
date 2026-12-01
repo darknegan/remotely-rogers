@@ -255,6 +255,8 @@ describe('booking worker fetch handler', () => {
       ['zero', 0],
       ['too many', 5],
       ['non-integer', 2.5],
+      ['string', '3'],
+      ['missing', undefined],
     ] as const)('returns 400 for %s adults when checkout is enabled', async (_label, adults) => {
       vi.mocked(claimCheckoutIdempotency).mockResolvedValue({ status: 'claimed', fingerprint: 'fp' });
       const { response, payload } = await postCheckout(writeReadyEnv('true'), {
@@ -318,6 +320,8 @@ describe('booking worker fetch handler', () => {
       ['zero', 0],
       ['too many', 5],
       ['non-integer', 2.5],
+      ['string', '3'],
+      ['missing', undefined],
     ] as const)('returns 400 for %s adults before Bookingmood calls', async (_label, adults) => {
       const { response, payload } = await postAvailability(writeReadyEnv('false'), {
         arrival: '2026-07-01',

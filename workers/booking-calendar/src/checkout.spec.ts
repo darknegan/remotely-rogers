@@ -178,6 +178,43 @@ describe('createBookingCheckout', () => {
     expect(client.listProducts).not.toHaveBeenCalled();
   });
 
+  it('rejects string adults and missing adults without upstream calls', async () => {
+    const client = {
+      listProducts: minStay,
+      cartValidate: vi.fn(),
+      cartCheckout: vi.fn(),
+    } as unknown as BookingmoodClient;
+
+    await expect(
+      createBookingCheckout(
+        {
+          guest: { firstName: 'A', lastName: 'B', email: 'a@example.com' },
+          adults: '3' as unknown as number,
+          cabins: [{ cabinId: 1, arrival: '2026-07-01', departure: '2026-07-03' }],
+        },
+        client,
+        env,
+        'https://example.com',
+      ),
+    ).rejects.toMatchObject({ status: 400 });
+
+    await expect(
+      createBookingCheckout(
+        {
+          guest: { firstName: 'A', lastName: 'B', email: 'a@example.com' },
+          adults: undefined as unknown as number,
+          cabins: [{ cabinId: 1, arrival: '2026-07-01', departure: '2026-07-03' }],
+        },
+        client,
+        env,
+        'https://example.com',
+      ),
+    ).rejects.toMatchObject({ status: 400 });
+
+    expect(client.cartValidate).not.toHaveBeenCalled();
+    expect(client.listProducts).not.toHaveBeenCalled();
+  });
+
   it('rejects checkout below minimum stay before claim', async () => {
     const client = {
       listProducts: minStay,

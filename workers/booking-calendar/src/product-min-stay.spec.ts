@@ -28,7 +28,7 @@ describe('product-min-stay', () => {
     expect(min).toBe(3);
   });
 
-  it('uses nearest interval min_duration when check-in is outside all intervals', () => {
+  it('uses the strictest season min_duration when check-in is outside all intervals', () => {
     const min = minNightsFromCalendarEntries(
       [
         { min_duration: 2, intervals: '{[2020-01-01,2025-01-01)}' },
@@ -37,10 +37,22 @@ describe('product-min-stay', () => {
       '2025-06-01',
       CABIN_CONFIG.minNights,
     );
-    expect(min).toBe(2);
+    expect(min).toBe(7);
   });
 
-  it('takes the max min_duration among tied nearest intervals', () => {
+  it('applies the CABIN_CONFIG floor when every calendar entry is below it in a gap', () => {
+    const min = minNightsFromCalendarEntries(
+      [
+        { min_duration: 1, intervals: '{[2020-01-01,2025-01-01)}' },
+        { min_duration: 1, intervals: '{[2027-01-01,2032-01-01)}' },
+      ],
+      '2025-06-01',
+      CABIN_CONFIG.minNights,
+    );
+    expect(min).toBe(CABIN_CONFIG.minNights);
+  });
+
+  it('uses max min_duration across all bounded entries in a gap', () => {
     const min = minNightsFromCalendarEntries(
       [
         { min_duration: 2, intervals: '{[2025-01-01,2025-03-01)}' },

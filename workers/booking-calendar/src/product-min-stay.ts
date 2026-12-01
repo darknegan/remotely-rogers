@@ -66,7 +66,7 @@ function maxMinDuration(entries: ProductPriceCalendarEntry[], absoluteFloor: num
 /** Switch to `'strictest'` to use max `min_duration` across all entries when check-in is in a gap. */
 export type MinStayGapFallbackMode = 'nearest' | 'strictest';
 
-export const MIN_STAY_GAP_FALLBACK_MODE: MinStayGapFallbackMode = 'nearest';
+export const MIN_STAY_GAP_FALLBACK_MODE: MinStayGapFallbackMode = 'strictest';
 
 function entriesForGapFallback(
   universal: ProductPriceCalendarEntry[],
@@ -96,11 +96,11 @@ function entriesForGapFallback(
 /**
  * Resolve minimum nights for check-in from Bookingmood calendar rows.
  *
- * When no `intervals` range contains the arrival, {@link MIN_STAY_GAP_FALLBACK_MODE} chooses the
- * pool. **`nearest`** takes the max `min_duration` among calendar entries whose interval is
- * closest to check-in (ties included). That is **looser** than the old max-across-all-entries
- * rule when check-in falls between seasons and a farther season has a higher minimum (e.g. 2 vs 7
- * in `product-min-stay.spec.ts`). Result never goes below `absoluteFloor` (`CABIN_CONFIG.minNights`).
+ * When no `intervals` range contains the arrival, {@link MIN_STAY_GAP_FALLBACK_MODE} is a
+ * compile-time constant. With **`strictest`** (Drake's choice), the gap pool is every bounded
+ * entry plus universal rows — the **max `min_duration` across that product's seasons**. Check-ins
+ * inside a matching interval are unchanged. Result never goes below `absoluteFloor`
+ * (`CABIN_CONFIG.minNights`, currently 2 nights).
  */
 export function minNightsFromCalendarEntries(
   entries: ProductPriceCalendarEntry[],

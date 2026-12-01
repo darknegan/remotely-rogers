@@ -26,8 +26,9 @@ describe('guest-adults', () => {
     resetGuestCapacityCacheForTests();
   });
 
-  it('rejects non-integer adults', () => {
+  it('rejects non-integer adults and string values (no coercion)', () => {
     expect(() => assertAdultsCount(2.5, MAX_GUESTS)).toThrow(/whole number/);
+    expect(() => assertAdultsCount('3', MAX_GUESTS)).toThrow(/whole number/);
   });
 
   it('rejects 0 and values above the max', () => {

@@ -48,6 +48,39 @@ describe('buildAvailabilityResponse', () => {
     expect(client.search).not.toHaveBeenCalled();
   });
 
+  it('rejects string adults and missing adults without upstream calls', async () => {
+    const client = {
+      listProducts: vi.fn(),
+      getAvailability: vi.fn(),
+      search: vi.fn(),
+    } as unknown as BookingmoodClient;
+    const env = {
+      ASSETS: {} as Fetcher,
+      BOOKINGMOOD_API_KEY: 'test',
+      BOOKINGMOOD_PRODUCT_MAP: JSON.stringify({ 1: PRODUCT }),
+    };
+
+    await expect(
+      buildAvailabilityResponse(
+        { arrival: '2026-07-01', departure: '2026-07-03', adults: '3' as unknown as number },
+        client,
+        env,
+        'https://example.com',
+      ),
+    ).rejects.toMatchObject({ status: 400 });
+
+    await expect(
+      buildAvailabilityResponse(
+        { arrival: '2026-07-01', departure: '2026-07-03', adults: undefined as unknown as number },
+        client,
+        env,
+        'https://example.com',
+      ),
+    ).rejects.toMatchObject({ status: 400 });
+
+    expect(client.getAvailability).not.toHaveBeenCalled();
+  });
+
   it('allows adults between 1 and 4 before upstream availability calls', async () => {
     const client = {
       listProducts: listProductsMinStayMock(PRODUCT, CABIN_CONFIG.minNights),
