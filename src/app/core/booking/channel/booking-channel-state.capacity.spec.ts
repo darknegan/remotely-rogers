@@ -3,6 +3,7 @@ import { describe, expect, it, beforeEach } from 'vitest';
 
 import { parseDateKey } from '../../utils/date-utils';
 import { BookingChannelStateService } from './booking-channel-state.service';
+import { CABIN_CONFIG } from '../../../../environments/cabin-config';
 import { DEV_BOOKINGMOOD_CHANNEL_ID } from './bookingmood-channel-allowlist';
 import { BookingmoodChannelPayload } from './bookingmood-channel.types';
 
@@ -76,17 +77,30 @@ describe('BookingChannelStateService capacity', () => {
   });
 
   it('summaryNightsLabel matches min-stay when selection is too short', () => {
+    service.workerQuotesByCabinId.set({
+      1: {
+        cabinId: 1,
+        nightlyRate: 100,
+        totalPrice: 100,
+        currency: 'USD',
+        available: true,
+        days: {},
+        dayRates: { '2026-12-07': { price: 100, minStay: 3 } },
+        minNights: 3,
+        cleaningFee: 0,
+      },
+    });
     service.setDates(parseDateKey('2026-12-07'), parseDateKey('2026-12-08'));
     expect(service.nights()).toBe(1);
     expect(service.minStayError()).toContain('Minimum stay');
-    expect(service.summaryNightsLabel()).toBe('1 night (minimum 2 nights)');
+    expect(service.summaryNightsLabel()).toBe('1 night (minimum 3 nights)');
   });
 
-  it('falls back to Bookingmood capacity max (2) when channel capacity is missing', () => {
-    expect(service.maxGuestsForProduct(PRODUCT_ID)).toBe(2);
+  it('falls back to site max guests per cabin when channel capacity is missing', () => {
+    expect(service.maxGuestsForProduct(PRODUCT_ID)).toBe(CABIN_CONFIG.maxGuestsPerCabin);
     service.selectedProductIds.set([PRODUCT_ID]);
     service.seedOccupancy(PRODUCT_ID);
     service.changeOccupancy(PRODUCT_ID, GROUP_ID, 5);
-    expect(service.totalGuestsForProduct(PRODUCT_ID)).toBe(2);
+    expect(service.totalGuestsForProduct(PRODUCT_ID)).toBe(CABIN_CONFIG.maxGuestsPerCabin);
   });
 });

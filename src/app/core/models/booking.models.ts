@@ -46,6 +46,8 @@ export interface CabinAvailability {
   days: Record<string, DayStatus>;
   dayRates: Record<string, DayRate>;
   cleaningFee: number;
+  /** Minimum stay (nights) for check-in on the quoted range (from Bookingmood product settings). */
+  minNights?: number;
   bookingUrl?: string;
   availabilityState?: AvailabilityState;
 }
@@ -65,6 +67,8 @@ export interface AvailabilityRequest {
 export interface AvailabilityResponse {
   cabins: CabinAvailability[];
   bookingEnabled?: boolean;
+  /** False when Bookingmood minimum-stay rules could not be loaded (calendar still shown). */
+  minStayVerified?: boolean;
 }
 
 export interface GuestDetails {

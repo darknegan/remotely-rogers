@@ -60,6 +60,7 @@ describe('BookingStateService booking write policy', () => {
             fetchAvailability,
             createCheckout,
             getBookingStatus: vi.fn(),
+            resetCheckoutIdempotencyKey: vi.fn(),
           },
         },
       ],
@@ -212,7 +213,8 @@ describe('BookingStateService booking write policy', () => {
 
   it('does not add selections shorter than the minimum stay', () => {
     const quote = sampleQuote(1);
-    quote.days = { '2026-12-07': 'available' };
+    quote.minNights = 2;
+    quote.days = { '2026-12-07': 'available', '2026-12-08': 'available' };
     service.availabilityMap.set({ 1: quote });
 
     service.selectCell(1, parseDateKey('2026-12-07'));
@@ -220,8 +222,9 @@ describe('BookingStateService booking write policy', () => {
     expect(service.selectionError()).toContain('Minimum stay');
   });
 
-  it('legacy grid Dec 7 then Dec 9 charges 3 nights and labels check-out Dec 10', () => {
+  it('legacy grid Dec 7 then Dec 9 completes a 2-night stay', () => {
     const quote = sampleQuote(1);
+    quote.minNights = 1;
     quote.days = {
       '2026-12-07': 'available',
       '2026-12-08': 'available',
@@ -230,15 +233,15 @@ describe('BookingStateService booking write policy', () => {
     service.availabilityMap.set({ 1: quote });
 
     service.selectCell(1, parseDateKey('2026-12-07'));
-    expect(service.cabinSelections()[1]).toBeUndefined();
+    expect(toDateKey(service.getCabinSelection(1)!.departure)).toBe('2026-12-08');
 
-    service.selectCell(1, parseDateKey('2026-12-09'));
+    service.selectCell(1, parseDateKey('2026-12-08'));
     const selection = service.getCabinSelection(1);
     expect(selection).toBeDefined();
     expect(toDateKey(selection!.arrival)).toBe('2026-12-07');
-    expect(toDateKey(selection!.departure)).toBe('2026-12-10');
+    expect(toDateKey(selection!.departure)).toBe('2026-12-09');
     expect(formatDateRangeLabel(selection!.arrival, selection!.departure)).toBe(
-      'Dec 7 – Dec 10 (3 nights)',
+      'Dec 7 – Dec 9 (2 nights)',
     );
   });
 
@@ -250,7 +253,7 @@ describe('BookingStateService booking write policy', () => {
         cabinSelections: {
           '1': { cabinId: 1, arrival: '2026-08-01', departure: '2026-08-02' },
         },
-        availabilityMap: { 1: sampleQuote(1) },
+        availabilityMap: { 1: { ...sampleQuote(1), minNights: 2 } },
       }),
     );
 
@@ -266,6 +269,7 @@ describe('BookingStateService booking write policy', () => {
             fetchAvailability,
             createCheckout,
             getBookingStatus: vi.fn(),
+            resetCheckoutIdempotencyKey: vi.fn(),
           },
         },
       ],

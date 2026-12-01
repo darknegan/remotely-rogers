@@ -33,6 +33,7 @@ const providerClient = {
 vi.mock('./booking-coordinator', () => ({
   claimCheckoutIdempotency: vi.fn(),
   completeCheckoutIdempotency: vi.fn(),
+  releaseCheckoutIdempotency: vi.fn(),
   indeterminateCheckoutIdempotency: vi.fn(),
 }));
 
@@ -55,11 +56,24 @@ vi.mock('./bookingmood-client', async (importOriginal) => {
 
 import worker from './index';
 import { claimCheckoutIdempotency } from './booking-coordinator';
+import { resetProductMinStayCacheForTests } from './product-min-stay';
+import { resetGuestCapacityCacheForTests } from './guest-adults';
+import { CABIN_CONFIG } from '../../../src/environments/cabin-config';
+
+function mockBookingStateKv(): KVNamespace {
+  const counts = new Map<string, string>();
+  return {
+    get: vi.fn(async (key: string) => counts.get(key) ?? null),
+    put: vi.fn(async (key: string, value: string) => {
+      counts.set(key, value);
+    }),
+  } as unknown as KVNamespace;
+}
 
 function writeReadyEnv(flag: string | undefined): BookingWorkerEnv {
   return {
     ASSETS: { fetch: vi.fn() } as unknown as Fetcher,
-    BOOKING_STATE: {} as KVNamespace,
+    BOOKING_STATE: mockBookingStateKv(),
     BOOKING_COORDINATOR: {} as DurableObjectNamespace,
     BOOKINGMOOD_API_KEY: 'test-key',
     BOOKINGMOOD_PRODUCT_MAP: JSON.stringify({ 1: PRODUCT, 2: PRODUCT }),
@@ -107,13 +121,18 @@ async function postCheckout(env: BookingWorkerEnv, body: GroupCheckoutRequest) {
   return { response, assetsFetch, payload: (await response.json()) as { error?: string } };
 }
 
-async function postAvailability(env: BookingWorkerEnv, body: Record<string, unknown>) {
+async function postAvailability(
+  env: BookingWorkerEnv,
+  body: Record<string, unknown>,
+  clientIp = '203.0.113.50',
+) {
   const assetsFetch = vi.fn(async () => new Response('asset-fallback', { status: 200 }));
   const request = new Request('http://localhost:4200/api/availability', {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
       Origin: 'http://localhost:4200',
+      'CF-Connecting-IP': clientIp,
     },
     body: JSON.stringify(body),
   });
@@ -154,12 +173,29 @@ async function getProducts(env: BookingWorkerEnv) {
 
 describe('booking worker fetch handler', () => {
   beforeEach(() => {
+    resetProductMinStayCacheForTests();
+    resetGuestCapacityCacheForTests();
     vi.clearAllMocks();
     providerClient.cartValidate.mockReset();
     providerClient.cartCheckout.mockReset();
     providerClient.getAvailability.mockReset();
     providerClient.search.mockReset();
     providerClient.listProducts.mockReset();
+    providerClient.listProducts.mockImplementation(async (_select, productIds) => {
+      const ids = productIds?.length ? productIds : [PRODUCT];
+      return ids.map((id) => ({
+        id,
+        price_calendar_entries: [
+          {
+            min_duration: CABIN_CONFIG.minNights,
+            intervals: '{[2020-01-01,2032-01-01)}',
+          },
+        ],
+        capacity: {
+          [CAPACITY]: { min: 1, max: CABIN_CONFIG.maxGuestsPerCabin },
+        },
+      }));
+    });
   });
 
   describe('GET /api/products', () => {
@@ -214,6 +250,26 @@ describe('booking worker fetch handler', () => {
       expect(claimCheckoutIdempotency).not.toHaveBeenCalled();
       expect(assetsFetch).not.toHaveBeenCalled();
     });
+
+    it.each([
+      ['zero', 0],
+      ['too many', 5],
+      ['non-integer', 2.5],
+      ['string', '3'],
+      ['missing', undefined],
+    ] as const)('returns 400 for %s adults when checkout is enabled', async (_label, adults) => {
+      vi.mocked(claimCheckoutIdempotency).mockResolvedValue({ status: 'claimed', fingerprint: 'fp' });
+      const { response, payload } = await postCheckout(writeReadyEnv('true'), {
+        ...singleCheckout,
+        adults,
+      });
+
+      expect(response.status).toBe(400);
+      expect(payload.error).toMatch(/whole number/i);
+      expect(providerClient.cartValidate).not.toHaveBeenCalled();
+      expect(providerClient.cartCheckout).not.toHaveBeenCalled();
+      expect(claimCheckoutIdempotency).not.toHaveBeenCalled();
+    });
   });
 
   describe('POST /api/availability', () => {
@@ -258,6 +314,59 @@ describe('booking worker fetch handler', () => {
       expect(cabin?.availabilityState).toBe('error');
       expect(providerClient.search).not.toHaveBeenCalled();
       expect(assetsFetch).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['zero', 0],
+      ['too many', 5],
+      ['non-integer', 2.5],
+      ['string', '3'],
+      ['missing', undefined],
+    ] as const)('returns 400 for %s adults before Bookingmood calls', async (_label, adults) => {
+      const { response, payload } = await postAvailability(writeReadyEnv('false'), {
+        arrival: '2026-07-01',
+        departure: '2026-07-03',
+        adults,
+      });
+
+      expect(response.status).toBe(400);
+      expect(payload.error).toMatch(/whole number/i);
+      expect(providerClient.getAvailability).not.toHaveBeenCalled();
+      expect(providerClient.search).not.toHaveBeenCalled();
+    });
+
+    it('returns 429 with Retry-After when rate limit exceeded', async () => {
+      providerClient.getAvailability.mockResolvedValue([
+        {
+          product_id: PRODUCT,
+          intervals: [{ start: '2026-07-01', end: '2026-07-05', status: 'available' }],
+        },
+      ]);
+      providerClient.search.mockResolvedValue([]);
+
+      const kv = mockBookingStateKv();
+      const env: BookingWorkerEnv = {
+        ...writeReadyEnv('false'),
+        BOOKING_STATE: kv,
+        BOOKING_RATE_LIMIT_MAX: '1',
+        BOOKING_RATE_LIMIT_WINDOW_MS: '60000',
+      };
+
+      const first = await postAvailability(env, {
+        arrival: '2026-07-01',
+        departure: '2026-07-03',
+        adults: 2,
+      });
+      expect(first.response.status).toBe(200);
+
+      const second = await postAvailability(env, {
+        arrival: '2026-07-01',
+        departure: '2026-07-03',
+        adults: 2,
+      });
+      expect(second.response.status).toBe(429);
+      expect(second.response.headers.get('Retry-After')).toBeTruthy();
+      expect(second.payload.error).toMatch(/too many requests/i);
     });
   });
 });

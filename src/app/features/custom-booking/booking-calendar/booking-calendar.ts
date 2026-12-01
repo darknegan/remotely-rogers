@@ -1,7 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input, output } from '@angular/core';
 
 import { BookingChannelStateService } from '../../../core/booking/channel/booking-channel-state.service';
-import { CABIN_CONFIG } from '../../../../environments/cabin-config';
 import { addDays, nightCount, startOfDay, toDateKey } from '../../../core/utils/date-utils';
 import { CalendarDayKind } from '../../../core/booking/channel/bookingmood-channel.types';
 
@@ -75,6 +74,9 @@ export class BookingCalendar {
     }
 
     if (normalized <= checkIn) {
+      if (this.state.rangeConflictError()) {
+        return this.blockedForNewCheckIn(kind, date);
+      }
       return true;
     }
 
@@ -118,8 +120,7 @@ export class BookingCalendar {
 
     const checkIn = this.state.checkIn();
     const checkOut = this.state.checkOut();
-    const restarting =
-      Boolean(this.state.rangeConflictError()) || !checkIn || Boolean(checkOut);
+    const restarting = Boolean(checkOut) || !checkIn;
 
     if (restarting) {
       if (this.blockedForNewCheckIn(displayKind, date)) {
@@ -134,6 +135,10 @@ export class BookingCalendar {
     }
 
     if (normalized <= checkIn) {
+      if (this.state.rangeConflictError() || normalized < checkIn) {
+        this.state.beginDateSelection(normalized);
+        return;
+      }
       if (this.state.stayRangeAllowed(checkIn, addDays(checkIn, 1))) {
         this.state.setDates(normalized, addDays(checkIn, 1));
       } else {
@@ -142,8 +147,8 @@ export class BookingCalendar {
       return;
     }
 
-    const minNights = CABIN_CONFIG.minNights;
-    if (nightCount(checkIn, normalized) < minNights) {
+    const minNights = this.state.effectiveMinNights();
+    if (minNights > 1 && nightCount(checkIn, normalized) < minNights) {
       this.state.completeStayRange(normalized);
       return;
     }

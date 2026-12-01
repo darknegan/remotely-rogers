@@ -64,7 +64,7 @@ describe('CustomGroupBooking DOM (sidebar + calendar)', () => {
     fixture.detectChanges();
 
     const asideBefore = fixture.nativeElement.querySelector('.rr-custom-group__summary');
-    expect(asideBefore?.textContent).toContain('0 nights');
+    expect(asideBefore?.textContent).toContain('Select check-out');
 
     dayButton(fixture, 10).click();
     fixture.detectChanges();

@@ -9,6 +9,8 @@ import {
 } from './bookingmood-interval-map';
 import { handleBookingmoodWebhook } from './bookingmood-webhook';
 import type { BookingmoodClient } from './bookingmood-client';
+import { listProductsMinStayMock } from './test-min-stay-mocks';
+import { CABIN_CONFIG } from '../../../src/environments/cabin-config';
 import { eachNight, parseDateKey } from '../../../src/app/core/utils/date-utils';
 
 const PRODUCT = '11111111-1111-4111-8111-111111111111';
@@ -111,6 +113,7 @@ describe('BOOKINGMOOD_BOOKING_ENABLED write gate', () => {
 
   it('availability bookingEnabled is false when write gate is off despite key and map', async () => {
     const client = {
+      listProducts: listProductsMinStayMock(PRODUCT, CABIN_CONFIG.minNights),
       getAvailability: vi.fn().mockResolvedValue([]),
       search: vi.fn().mockResolvedValue([]),
       listCapacityGroups: vi.fn().mockResolvedValue([]),

@@ -30,17 +30,17 @@ describe('SearchState', () => {
     expect(state.pets()).toBe(1);
   });
 
-  it('rejects stays shorter than the 2-night minimum', () => {
+  it('rejects zero-night stays', () => {
     const state = new SearchState();
     const arrival = addDays(startOfDay(new Date()), 10);
     state.setCheckIn(arrival);
-    state.setCheckOut(addDays(arrival, 1));
+    state.setCheckOut(arrival);
 
-    expect(state.dateError()).toBe(`Minimum stay is ${MIN_NIGHTS} nights.`);
+    expect(state.dateError()).toMatch(/after check-in/i);
     expect(state.canSearch()).toBe(false);
   });
 
-  it('allows a 2-night stay', () => {
+  it('allows a 1-night stay', () => {
     const state = new SearchState();
     const arrival = addDays(startOfDay(new Date()), 10);
     state.setCheckIn(arrival);

@@ -10,6 +10,8 @@ import cartValidateFixture from './fixtures/bookingmood-cart-validate-dec-2026-r
 import { BookingmoodClient } from './bookingmood-client';
 import { normalizeSearchResults, stayTotalDollarsFromSearch } from './bookingmood-search';
 import { readCartValidateSubtotalCents } from './bookingmood-cart-validate';
+import { listProductsMinStayMock } from './test-min-stay-mocks';
+import { CABIN_CONFIG } from '../../../src/environments/cabin-config';
 
 const CAPACITY = 'f8558449-6548-4559-8f5d-31448942969d';
 const PRODUCT_IDS = Object.values(BOOKINGMOOD_PRODUCT_IDS);
@@ -53,6 +55,7 @@ describe('captured Bookingmood worker fixtures (Dec 2026)', () => {
   it('buildAvailabilityResponse prices cabin 1 from captured search body', async () => {
     const searchRows = normalizeSearchResults(searchFixture.responseBody);
     const client = {
+      listProducts: listProductsMinStayMock(PRODUCT_IDS[0], CABIN_CONFIG.minNights),
       getAvailability: vi.fn().mockResolvedValue([
         {
           product_id: PRODUCT_IDS[0],
@@ -90,6 +93,7 @@ describe('silent $0 pricing logs', () => {
     const info = vi.spyOn(console, 'info').mockImplementation(() => {});
 
     const client = {
+      listProducts: listProductsMinStayMock(PRODUCT_IDS[0], CABIN_CONFIG.minNights),
       getAvailability: vi.fn().mockResolvedValue([
         {
           product_id: PRODUCT_IDS[0],

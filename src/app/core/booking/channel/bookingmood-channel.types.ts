@@ -53,6 +53,8 @@ export interface BookingmoodPriceCalendarRate {
 
 export interface BookingmoodPriceCalendarEntry {
   product_id: string;
+  /** Postgres range string when the rule is seasonal, e.g. `{[2026-11-06,2032-01-01)}`. */
+  intervals?: string;
   min_duration?: number;
   max_duration?: number;
   rates?: BookingmoodPriceCalendarRate[];

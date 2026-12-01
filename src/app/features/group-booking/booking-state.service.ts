@@ -144,10 +144,10 @@ export class BookingStateService {
   );
 
   readonly cartMinStayError = computed(() => {
-    const min = this.config.minNights;
     for (const item of this.cartItems()) {
-      if (item.nights < min) {
-        return `Minimum stay is ${min} nights per cabin.`;
+      const required = this.minNightsRequiredForCabin(item.cabin.id, item.selection.arrival);
+      if (item.nights < required) {
+        return `Minimum stay is ${required} nights per cabin.`;
       }
     }
     return null;
@@ -225,13 +225,16 @@ export class BookingStateService {
       return;
     }
 
-    const minNights = this.config.minNights;
     const labels: Record<number, string> = {};
     const needsHorizon: number[] = [];
 
     for (const cabinId of cabinIds) {
       const quote = quotes[cabinId];
-      const window = findNextOpenStay(quote?.days ?? {}, checkout, minNights);
+      const window = findNextOpenStay(
+        quote?.days ?? {},
+        checkout,
+        quote?.minNights ?? quote?.dayRates?.[toDateKey(checkout)]?.minStay ?? 1,
+      );
       if (window) {
         labels[cabinId] = formatNextOpenLabel(window);
       } else {
@@ -258,7 +261,11 @@ export class BookingStateService {
           const extended = Object.fromEntries(response.cabins.map((c) => [c.cabinId, c]));
           for (const cabinId of needsHorizon) {
             const quote = extended[cabinId];
-            const window = findNextOpenStay(quote?.days ?? {}, checkout, minNights);
+            const window = findNextOpenStay(
+        quote?.days ?? {},
+        checkout,
+        quote?.minNights ?? quote?.dayRates?.[toDateKey(checkout)]?.minStay ?? 1,
+      );
             if (window) {
               labels[cabinId] = formatNextOpenLabel(window);
             } else {
@@ -533,6 +540,8 @@ export class BookingStateService {
             this.checkoutReference.set(response.reference);
           }
 
+          this.api.resetCheckoutIdempotencyKey();
+
           const paymentUrl = response.paymentUrl ?? response.url;
           if (typeof window !== 'undefined' && paymentUrl) {
             window.location.assign(paymentUrl);
@@ -622,8 +631,9 @@ export class BookingStateService {
       return;
     }
 
-    if (nightCount(arrival, departure) < this.config.minNights) {
-      this.selectionError.set(`Minimum stay is ${this.config.minNights} nights per cabin.`);
+    const requiredMin = this.minNightsRequiredForCabin(cabinId, arrival);
+    if (nightCount(arrival, departure) < requiredMin) {
+      this.selectionError.set(`Minimum stay is ${requiredMin} nights per cabin.`);
       return;
     }
 
@@ -652,6 +662,12 @@ export class BookingStateService {
     }
 
     return null;
+  }
+
+  private minNightsRequiredForCabin(cabinId: number, arrival: Date): number {
+    const quote = this.availabilityMap()[cabinId];
+    const key = toDateKey(arrival);
+    return quote?.minNights ?? quote?.dayRates?.[key]?.minStay ?? 1;
   }
 
   private isRangeAvailable(cabinId: number, arrival: Date, departure: Date): boolean {
@@ -706,7 +722,6 @@ export class BookingStateService {
       return;
     }
 
-    const min = this.config.minNights;
     const initialGuestTotal = this.guestCount();
     this.api
       .fetchAvailability({
@@ -730,7 +745,10 @@ export class BookingStateService {
             if (!selection) {
               continue;
             }
-            if (nightCount(selection.arrival, selection.departure) < min) {
+            if (
+              nightCount(selection.arrival, selection.departure) <
+              this.minNightsRequiredForCabin(cabinId, selection.arrival)
+            ) {
               continue;
             }
             if (
@@ -822,10 +840,12 @@ export class BookingStateService {
             departure: parseDateKey(selection.departure),
           };
         }
-        const min = this.config.minNights;
         const filtered: Record<number, CabinSelection> = {};
         for (const selection of Object.values(next)) {
-          if (nightCount(selection.arrival, selection.departure) >= min) {
+          if (
+            nightCount(selection.arrival, selection.departure) >=
+            this.minNightsRequiredForCabin(selection.cabinId, selection.arrival)
+          ) {
             filtered[selection.cabinId] = selection;
           }
         }

@@ -9,6 +9,8 @@ import {
 import { buildAvailabilityResponse } from './availability';
 import { BookingWorkerEnv, isBookingWriteEnabled, parseAirbnbListingMap } from './booking-config';
 import type { BookingmoodClient } from './bookingmood-client';
+import { listProductsMinStayMock } from './test-min-stay-mocks';
+import { CABIN_CONFIG } from '../../../src/environments/cabin-config';
 import { eachNight, parseDateKey } from '../../../src/app/core/utils/date-utils';
 
 const BLACK_GUM_LISTING = '1522512039110168394';
@@ -76,6 +78,7 @@ function previewEnv(overrides: Partial<BookingWorkerEnv> = {}): BookingWorkerEnv
 
 function bookingmoodClient(): BookingmoodClient {
   return {
+    listProducts: listProductsMinStayMock(PRODUCT, CABIN_CONFIG.minNights),
     getAvailability: vi.fn().mockResolvedValue([]),
     search: vi.fn().mockResolvedValue([]),
     listCapacityGroups: vi.fn().mockResolvedValue([]),
@@ -292,6 +295,7 @@ describe('buildAvailabilityResponse with the Airbnb preview', () => {
   it('keeps Bookingmood checkout data and closes nights Airbnb marks unavailable', async () => {
     const fetchMock = stubFetch(Response.json(FIXTURE));
     const client = {
+      listProducts: listProductsMinStayMock(PRODUCT, CABIN_CONFIG.minNights),
       getAvailability: vi.fn().mockResolvedValue([
         {
           product_id: PRODUCT,

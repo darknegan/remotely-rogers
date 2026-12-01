@@ -37,7 +37,7 @@ describe('GroupBookingShell reservations-off', () => {
             getConfig: () => ({
               cabins: [{ id: 1, slug: 'test', name: 'Test Cabin' }],
               maxGuestsPerCabin: 4,
-              minNights: 2,
+              minNights: 1,
             }),
             fetchAvailability: vi.fn(() =>
               of({ cabins: [sampleQuote(1)], bookingEnabled: false }),

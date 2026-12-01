@@ -10,7 +10,7 @@ import {
 } from '../utils/date-utils';
 
 export const MAX_GUESTS_PER_CABIN = 4;
-export const MIN_NIGHTS = 2;
+export const MIN_NIGHTS = 1;
 export const MAX_PETS = 1;
 
 @Injectable({ providedIn: 'root' })
