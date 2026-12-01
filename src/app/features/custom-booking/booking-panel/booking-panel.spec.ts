@@ -19,6 +19,8 @@ describe('BookingPanel reservations-off UI', () => {
     checkIn: signal<Date | null>(null),
     checkOut: signal<Date | null>(null),
     rangeConflictError: signal<string | null>(null),
+    summaryNightsLabel: () => 'Select check-out',
+    minStayError: () => null as string | null,
     calendarDayMap: () => ({}),
     calendarBlockDayMap: () => ({}),
     formServices: signal([]),

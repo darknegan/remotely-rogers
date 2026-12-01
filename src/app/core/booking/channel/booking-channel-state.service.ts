@@ -341,6 +341,9 @@ export class BookingChannelStateService {
         }
         this.availabilityByProduct.set(map);
         this.refreshWorkerCalendarWindow(() => {
+          for (const productId of this.selectedProductIds()) {
+            this.seedOccupancy(productId);
+          }
           this.calendarDataReady.set(true);
           this.loading.set(false);
         });
