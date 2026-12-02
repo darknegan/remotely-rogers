@@ -120,9 +120,20 @@ export class BookingCalendar {
 
     const checkIn = this.state.checkIn();
     const checkOut = this.state.checkOut();
-    const restarting = Boolean(checkOut) || !checkIn;
 
-    if (restarting) {
+    if (!checkIn) {
+      if (this.blockedForNewCheckIn(displayKind, date)) {
+        return;
+      }
+      this.state.beginDateSelection(normalized);
+      return;
+    }
+
+    if (checkOut != null) {
+      const anchorOut = startOfDay(checkOut);
+      if (normalized.getTime() === anchorOut.getTime()) {
+        return;
+      }
       if (this.blockedForNewCheckIn(displayKind, date)) {
         return;
       }
@@ -152,8 +163,11 @@ export class BookingCalendar {
       this.state.completeStayRange(normalized);
       return;
     }
-    if (this.state.completeStayRange(normalized)) {
+    const completed = this.state.completeStayRange(normalized);
+    if (completed) {
       this.daySelected.emit(normalized);
+    } else if (this.state.rangeConflictError()) {
+      // Refused check-out (e.g. reserved nights in range) — surfaced via rangeConflictError.
     }
   }
 

@@ -203,6 +203,32 @@ describe('BookingCalendar DOM Dec 10 → Dec 24 (Black Gum Worker)', () => {
     expect(state.rangeConflictError()).toBe(RESERVED_STAY_RANGE_NOTICE);
   });
 
+  it('after a completed stay, DOM completes Dec 10 → Dec 24 check-out on first reserved night', () => {
+    state.selectedProductIds.set([BOOKINGMOOD_PRODUCT_IDS[1]!]);
+    state.clearDateSelection();
+    fixture.detectChanges();
+
+    dayButton(fixture, 7).click();
+    fixture.detectChanges();
+    dayButton(fixture, 9).click();
+    fixture.detectChanges();
+    expect(state.checkOut()?.getDate()).toBe(9);
+
+    dayButton(fixture, 10).click();
+    fixture.detectChanges();
+    expect(state.checkIn()?.getDate()).toBe(10);
+    expect(state.checkOut()).toBeNull();
+
+    const checkout = dayButton(fixture, 24);
+    expect(checkout.disabled).toBe(false);
+    checkout.click();
+    fixture.detectChanges();
+
+    expect(state.checkOut()?.getDate()).toBe(24);
+    expect(state.nights()).toBe(14);
+    expect(state.rangeConflictError()).toBeNull();
+  });
+
   it('Dec 7–9 then refused Dec 23–26 then completes Dec 14–16 via DOM clicks', () => {
     state.selectedProductIds.set([BOOKINGMOOD_PRODUCT_IDS[1]!]);
     state.clearDateSelection();

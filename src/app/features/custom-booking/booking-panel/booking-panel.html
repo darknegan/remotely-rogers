@@ -38,6 +38,18 @@
       </div>
     </div>
 
+    @if (state.checkIn() && !state.checkOut()) {
+      <p class="rr-booking-panel__nights">{{ state.summaryNightsLabel() }}</p>
+    }
+
+    @if (state.rangeConflictError(); as rangeConflict) {
+      <p class="rr-booking-panel__error" role="alert">{{ rangeConflict }}</p>
+    }
+
+    @if (state.minStayError(); as minStayError) {
+      <p class="rr-booking-panel__error" role="alert">{{ minStayError }}</p>
+    }
+
     <app-booking-calendar (daySelected)="onDatesSet()" />
 
     @if (productId(); as pid) {
