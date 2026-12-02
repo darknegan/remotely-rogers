@@ -14,12 +14,12 @@
     "binding": "ASSETS",
     "run_worker_first": ["/api/*"]
   },
-  // Dedicated test KV (not production BOOKING_STATE). Replace id before first deploy.
+  // Dedicated test KV (not production BOOKING_STATE).
   "kv_namespaces": [
     {
       "binding": "BOOKING_STATE",
-      "id": "00000000000000000000000100000001",
-      "preview_id": "00000000000000000000000100000001"
+      "id": "a4f89534cd7d489ea349f77b2ee5716c",
+      "preview_id": "c61b1268cf474926977c189870ae9e5d"
     }
   ],
   "durable_objects": {
