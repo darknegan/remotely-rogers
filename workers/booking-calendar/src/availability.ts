@@ -2,14 +2,12 @@ import { CABIN_CONFIG } from '../../../src/environments/cabin-config';
 import {
   AvailabilityState,
   CabinAvailability,
-  DayStatus,
 } from '../../../src/app/core/models/booking.models';
 import { addDays, eachNight, parseDateKey, toDateKey } from '../../../src/app/core/utils/date-utils';
 import {
   allowlistedProductIds,
   BookingWorkerEnv,
   hasBookingmoodApiKey,
-  isAirbnbPreviewEnabled,
   isBookingWriteEnabled,
   resolveCabinProducts,
 } from './booking-config';
@@ -19,11 +17,6 @@ import {
   quoteStaySubtotalsViaCartValidate,
 } from './availability-pricing';
 import { occupancyForSearch, resolveOccupancyForAdults } from './bookingmood-occupancy';
-import {
-  airbnbStatusesForCabin,
-  blockNightsAirbnbMarksUnavailable,
-  buildAirbnbPreviewCabins,
-} from './airbnb-preview';
 import { BookingmoodClient } from './bookingmood-client';
 import {
   isStayAvailable,
@@ -62,24 +55,6 @@ export async function buildAvailabilityResponse(
   const windowStart = addDays(arrival, -2);
   const windowEnd = addDays(departure, 2);
   const windowNights = eachNight(windowStart, windowEnd);
-
-  if (isAirbnbPreviewEnabled(env)) {
-    console.warn('availability_airbnb_preview_path', {
-      arrival: request.arrival,
-      departure: request.departure,
-    });
-    return {
-      minStayVerified: false,
-      bookingEnabled: false,
-      cabins: await buildAirbnbPreviewCabins(
-        env,
-        windowNights,
-        request.arrival,
-        request.departure,
-        origin,
-      ),
-    };
-  }
 
   const products = resolveCabinProducts(env);
   const allowlisted = allowlistedProductIds(env);
@@ -126,7 +101,7 @@ export async function buildAvailabilityResponse(
   let availabilityError = false;
 
   try {
-    rows = await client.getAvailability({ productIds: allowlisted, performSync: false });
+    rows = await client.getAvailability({ productIds: allowlisted, performSync: true });
   } catch (error) {
     availabilityError = true;
     console.error('bookingmood_availability_failed', {
@@ -151,26 +126,6 @@ export async function buildAvailabilityResponse(
     }
   }
 
-  const airbnbByCabin = new Map<number, Record<string, DayStatus> | 'error'>();
-  if (!availabilityError) {
-    await Promise.all(
-      products.map(async (cabin) => {
-        try {
-          const statuses = await airbnbStatusesForCabin(env, cabin.cabinId, windowNights);
-          if (statuses) {
-            airbnbByCabin.set(cabin.cabinId, statuses);
-          }
-        } catch (error) {
-          airbnbByCabin.set(cabin.cabinId, 'error');
-          console.error('airbnb_availability_failed', {
-            cabinId: cabin.cabinId,
-            message: error instanceof Error ? error.message : String(error),
-          });
-        }
-      }),
-    );
-  }
-
   const cabinsWithoutPrice: Array<{ cabinId: number; productId: string }> = [];
   let searchUnmatchedStayAvailableCount = 0;
 
@@ -179,16 +134,11 @@ export async function buildAvailabilityResponse(
       return unavailableCabin(cabin.cabinId, windowNights, origin, cabin.slug, 'unconfigured');
     }
 
-    if (availabilityError || airbnbByCabin.get(cabin.cabinId) === 'error') {
+    if (availabilityError) {
       return unavailableCabin(cabin.cabinId, windowNights, origin, cabin.slug, 'error');
     }
 
-    const airbnbDays = airbnbByCabin.get(cabin.cabinId);
-    const bookingmoodDays = mapAvailabilityRowsToDays(rows, cabin.productId, windowNights);
-    const days =
-      airbnbDays && airbnbDays !== 'error'
-        ? blockNightsAirbnbMarksUnavailable(bookingmoodDays, airbnbDays)
-        : bookingmoodDays;
+    const days = mapAvailabilityRowsToDays(rows, cabin.productId, windowNights);
     const stayAvailable = isStayAvailable(days, request.arrival, request.departure);
     const search = searchResults.find((item) => item.productId === cabin.productId);
     if (stayAvailable && cabin.productId && (!search || !search.productId)) {
@@ -323,21 +273,20 @@ export async function isCabinRangeAvailable(
     return false;
   }
 
-  const rows = await client.getAvailability({ productIds: [productId], performSync: false });
-  const nights = eachNight(parseDateKey(arrival), parseDateKey(departure));
-  let days = mapAvailabilityRowsToDays(rows, productId, nights);
+  let rows: Awaited<ReturnType<BookingmoodClient['getAvailability']>>;
   try {
-    const airbnbDays = await airbnbStatusesForCabin(env, cabinId, nights);
-    if (airbnbDays) {
-      days = blockNightsAirbnbMarksUnavailable(days, airbnbDays);
-    }
+    rows = await client.getAvailability({ productIds: [productId], performSync: true });
   } catch (error) {
-    console.error('airbnb_availability_failed', {
+    console.error('bookingmood_range_availability_sync_failed', {
       cabinId,
+      productId,
       message: error instanceof Error ? error.message : String(error),
     });
     return false;
   }
+
+  const nights = eachNight(parseDateKey(arrival), parseDateKey(departure));
+  const days = mapAvailabilityRowsToDays(rows, productId, nights);
   return isStayAvailable(days, arrival, departure);
 }
 

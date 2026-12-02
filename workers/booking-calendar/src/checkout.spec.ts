@@ -308,6 +308,37 @@ describe('createBookingCheckout', () => {
     expect(result.reference).toBe('REF123');
   });
 
+  it('uses performSync on checkout range check and returns 409 when sync fails before claim', async () => {
+    const client = {
+      listProducts: minStay,
+      getAvailability: vi.fn().mockRejectedValue(new Error('ical sync failed')),
+      cartValidate: vi.fn(),
+      cartCheckout: vi.fn(),
+    } as unknown as BookingmoodClient;
+
+    await expect(
+      createBookingCheckout(
+        {
+          guest: { firstName: 'A', lastName: 'B', email: 'a@example.com' },
+          adults: 2,
+          cabins: [{ cabinId: 1, arrival: '2026-07-01', departure: '2026-07-03' }],
+        },
+        client,
+        env,
+        'https://example.com',
+      ),
+    ).rejects.toMatchObject({ status: 409 });
+
+    expect(client.getAvailability).toHaveBeenCalledWith({
+      productIds: [PRODUCT],
+      performSync: true,
+    });
+    expect(claimCheckoutIdempotency).not.toHaveBeenCalled();
+    expect(releaseCheckoutIdempotency).not.toHaveBeenCalled();
+    expect(client.cartValidate).not.toHaveBeenCalled();
+    expect(client.cartCheckout).not.toHaveBeenCalled();
+  });
+
   it('marks checkout indeterminate after cart-checkout timeout and blocks duplicate upstream checkout', async () => {
     const client = {
       listProducts: minStay,
