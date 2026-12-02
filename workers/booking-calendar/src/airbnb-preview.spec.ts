@@ -1,17 +1,19 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
   AIRBNB_CALENDAR_QUERY_HASH,
   DEFAULT_AIRBNB_PREVIEW_UPSTREAM,
+  airbnbStatusesForCabin,
   mapAirbnbDaysToStatuses,
   monthSpan,
+  windowNightsFromCurrentMonth,
 } from './airbnb-preview';
 import { buildAvailabilityResponse } from './availability';
 import { BookingWorkerEnv, isBookingWriteEnabled, parseAirbnbListingMap } from './booking-config';
 import type { BookingmoodClient } from './bookingmood-client';
 import { listProductsMinStayMock } from './test-min-stay-mocks';
 import { CABIN_CONFIG } from '../../../src/environments/cabin-config';
-import { eachNight, parseDateKey } from '../../../src/app/core/utils/date-utils';
+import { eachNight, parseDateKey, toDateKey } from '../../../src/app/core/utils/date-utils';
 
 const BLACK_GUM_LISTING = '1522512039110168394';
 const PRODUCT = '11111111-1111-4111-8111-111111111111';
@@ -94,8 +96,29 @@ function stubFetch(response: Response | (() => Response)) {
   return fetchMock;
 }
 
+const DEC_2026_FIXTURE = {
+  data: {
+    merlin: {
+      pdpAvailabilityCalendar: {
+        calendarMonths: [
+          {
+            month: 12,
+            year: 2026,
+            days: [
+              day('2026-12-01', true, true, true, 1),
+              day('2026-12-02', true, true, true, 1),
+              day('2026-12-03', true, true, true, 1),
+            ],
+          },
+        ],
+      },
+    },
+  },
+};
+
 afterEach(() => {
   vi.unstubAllGlobals();
+  vi.useRealTimers();
 });
 
 describe('parseAirbnbListingMap', () => {
@@ -125,6 +148,41 @@ describe('mapAirbnbDaysToStatuses', () => {
   });
 });
 
+describe('windowNightsFromCurrentMonth', () => {
+  it('drops nights before the 1st of the current month (Dec 2026)', () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-12-02T12:00:00.000Z'));
+
+    const windowNights = eachNight(parseDateKey('2026-11-30'), parseDateKey('2026-12-05'));
+    expect(windowNightsFromCurrentMonth(windowNights).map((d) => toDateKey(d))).toEqual([
+      '2026-12-01',
+      '2026-12-02',
+      '2026-12-03',
+      '2026-12-04',
+    ]);
+  });
+});
+
+describe('airbnbStatusesForCabin month clamp', () => {
+  it('requests December only and leaves November nights unknown on Dec 2', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-12-02T12:00:00.000Z'));
+
+    const fetchMock = stubFetch(Response.json(DEC_2026_FIXTURE));
+    const windowNights = eachNight(parseDateKey('2026-11-30'), parseDateKey('2026-12-05'));
+
+    const statuses = await airbnbStatusesForCabin(previewEnv(), 1, windowNights);
+    expect(statuses).not.toBeNull();
+    expect(statuses!['2026-11-30']).toBe('unknown');
+    expect(statuses!['2026-12-02']).toBe('available');
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const url = String(fetchMock.mock.calls[0]?.[0]);
+    const variables = JSON.parse(new URL(url).searchParams.get('variables')!);
+    expect(variables.request).toMatchObject({ year: 2026, month: 12, count: 1 });
+  });
+});
+
 describe('monthSpan', () => {
   it('covers every month the window touches, capped at 12', () => {
     expect(monthSpan(eachNight(parseDateKey('2026-11-28'), parseDateKey('2027-01-03')))).toEqual({
@@ -139,6 +197,11 @@ describe('monthSpan', () => {
 });
 
 describe('buildAvailabilityResponse with the Airbnb preview', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-11-08T12:00:00.000Z'));
+  });
+
   it('logs availability_airbnb_preview_path when the preview branch answers', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     stubFetch(Response.json(FIXTURE));

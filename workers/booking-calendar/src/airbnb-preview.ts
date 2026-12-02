@@ -4,7 +4,7 @@ import {
   CabinAvailability,
   DayStatus,
 } from '../../../src/app/core/models/booking.models';
-import { toDateKey } from '../../../src/app/core/utils/date-utils';
+import { startOfDay, toDateKey } from '../../../src/app/core/utils/date-utils';
 import { BookingWorkerEnv, parseAirbnbListingMap } from './booking-config';
 import { isStayAvailable } from './bookingmood-interval-map';
 
@@ -125,6 +125,13 @@ export function mapAirbnbDaysToStatuses(
   return statuses;
 }
 
+/** Nights on or after the 1st of the current calendar month (local) — past-month keys are not requested from Airbnb. */
+export function windowNightsFromCurrentMonth(windowNights: Date[]): Date[] {
+  const today = startOfDay(new Date());
+  const monthStart = startOfDay(new Date(today.getFullYear(), today.getMonth(), 1));
+  return windowNights.filter((night) => startOfDay(night) >= monthStart);
+}
+
 export function monthSpan(windowNights: Date[]): { year: number; month: number; count: number } {
   const first = windowNights[0] ?? new Date();
   const last = windowNights[windowNights.length - 1] ?? first;
@@ -148,7 +155,12 @@ export async function airbnbStatusesForCabin(
     return null;
   }
 
-  const span = monthSpan(windowNights);
+  const fetchNights = windowNightsFromCurrentMonth(windowNights);
+  if (fetchNights.length === 0) {
+    return mapAirbnbDaysToStatuses([], windowNights);
+  }
+
+  const span = monthSpan(fetchNights);
   const calendar = await fetchAirbnbCalendar(listingId, span.year, span.month, span.count, env);
   return mapAirbnbDaysToStatuses(calendar, windowNights);
 }
@@ -161,7 +173,8 @@ export async function buildAirbnbPreviewCabins(
   origin: string,
 ): Promise<CabinAvailability[]> {
   const listings = parseAirbnbListingMap(env.AIRBNB_LISTING_MAP);
-  const span = monthSpan(windowNights);
+  const fetchNights = windowNightsFromCurrentMonth(windowNights);
+  const span = fetchNights.length > 0 ? monthSpan(fetchNights) : null;
 
   return Promise.all(
     CABIN_CONFIG.cabins.map(async (cabin) => {
@@ -169,6 +182,10 @@ export async function buildAirbnbPreviewCabins(
       const listingId = listings[cabin.id];
       if (!listingId) {
         return previewCabin(cabin.id, bookingUrl, unknownDays(windowNights), false, 'unconfigured');
+      }
+
+      if (!span) {
+        return previewCabin(cabin.id, bookingUrl, unknownDays(windowNights), false, 'ok');
       }
 
       try {
