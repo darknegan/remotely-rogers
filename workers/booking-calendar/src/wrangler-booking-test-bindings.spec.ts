@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 interface WranglerTestConfig {
   name: string;
   vars: Record<string, string>;
-  kv_namespaces: Array<{ binding: string; id: string }>;
+  kv_namespaces: Array<{ binding: string; id: string; preview_id?: string }>;
   durable_objects: { bindings: Array<{ name: string; class_name: string }> };
   migrations: Array<{ tag: string; new_sqlite_classes?: string[] }>;
 }
@@ -54,9 +54,12 @@ describe('wrangler.booking-test.jsonc bindings', () => {
     );
   });
 
-  it('uses a dedicated test KV id (placeholder until Cloudflare namespace is created)', () => {
+  it('uses dedicated test KV ids separate from production BOOKING_STATE', () => {
     const kv = config.kv_namespaces.find((row) => row.binding === 'BOOKING_STATE');
-    expect(kv?.id).toBe('00000000000000000000000100000001');
-    expect(kv?.id).not.toBe('57d85ac3dce6486f8858f9ae327c9152');
+    const prodKvId = '57d85ac3dce6486f8858f9ae327c9152';
+    expect(kv?.id).toBe('a4f89534cd7d489ea349f77b2ee5716c');
+    expect(kv?.id).not.toBe(prodKvId);
+    expect(kv?.preview_id).toBe('c61b1268cf474926977c189870ae9e5d');
+    expect(kv?.preview_id).not.toBe(prodKvId);
   });
 });
