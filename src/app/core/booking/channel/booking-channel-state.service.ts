@@ -24,7 +24,6 @@ import {
   BookingmoodChannelClient,
   BookingmoodChannelError,
 } from './bookingmood-channel-client';
-import { BOOKINGMOOD_CHANNEL_CHECKOUT_ENABLED } from './bookingmood-channel-checkout-gate';
 import { DEV_BOOKINGMOOD_CHANNEL_ID } from './bookingmood-channel-allowlist';
 import {
   RESERVED_STAY_RANGE_NOTICE,
@@ -37,7 +36,12 @@ import {
   stayRangeIsBookable,
   stayRangeIsWorkerAvailable,
 } from './booking-channel-calendar';
-import { GUEST_PRICING_UNAVAILABLE_MESSAGE } from './booking-channel-guest-messages';
+import {
+  GUEST_CHECKOUT_START_FAILED_MESSAGE,
+  GUEST_PRICING_UNAVAILABLE_MESSAGE,
+} from './booking-channel-guest-messages';
+import { isCartValidatePricingOk } from './bookingmood-cart-validate';
+import { isChannelCheckoutEnabled } from './bookingmood-channel-checkout-gate';
 import {
   buildFormValuesForCart,
   BookingmoodServiceFormValue,
@@ -87,8 +91,11 @@ export class BookingChannelStateService {
   readonly calendarDataReady = signal(false);
   readonly error = signal<string | null>(null);
   readonly validating = signal(false);
+  readonly checkingOut = signal(false);
   readonly validateError = signal<string | null>(null);
+  readonly checkoutError = signal<string | null>(null);
   readonly validatedItems = signal<BookingmoodCartValidateItem[] | null>(null);
+  readonly cartValidateValid = signal<boolean | null>(null);
   readonly quoteLoading = signal(false);
   readonly quoteError = signal<string | null>(null);
   readonly workerQuotesByProduct = signal<Record<string, CabinAvailability>>({});
@@ -112,7 +119,7 @@ export class BookingChannelStateService {
     () => environment.bookingmoodChannelBookingEnabled === true && this.channelBookable(),
   );
 
-  readonly reservationsOff = computed(() => !BOOKINGMOOD_CHANNEL_CHECKOUT_ENABLED);
+  readonly reservationsOff = computed(() => !isChannelCheckoutEnabled());
 
   readonly capacityGroups = computed(
     () => this.channelPayload()?.organization.capacity_groups ?? [],
@@ -216,10 +223,12 @@ export class BookingChannelStateService {
     this.cartLineItems().reduce((sum, row) => sum + (row.price?.total ?? 0), 0),
   );
 
-  readonly cartIsFullyValid = computed(() => {
-    const items = this.validatedItems();
-    return Boolean(items?.length && items.every((row) => row.valid));
-  });
+  readonly cartIsFullyValid = computed(() =>
+    isCartValidatePricingOk({
+      items: this.validatedItems() ?? [],
+      cartValid: this.cartValidateValid(),
+    }),
+  );
 
   readonly hasValidatedPricing = computed(() => {
     if (!this.cartIsFullyValid() || this.validateError()) {
@@ -276,6 +285,7 @@ export class BookingChannelStateService {
     () =>
       !this.reservationsOff() &&
       !this.validating() &&
+      !this.checkingOut() &&
       this.cartIsFullyValid() &&
       !this.validateError() &&
       (this.validatedItems()?.length ?? 0) > 0,
@@ -462,6 +472,7 @@ export class BookingChannelStateService {
     this.checkIn.set(null);
     this.checkOut.set(null);
     this.validatedItems.set(null);
+    this.cartValidateValid.set(null);
     this.validateError.set(null);
     this.rangeConflictError.set(null);
     this.workerQuotesByProduct.set({});
@@ -473,6 +484,7 @@ export class BookingChannelStateService {
     this.checkIn.set(startOfDay(checkIn));
     this.checkOut.set(startOfDay(checkOut));
     this.validatedItems.set(null);
+    this.cartValidateValid.set(null);
     this.validateError.set(null);
     this.rangeConflictError.set(null);
     if (this.minStayError()) {
@@ -614,6 +626,7 @@ export class BookingChannelStateService {
     }
     this.selectedProductIds.set([...selected]);
     this.validatedItems.set(null);
+    this.cartValidateValid.set(null);
     this.revalidateSelectedStayRange();
     this.refreshWorkerQuotes();
     if (this.checkIn() && this.checkOut()) {
@@ -633,6 +646,7 @@ export class BookingChannelStateService {
       return { ...current, [productId]: row };
     });
     this.validatedItems.set(null);
+    this.cartValidateValid.set(null);
     this.refreshWorkerQuotes();
     if (this.checkIn() && this.checkOut()) {
       this.validateCart();
@@ -794,9 +808,10 @@ export class BookingChannelStateService {
     void this.client
       .validateCart(this.channelId(), items)
       .then((result) => {
-        this.validatedItems.set(result);
+        this.validatedItems.set(result.items);
+        this.cartValidateValid.set(result.cartValid);
         this.validating.set(false);
-        if (result.length === 0 || result.some((row) => !row.valid)) {
+        if (!isCartValidatePricingOk(result)) {
           this.validateError.set(GUEST_PRICING_UNAVAILABLE_MESSAGE);
         }
       })
@@ -804,6 +819,7 @@ export class BookingChannelStateService {
         this.validating.set(false);
         this.validateError.set(GUEST_PRICING_UNAVAILABLE_MESSAGE);
         this.validatedItems.set(null);
+        this.cartValidateValid.set(null);
       });
   }
 
@@ -825,11 +841,17 @@ export class BookingChannelStateService {
   }
 
   async proceedToPayment(): Promise<void> {
-    if (this.reservationsOff() || !BOOKINGMOOD_CHANNEL_CHECKOUT_ENABLED) {
+    if (this.checkingOut()) {
+      return;
+    }
+    if (!this.canContinueToPayment()) {
       return;
     }
 
     const items = this.buildCartItems();
+    this.checkingOut.set(true);
+    this.checkoutError.set(null);
+
     try {
       const result = await this.client.cartCheckout(this.channelId(), items);
       this.bookingId.set(result.booking_id);
@@ -842,7 +864,8 @@ export class BookingChannelStateService {
         }
       }
     } catch {
-      this.validateError.set(GUEST_PRICING_UNAVAILABLE_MESSAGE);
+      this.checkoutError.set(GUEST_CHECKOUT_START_FAILED_MESSAGE);
+      this.checkingOut.set(false);
     }
   }
 

@@ -1,13 +1,17 @@
 import { environment } from '../../../../environments/environment';
 
 /**
- * Build-time gate for `POST …/cart/checkout`. Must stay false in every environment file until live booking is approved.
+ * Runtime gate for `POST …/cart/checkout`. Must stay false in every environment file until live booking is approved.
  */
-export const BOOKINGMOOD_CHANNEL_CHECKOUT_ENABLED =
-  environment.bookingmoodChannelBookingEnabled === true;
+export function isChannelCheckoutEnabled(): boolean {
+  return environment.bookingmoodChannelBookingEnabled === true;
+}
+
+/** Snapshot at module load; specs on main expect this to stay false. */
+export const BOOKINGMOOD_CHANNEL_CHECKOUT_ENABLED = isChannelCheckoutEnabled();
 
 export function assertChannelCheckoutEnabled(): void {
-  if (!BOOKINGMOOD_CHANNEL_CHECKOUT_ENABLED) {
+  if (!isChannelCheckoutEnabled()) {
     throw new ChannelCheckoutDisabledError();
   }
 }

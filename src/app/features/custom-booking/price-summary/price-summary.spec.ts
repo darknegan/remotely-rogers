@@ -21,7 +21,7 @@ describe('PriceSummary cart rows', () => {
   beforeEach(() => {
     validateCartSpy = vi
       .spyOn(BookingmoodChannelClient.prototype, 'validateCart')
-      .mockResolvedValue([]);
+      .mockResolvedValue({ items: [], cartValid: null });
     TestBed.configureTestingModule({
       imports: [PriceSummary],
       providers: [
@@ -139,6 +139,7 @@ describe('PriceSummary cart rows', () => {
 
   it('prefers validated cart totals in cents over worker quotes', () => {
     state.validateError.set(null);
+    state.cartValidateValid.set(true);
     state.validatedItems.set([
       {
         id: 'item-1',

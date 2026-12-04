@@ -28,6 +28,9 @@
       @if (state.validateError()) {
         <p class="rr-review-error">{{ state.validateError() }}</p>
       }
+      @if (state.checkoutError()) {
+        <p class="rr-review-error">{{ state.checkoutError() }}</p>
+      }
 
       <div class="rr-channel-review__actions">
         <a routerLink="/group-booking/checkout/guest" class="rr-btn rr-btn--ghost">Edit details</a>
@@ -42,7 +45,9 @@
               ? 'Booking unavailable'
               : state.validating()
                 ? 'Checking price…'
-                : 'Continue to secure payment'
+                : state.checkingOut()
+                  ? 'Starting secure payment…'
+                  : 'Continue to secure payment'
           }}
         </button>
       </div>

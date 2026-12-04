@@ -19,7 +19,7 @@ describe('ChannelReview payment gate', () => {
   beforeEach(() => {
     validateCartSpy = vi
       .spyOn(BookingmoodChannelClient.prototype, 'validateCart')
-      .mockResolvedValue([]);
+      .mockResolvedValue({ items: [], cartValid: null });
     TestBed.configureTestingModule({
       imports: [ChannelReview],
       providers: [
@@ -54,6 +54,12 @@ describe('ChannelReview payment gate', () => {
 
   it('disables Continue to secure payment while validating', () => {
     state.validating.set(true);
+    fixture.detectChanges();
+    expect(paymentButton()?.disabled).toBe(true);
+  });
+
+  it('disables Continue to secure payment while checkout is in progress', () => {
+    state.checkingOut.set(true);
     fixture.detectChanges();
     expect(paymentButton()?.disabled).toBe(true);
   });

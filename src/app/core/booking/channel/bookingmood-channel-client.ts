@@ -6,7 +6,10 @@ import {
   assertChannelCheckoutEnabled,
   ChannelCheckoutDisabledError,
 } from './bookingmood-channel-checkout-gate';
-import { coerceCartValidateRows } from './bookingmood-cart-validate';
+import {
+  BookingmoodCartValidateResult,
+  parseCartValidateResponse,
+} from './bookingmood-cart-validate';
 import {
   BookingmoodBookingRecord,
   BookingmoodCartItemRequest,
@@ -111,11 +114,11 @@ export class BookingmoodChannelClient {
   validateCart(
     channelId: string,
     items: BookingmoodCartItemRequest[],
-  ): Promise<BookingmoodCartValidateItem[]> {
+  ): Promise<BookingmoodCartValidateResult> {
     return this.requestJson<unknown>(channelId, `/channels/${channelId}/cart/validate`, {
       method: 'POST',
       body: JSON.stringify({ coupon_codes: [], items }),
-    }).then((body) => coerceCartValidateRows(body) as BookingmoodCartValidateItem[]);
+    }).then((body) => parseCartValidateResponse(body));
   }
 
   /**
