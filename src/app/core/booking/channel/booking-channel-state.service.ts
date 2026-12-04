@@ -37,6 +37,7 @@ import {
   stayRangeIsBookable,
   stayRangeIsWorkerAvailable,
 } from './booking-channel-calendar';
+import { GUEST_PRICING_UNAVAILABLE_MESSAGE } from './booking-channel-guest-messages';
 import {
   buildFormValuesForCart,
   BookingmoodServiceFormValue,
@@ -64,6 +65,13 @@ export interface WorkerPriceLine {
   subtotalDollars: number;
   available: boolean;
   hasPricedQuote: boolean;
+}
+
+export interface SummaryPriceLine {
+  productId: string;
+  subtotalDollars: number;
+  hasPrice: boolean;
+  available: boolean;
 }
 
 @Injectable()
@@ -206,6 +214,71 @@ export class BookingChannelStateService {
 
   readonly cartTotalCents = computed(() =>
     this.cartLineItems().reduce((sum, row) => sum + (row.price?.total ?? 0), 0),
+  );
+
+  readonly cartIsFullyValid = computed(() => {
+    const items = this.validatedItems();
+    return Boolean(items?.length && items.every((row) => row.valid));
+  });
+
+  readonly hasValidatedPricing = computed(() => {
+    if (!this.cartIsFullyValid() || this.validateError()) {
+      return false;
+    }
+    return this.cartLineItems().some((row) => (row.price?.total ?? 0) > 0);
+  });
+
+  readonly pricingUnavailableMessage = computed(() => {
+    if (!this.checkIn() || !this.checkOut() || this.selectedProductIds().length === 0) {
+      return null;
+    }
+    const validateMessage = this.validateError();
+    if (
+      this.quoteError() ||
+      (validateMessage &&
+        validateMessage !== this.minStayError() &&
+        validateMessage !== this.rangeConflictError())
+    ) {
+      return GUEST_PRICING_UNAVAILABLE_MESSAGE;
+    }
+    return null;
+  });
+
+  readonly summaryPriceLines = computed((): SummaryPriceLine[] => {
+    if (this.hasValidatedPricing()) {
+      return this.selectedProductIds().map((productId, index) => {
+        const row = this.cartLineItems()[index];
+        const totalCents = row?.price?.total ?? 0;
+        return {
+          productId,
+          subtotalDollars: totalCents / 100,
+          hasPrice: totalCents > 0,
+          available: row?.valid ?? false,
+        };
+      });
+    }
+    return this.workerPriceLines().map((line) => ({
+      productId: line.productId,
+      subtotalDollars: line.subtotalDollars,
+      hasPrice: line.hasPricedQuote,
+      available: line.available,
+    }));
+  });
+
+  readonly summaryTotalDollars = computed(() => {
+    if (this.hasValidatedPricing()) {
+      return this.cartTotalCents() / 100;
+    }
+    return this.workerTotalDollars();
+  });
+
+  readonly canContinueToPayment = computed(
+    () =>
+      !this.reservationsOff() &&
+      !this.validating() &&
+      this.cartIsFullyValid() &&
+      !this.validateError() &&
+      (this.validatedItems()?.length ?? 0) > 0,
   );
 
   readonly workerPriceLines = computed((): WorkerPriceLine[] =>
@@ -409,6 +482,9 @@ export class BookingChannelStateService {
       this.rangeConflictError.set(RESERVED_STAY_RANGE_NOTICE);
     }
     this.refreshWorkerQuotes();
+    if (this.selectedProductIds().length > 0) {
+      this.validateCart();
+    }
   }
 
   /** Complete a stay range; returns false when reserved/closed nights block the range (mock 03). */
@@ -477,9 +553,7 @@ export class BookingChannelStateService {
         error: () => {
           if (pricingRequest) {
             this.quoteLoading.set(false);
-            this.quoteError.set(
-              'We could not load pricing right now. Your dates are saved — try again in a moment.',
-            );
+            this.quoteError.set(GUEST_PRICING_UNAVAILABLE_MESSAGE);
           }
         },
       });
@@ -542,6 +616,9 @@ export class BookingChannelStateService {
     this.validatedItems.set(null);
     this.revalidateSelectedStayRange();
     this.refreshWorkerQuotes();
+    if (this.checkIn() && this.checkOut()) {
+      this.validateCart();
+    }
   }
 
   changeOccupancy(productId: string, groupId: string, delta: number): void {
@@ -557,6 +634,9 @@ export class BookingChannelStateService {
     });
     this.validatedItems.set(null);
     this.refreshWorkerQuotes();
+    if (this.checkIn() && this.checkOut()) {
+      this.validateCart();
+    }
   }
 
   totalGuestsForProduct(productId: string): number {
@@ -652,9 +732,30 @@ export class BookingChannelStateService {
       id: `item-${index + 1}`,
       product_id: productId,
       interval: { start: toDateKey(checkIn), end: toDateKey(checkOut) },
-      occupancy: { ...(this.occupancyByProduct()[productId] ?? {}) },
+      occupancy: this.occupancyForCartItem(productId),
       form_values: formValues,
     }));
+  }
+
+  /** Ensures each cart line includes a capacity group (defaults to one guest). */
+  occupancyForCartItem(productId: string): Record<string, number> {
+    const existing = this.occupancyByProduct()[productId];
+    if (existing && Object.keys(existing).length > 0) {
+      return { ...existing };
+    }
+    const groupId = this.capacityGroupIdForProduct(productId);
+    if (groupId) {
+      return { [groupId]: 1 };
+    }
+    return {};
+  }
+
+  /** Re-fetches Worker quotes and channel cart validate only (never checkout). */
+  retryPricingLoad(): void {
+    this.validateError.set(null);
+    this.quoteError.set(null);
+    this.refreshWorkerQuotes();
+    this.validateCart();
   }
 
   mapFormValuesForApi(): Record<string, BookingmoodServiceFormValue> {
@@ -695,10 +796,13 @@ export class BookingChannelStateService {
       .then((result) => {
         this.validatedItems.set(result);
         this.validating.set(false);
+        if (result.length === 0 || result.some((row) => !row.valid)) {
+          this.validateError.set(GUEST_PRICING_UNAVAILABLE_MESSAGE);
+        }
       })
-      .catch((err: unknown) => {
+      .catch(() => {
         this.validating.set(false);
-        this.validateError.set(this.readableError(err));
+        this.validateError.set(GUEST_PRICING_UNAVAILABLE_MESSAGE);
         this.validatedItems.set(null);
       });
   }
@@ -737,8 +841,8 @@ export class BookingChannelStateService {
           window.location.assign(result.payment_url);
         }
       }
-    } catch (err: unknown) {
-      this.validateError.set(this.readableError(err));
+    } catch {
+      this.validateError.set(GUEST_PRICING_UNAVAILABLE_MESSAGE);
     }
   }
 
@@ -757,10 +861,10 @@ export class BookingChannelStateService {
       if (err.status === 429) {
         return 'Too many requests. Please wait a moment and try again.';
       }
-      return err.message;
+      return 'Something went wrong. Please try again.';
     }
     if (err instanceof Error) {
-      return err.message;
+      return 'Something went wrong. Please try again.';
     }
     return 'Something went wrong. Please try again.';
   }

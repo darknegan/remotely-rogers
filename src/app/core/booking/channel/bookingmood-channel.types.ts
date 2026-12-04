@@ -100,6 +100,17 @@ export interface BookingmoodCartItemRequest {
   form_values: Record<string, BookingmoodCartFormValue>;
 }
 
+export interface BookingmoodCartPriceLine {
+  amount: number;
+  fee_type?: string;
+  item_type?: string;
+  name?: LocalizedString;
+  /** Legacy shape before public API line `name` objects. */
+  label?: string;
+  quantity?: number;
+  type?: string;
+}
+
 export interface BookingmoodCartValidateItem {
   id: string;
   valid: boolean;
@@ -112,7 +123,7 @@ export interface BookingmoodCartValidateItem {
     tax: number;
     total: number;
     deposit: number;
-    lines?: Array<{ label?: string; amount: number; type?: string }>;
+    lines?: BookingmoodCartPriceLine[];
   };
 }
 

@@ -31,8 +31,19 @@
 
       <div class="rr-channel-review__actions">
         <a routerLink="/group-booking/checkout/guest" class="rr-btn rr-btn--ghost">Edit details</a>
-        <button type="button" class="rr-btn" [disabled]="state.reservationsOff()" (click)="pay()">
-          {{ state.reservationsOff() ? 'Booking unavailable' : 'Continue to secure payment' }}
+        <button
+          type="button"
+          class="rr-btn"
+          [disabled]="!state.canContinueToPayment()"
+          (click)="pay()"
+        >
+          {{
+            state.reservationsOff()
+              ? 'Booking unavailable'
+              : state.validating()
+                ? 'Checking price…'
+                : 'Continue to secure payment'
+          }}
         </button>
       </div>
     </div>

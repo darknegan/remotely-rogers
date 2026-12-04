@@ -78,7 +78,55 @@ describe('BookingmoodChannelClient', () => {
     const [url, init] = fetch.mock.calls[0] as [string, RequestInit];
     expect(url).toContain(`/channels/${DEV_BOOKINGMOOD_CHANNEL_ID}/cart/validate`);
     const body = JSON.parse(String(init.body));
+    expect(body.coupon_codes).toEqual([]);
     expect(body.items[0].interval.start).toBe('2026-12-11');
+    expect(body.items[0].occupancy).toEqual({ 'f8558449-6548-4559-8f5d-31448942969d': 2 });
+  });
+
+  it('unwraps object-shaped validate responses', async () => {
+    const fetch = vi.fn().mockResolvedValue(
+      jsonResponse({
+        valid: true,
+        items: [
+          {
+            id: 'item-1',
+            valid: true,
+            availabilityMatch: true,
+            occupancyMatch: true,
+            price: {
+              currency: 'USD',
+              subtotal: 13200,
+              tax: 0,
+              total: 13200,
+              deposit: 0,
+              lines: [
+                {
+                  amount: 13200,
+                  fee_type: 'fee',
+                  item_type: 'rent',
+                  name: { default: 'Rent' },
+                  quantity: 1,
+                },
+              ],
+            },
+          },
+        ],
+      }),
+    );
+    const client = new BookingmoodChannelClient(fetch);
+
+    const rows = await client.validateCart(DEV_BOOKINGMOOD_CHANNEL_ID, [
+      {
+        id: 'item-1',
+        product_id: '936c1ff7-2900-410b-9ced-cc2cf6ec3b65',
+        interval: { start: '2026-12-07', end: '2026-12-08' },
+        occupancy: { 'f8558449-6548-4559-8f5d-31448942969d': 1 },
+        form_values: {},
+      },
+    ]);
+
+    expect(rows).toHaveLength(1);
+    expect(rows[0]?.price?.lines?.[0]?.name?.default).toBe('Rent');
   });
 
   it('never calls checkout network when booking gate is off', async () => {
