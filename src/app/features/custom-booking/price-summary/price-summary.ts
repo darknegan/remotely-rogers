@@ -24,4 +24,8 @@ export class PriceSummary {
   guestsForProduct(productId: string): number {
     return this.state.totalGuestsForProduct(productId);
   }
+
+  retryPricing(): void {
+    this.state.retryPricingLoad();
+  }
 }

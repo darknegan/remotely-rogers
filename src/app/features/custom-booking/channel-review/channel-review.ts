@@ -23,7 +23,7 @@ export class ChannelReview implements OnInit {
   }
 
   pay(): void {
-    if (this.state.reservationsOff()) {
+    if (!this.state.canContinueToPayment()) {
       return;
     }
     void this.state.proceedToPayment();

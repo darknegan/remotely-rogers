@@ -11,6 +11,10 @@ import {
   PRODUCTION_EMBED_CHANNEL_ID,
 } from './bookingmood-channel-allowlist';
 import {
+  RECORDED_BM400_MISSING_COUPON_CODES_BODY,
+  RECORDED_VALIDATE_SUCCESS_BODY,
+} from './bookingmood-cart-validate-fixtures';
+import {
   BOOKINGMOOD_CHANNEL_CHECKOUT_ENABLED,
   ChannelCheckoutDisabledError,
 } from './bookingmood-channel-checkout-gate';
@@ -34,6 +38,12 @@ describe('bookingmood channel allowlist', () => {
 });
 
 describe('mapChannelErrorResponse', () => {
+  it('maps recorded BM400 missing coupon_codes', () => {
+    const err = mapChannelErrorResponse(400, RECORDED_BM400_MISSING_COUPON_CODES_BODY);
+    expect(err.code).toBe('BM400');
+    expect(err.message).toMatch(/schema/i);
+  });
+
   it('maps 403 channel_not_bookable', () => {
     const err = mapChannelErrorResponse(403, {
       code: 'channel_not_bookable',
@@ -51,25 +61,16 @@ describe('mapChannelErrorResponse', () => {
 });
 
 describe('BookingmoodChannelClient', () => {
-  it('builds validate requests with cart items', async () => {
-    const fetch = vi.fn().mockResolvedValue(
-      jsonResponse([
-        {
-          id: 'item-1',
-          valid: false,
-          availabilityMatch: true,
-          occupancyMatch: true,
-        },
-      ]),
-    );
+  it('builds validate requests with cart items and coupon_codes', async () => {
+    const fetch = vi.fn().mockResolvedValue(jsonResponse(RECORDED_VALIDATE_SUCCESS_BODY));
     const client = new BookingmoodChannelClient(fetch);
 
     await client.validateCart(DEV_BOOKINGMOOD_CHANNEL_ID, [
       {
         id: 'item-1',
         product_id: '936c1ff7-2900-410b-9ced-cc2cf6ec3b65',
-        interval: { start: '2026-12-11', end: '2026-12-14' },
-        occupancy: { 'f8558449-6548-4559-8f5d-31448942969d': 2 },
+        interval: { start: '2026-12-07', end: '2026-12-08' },
+        occupancy: { 'f8558449-6548-4559-8f5d-31448942969d': 1 },
         form_values: {},
       },
     ]);
@@ -78,7 +79,45 @@ describe('BookingmoodChannelClient', () => {
     const [url, init] = fetch.mock.calls[0] as [string, RequestInit];
     expect(url).toContain(`/channels/${DEV_BOOKINGMOOD_CHANNEL_ID}/cart/validate`);
     const body = JSON.parse(String(init.body));
-    expect(body.items[0].interval.start).toBe('2026-12-11');
+    expect(body.coupon_codes).toEqual([]);
+    expect(body.items[0].interval.start).toBe('2026-12-07');
+    expect(body.items[0].occupancy).toEqual({ 'f8558449-6548-4559-8f5d-31448942969d': 1 });
+  });
+
+  it('parses recorded success validate envelope', async () => {
+    const fetch = vi.fn().mockResolvedValue(jsonResponse(RECORDED_VALIDATE_SUCCESS_BODY));
+    const client = new BookingmoodChannelClient(fetch);
+
+    const result = await client.validateCart(DEV_BOOKINGMOOD_CHANNEL_ID, [
+      {
+        id: 'item-1',
+        product_id: '936c1ff7-2900-410b-9ced-cc2cf6ec3b65',
+        interval: { start: '2026-12-07', end: '2026-12-08' },
+        occupancy: { 'f8558449-6548-4559-8f5d-31448942969d': 1 },
+        form_values: {},
+      },
+    ]);
+
+    expect(result.cartValid).toBe(true);
+    expect(result.items).toHaveLength(2);
+    expect(result.items[0]?.price?.lines?.[0]?.name?.default).toBe('Rent');
+  });
+
+  it('surfaces recorded BM400 as a channel error', async () => {
+    const fetch = vi.fn().mockResolvedValue(jsonResponse(RECORDED_BM400_MISSING_COUPON_CODES_BODY, 400));
+    const client = new BookingmoodChannelClient(fetch);
+
+    await expect(
+      client.validateCart(DEV_BOOKINGMOOD_CHANNEL_ID, [
+        {
+          id: 'item-1',
+          product_id: '936c1ff7-2900-410b-9ced-cc2cf6ec3b65',
+          interval: { start: '2026-12-07', end: '2026-12-08' },
+          occupancy: { 'f8558449-6548-4559-8f5d-31448942969d': 1 },
+          form_values: {},
+        },
+      ]),
+    ).rejects.toMatchObject({ code: 'BM400' });
   });
 
   it('never calls checkout network when booking gate is off', async () => {
@@ -91,8 +130,8 @@ describe('BookingmoodChannelClient', () => {
         {
           id: 'item-1',
           product_id: '936c1ff7-2900-410b-9ced-cc2cf6ec3b65',
-          interval: { start: '2026-12-11', end: '2026-12-14' },
-          occupancy: { 'f8558449-6548-4559-8f5d-31448942969d': 2 },
+          interval: { start: '2026-12-07', end: '2026-12-08' },
+          occupancy: { 'f8558449-6548-4559-8f5d-31448942969d': 1 },
           form_values: {},
         },
       ]),
