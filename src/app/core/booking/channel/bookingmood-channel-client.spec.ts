@@ -37,6 +37,48 @@ describe('bookingmood channel allowlist', () => {
   });
 });
 
+describe('cart checkout request body', () => {
+  it('wraps the cart as { cart, currency, language } (validate takes the bare cart)', async () => {
+    const { environment } = await import('../../../../environments/environment');
+    environment.bookingmoodChannelBookingEnabled = true;
+    try {
+      const fetch = vi
+        .fn()
+        .mockResolvedValue(jsonResponse({ booking_id: 'b-1', payment_url: null, reference: 'R', secret: 's' }, 201));
+      const client = new BookingmoodChannelClient(fetch);
+      const items = [
+        {
+          id: 'item-1',
+          product_id: '936c1ff7-2900-410b-9ced-cc2cf6ec3b65',
+          interval: { start: '2026-12-07', end: '2026-12-08' },
+          occupancy: { 'f8558449-6548-4559-8f5d-31448942969d': 1 },
+          form_values: {},
+        },
+      ];
+
+      await client.cartCheckout(DEV_BOOKINGMOOD_CHANNEL_ID, items);
+
+      const [url, init] = fetch.mock.calls[0] as [string, RequestInit];
+      expect(url).toMatch(/\/cart\/checkout$/);
+      expect(JSON.parse(String(init.body))).toEqual({
+        cart: { coupon_codes: [], items },
+        currency: null,
+        language: 'en-US',
+      });
+    } finally {
+      environment.bookingmoodChannelBookingEnabled = false;
+    }
+  });
+
+  it('keeps validate on the bare cart body', async () => {
+    const fetch = vi.fn().mockResolvedValue(jsonResponse(RECORDED_VALIDATE_SUCCESS_BODY));
+    const client = new BookingmoodChannelClient(fetch);
+    await client.validateCart(DEV_BOOKINGMOOD_CHANNEL_ID, []);
+    const [, init] = fetch.mock.calls[0] as [string, RequestInit];
+    expect(JSON.parse(String(init.body))).toEqual({ coupon_codes: [], items: [] });
+  });
+});
+
 describe('mapChannelErrorResponse', () => {
   it('maps recorded BM400 missing coupon_codes', () => {
     const err = mapChannelErrorResponse(400, RECORDED_BM400_MISSING_COUPON_CODES_BODY);

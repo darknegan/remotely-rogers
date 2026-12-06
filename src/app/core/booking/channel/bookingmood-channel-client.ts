@@ -129,9 +129,15 @@ export class BookingmoodChannelClient {
     items: BookingmoodCartItemRequest[],
   ): Promise<BookingmoodCheckoutResult> {
     assertChannelCheckoutEnabled();
+    // Unlike cart/validate (which takes the bare cart), cart/checkout wraps it: `{ cart, currency, language }`.
+    // A flat `{ coupon_codes, items }` body is refused with BM400 ("doesn't match the schema of the route").
     return this.requestJson<BookingmoodCheckoutResult>(channelId, `/channels/${channelId}/cart/checkout`, {
       method: 'POST',
-      body: JSON.stringify({ coupon_codes: [], items }),
+      body: JSON.stringify({
+        cart: { coupon_codes: [], items },
+        currency: null,
+        language: 'en-US',
+      }),
     });
   }
 

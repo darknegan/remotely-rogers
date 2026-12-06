@@ -14,8 +14,9 @@
           {{ group.cartItems().length }}
           {{ group.cartItems().length === 1 ? 'cabin' : 'cabins' }}
           ·
-          {{ group.cartItems()[0].nights }}
-          {{ group.cartItems()[0].nights === 1 ? 'night' : 'nights' }}
+          {{ channel.sharedRangeLabel() }}
+          ·
+          {{ channel.summaryNightsLabel() }}
           ·
           {{ formatGuestCount(group.cartItems().reduce((n, item) => n + item.guests, 0)) }}
         </p>
@@ -37,6 +38,12 @@
             {{ channel.error() }}
             <button type="button" class="rr-btn rr-btn--ghost" (click)="loadAndValidate()">Try again</button>
           </p>
+        }
+        @if (channel.rangeConflictError(); as rangeConflict) {
+          <p class="rr-custom-checkout__error" role="alert">{{ rangeConflict }}</p>
+        }
+        @if (channel.minStayError(); as minStayError) {
+          <p class="rr-custom-checkout__error" role="alert">{{ minStayError }}</p>
         }
 
         <app-channel-guest-form />
