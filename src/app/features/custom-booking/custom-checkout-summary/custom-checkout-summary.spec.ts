@@ -7,7 +7,18 @@ import { of } from 'rxjs';
 import { CABIN_CONFIG } from '../../../../environments/cabin-config';
 import { environment } from '../../../../environments/environment';
 import { BOOKINGMOOD_PRODUCT_IDS } from '../../../core/booking/bookingmood-products';
-import { GUEST_CHECKOUT_START_FAILED_MESSAGE } from '../../../core/booking/channel/booking-channel-guest-messages';
+import {
+  CHECKOUT_ALREADY_PAID_TITLE,
+  CHECKOUT_CHECK_FAILED_TITLE,
+  CHECKOUT_FAILED_TITLE,
+  GUEST_CHECKOUT_START_FAILED_MESSAGE,
+  GUEST_CHECKOUT_UNCONFIRMED_MESSAGE,
+  guestBookingAlreadyPaidMessage,
+  guestBookingCheckFailedMessage,
+  guestBookingNoLongerPendingMessage,
+  guestBookingReleaseFailedMessage,
+  guestPaymentLinkFailedMessage,
+} from '../../../core/booking/channel/booking-channel-guest-messages';
 import { BookingChannelStateService } from '../../../core/booking/channel/booking-channel-state.service';
 import { BookingmoodChannelClient } from '../../../core/booking/channel/bookingmood-channel-client';
 import { DEV_BOOKINGMOOD_CHANNEL_ID } from '../../../core/booking/channel/bookingmood-channel-allowlist';
@@ -451,12 +462,16 @@ describe('CustomCheckoutSummary (combined details + review page, six designed st
     expect(placeholder?.textContent?.trim()).toBe('[placeholder — Drake to confirm]');
   });
 
-  it('B1: the checkout-failed callout renders checkoutError, so later #55 messages reach the guest', async () => {
+  it('B1: the checkout-failed callout renders every #55 checkoutError message (role=alert)', async () => {
     const { el, channel, fixture } = await renderValidated();
     const messages = [
-      "We couldn't confirm whether your booking was started. We may have saved it. To avoid booking you twice, please wait a minute, then call us at 479-440-5011.",
-      'Your earlier booking (reference RR-99) has already been paid, so we left it as it is. To change it, call us at 479-440-5011. To book these dates as a separate stay, press Continue.',
-      "You already started a booking (reference RR-99), and we couldn't replace it with your changes. Please try again in a moment or call us at 479-440-5011. You will not be booked twice.",
+      GUEST_CHECKOUT_UNCONFIRMED_MESSAGE,
+      guestBookingNoLongerPendingMessage('RR-99'),
+      guestBookingAlreadyPaidMessage('RR-99'),
+      guestBookingReleaseFailedMessage('RR-99'),
+      guestBookingCheckFailedMessage('RR-99'),
+      guestPaymentLinkFailedMessage('RR-99'),
+      GUEST_CHECKOUT_START_FAILED_MESSAGE,
     ];
     for (const message of messages) {
       channel.checkoutError.set(message);
@@ -464,10 +479,46 @@ describe('CustomCheckoutSummary (combined details + review page, six designed st
       expect(stateOf(el)).toBe('checkout-failed');
       const callout = el.querySelector('.rr-co-callout--warn') as HTMLElement;
       expect(callout.getAttribute('role')).toBe('alert');
-      expect(callout.textContent).toContain(message);
+      // The phone number is rendered as a link, so compare the text with whitespace collapsed.
+      expect(callout.textContent?.replace(/\s+/g, ' ')).toContain(message);
       expect(callout.textContent).not.toContain(
         "You haven't been charged yet. If this keeps happening, call us at",
       );
+    }
+  });
+
+  it('title varies: already-paid and check-failed get their own, everything else keeps the default', async () => {
+    const { el, channel, fixture } = await renderValidated();
+    const title = () => el.querySelector('.rr-co-callout--warn h4')?.textContent?.trim();
+    const cases: [string, string][] = [
+      [guestBookingAlreadyPaidMessage('RR-99'), CHECKOUT_ALREADY_PAID_TITLE],
+      [guestBookingAlreadyPaidMessage(null), CHECKOUT_ALREADY_PAID_TITLE],
+      [guestBookingCheckFailedMessage('RR-99'), CHECKOUT_CHECK_FAILED_TITLE],
+      [guestBookingCheckFailedMessage(null), CHECKOUT_CHECK_FAILED_TITLE],
+      [GUEST_CHECKOUT_UNCONFIRMED_MESSAGE, CHECKOUT_FAILED_TITLE],
+      [guestBookingNoLongerPendingMessage('RR-99'), CHECKOUT_FAILED_TITLE],
+      [guestBookingReleaseFailedMessage('RR-99'), CHECKOUT_FAILED_TITLE],
+      [GUEST_CHECKOUT_START_FAILED_MESSAGE, CHECKOUT_FAILED_TITLE],
+    ];
+    for (const [message, expected] of cases) {
+      channel.checkoutError.set(message);
+      fixture.detectChanges();
+      expect(title()).toBe(expected);
+    }
+  });
+
+  it('shows the tel: link even when checkoutError is set, whether or not the message has the number', async () => {
+    const { el, channel, fixture } = await renderValidated();
+    for (const message of [
+      GUEST_CHECKOUT_START_FAILED_MESSAGE, // no number in the text
+      GUEST_CHECKOUT_UNCONFIRMED_MESSAGE, // number inline
+      guestBookingAlreadyPaidMessage('RR-99'),
+    ]) {
+      channel.checkoutError.set(message);
+      fixture.detectChanges();
+      const links = el.querySelectorAll('.rr-co-callout--warn a[href="tel:4794405011"]');
+      expect(links.length).toBe(1);
+      expect(links[0]!.textContent?.trim()).toBe('479-440-5011');
     }
   });
 

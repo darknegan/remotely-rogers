@@ -14,13 +14,13 @@ import {
 } from '../../../core/booking/group-booking-channel-sync';
 import {
   CHECKOUT_FAILED_BODY,
-  CHECKOUT_FAILED_TITLE,
   CHECKOUT_HANDOFF_BODY,
   CHECKOUT_HANDOFF_TITLE,
   CHECKOUT_NOT_BOOKABLE_BODY,
   CHECKOUT_NOT_BOOKABLE_TITLE,
   CHECKOUT_PRICE_FAILED_BODY,
   CHECKOUT_PRICE_FAILED_TITLE,
+  checkoutFailedTitleFor,
 } from '../../../core/booking/channel/booking-channel-guest-messages';
 import { BookingChannelStateService } from '../../../core/booking/channel/booking-channel-state.service';
 import {
@@ -57,7 +57,6 @@ export class CustomCheckoutSummary implements OnInit {
     priceFailedBody: CHECKOUT_PRICE_FAILED_BODY,
     notBookableTitle: CHECKOUT_NOT_BOOKABLE_TITLE,
     notBookableBody: CHECKOUT_NOT_BOOKABLE_BODY,
-    checkoutFailedTitle: CHECKOUT_FAILED_TITLE,
     checkoutFailedBody: CHECKOUT_FAILED_BODY,
     handoffTitle: CHECKOUT_HANDOFF_TITLE,
     handoffBody: CHECKOUT_HANDOFF_BODY,
@@ -88,6 +87,26 @@ export class CustomCheckoutSummary implements OnInit {
   protected readonly showStripeAssurance = computed(() => {
     const view = this.view();
     return view !== 'price-failed' && view !== 'not-bookable' && view !== 'stay-blocked';
+  });
+
+  protected readonly checkoutFailedTitle = computed(() =>
+    checkoutFailedTitleFor(this.channel.checkoutError()),
+  );
+
+  /**
+   * The checkout error split around the phone number, so the number is always a tel: link. If the
+   * message does not mention the number, "Call us at <link>." is appended.
+   */
+  protected readonly checkoutErrorParts = computed((): { before: string; after: string } | null => {
+    const text = this.channel.checkoutError();
+    if (!text) {
+      return null;
+    }
+    const at = text.indexOf(SITE_PHONE);
+    if (at === -1) {
+      return { before: `${text} Call us at `, after: '.' };
+    }
+    return { before: text.slice(0, at), after: text.slice(at + SITE_PHONE.length) };
   });
 
   protected readonly stayBlockedMessage = computed(

@@ -112,10 +112,11 @@
                     <path d="M10 8.5v4M10 14.6v.4"></path>
                   </svg>
                   <div>
-                    <h4>{{ copy.checkoutFailedTitle }}</h4>
+                    <h4>{{ checkoutFailedTitle() }}</h4>
                     <p>
-                      @if (channel.checkoutError(); as checkoutError) {
-                        {{ checkoutError }}
+                      @if (checkoutErrorParts(); as parts) {
+                        {{ parts.before }}<a [href]="phoneTel">{{ phone }}</a
+                        >{{ parts.after }}
                       } @else {
                         {{ copy.checkoutFailedBody }} <a [href]="phoneTel">{{ phone }}</a
                         >.

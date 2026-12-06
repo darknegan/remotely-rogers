@@ -64,3 +64,28 @@ export const CHECKOUT_HANDOFF_BODY =
 
 /** Placeholder until Drake confirms the wording. Do not ship as final copy. */
 export const CHECKOUT_CANCELLATION_POLICY_PLACEHOLDER = '[placeholder — Drake to confirm]';
+
+export const CHECKOUT_ALREADY_PAID_TITLE = 'Your earlier booking is already paid.';
+export const CHECKOUT_CHECK_FAILED_TITLE = "We couldn't check your earlier booking.";
+
+/**
+ * Callout title for a checkout error. "We couldn't start your payment." is wrong when the earlier
+ * booking is already paid, or when its status could not be checked, so those two get their own titles.
+ * Matches on the generated messages above so the wording stays in one file.
+ */
+export function checkoutFailedTitleFor(checkoutError: string | null): string {
+  if (checkoutError) {
+    if (checkoutError === guestBookingAlreadyPaidMessage(referenceOf(checkoutError))) {
+      return CHECKOUT_ALREADY_PAID_TITLE;
+    }
+    if (checkoutError === guestBookingCheckFailedMessage(referenceOf(checkoutError))) {
+      return CHECKOUT_CHECK_FAILED_TITLE;
+    }
+  }
+  return CHECKOUT_FAILED_TITLE;
+}
+
+/** Pulls "(reference X)" back out of a generated message so it can be regenerated and compared. */
+function referenceOf(text: string): string | null {
+  return /\(reference ([^)]+)\)/.exec(text)?.[1] ?? null;
+}
