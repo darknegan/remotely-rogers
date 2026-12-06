@@ -27,7 +27,7 @@
 }
 
 .rr-custom-checkout__cabins {
-  margin: 1rem 0 0;
+  margin: 1rem 0 1.5rem;
   padding: 0;
   list-style: none;
   display: grid;
@@ -44,4 +44,22 @@
   flex-wrap: wrap;
   gap: 0.75rem;
   margin-top: 1.25rem;
+}
+.rr-custom-checkout__error {
+  color: var(--rr-oxblood);
+}
+
+.rr-custom-checkout__main {
+  min-width: 0;
+}
+
+.rr-custom-checkout__aside h3 {
+  margin-top: 0;
+}
+
+/* Narrow screens: show the validated price before the details form. */
+@media (max-width: 959px) {
+  .rr-custom-checkout__aside {
+    order: -1;
+  }
 }

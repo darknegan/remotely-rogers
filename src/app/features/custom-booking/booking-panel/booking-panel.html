@@ -71,7 +71,7 @@
       (click)="continue()"
       [disabled]="state.reservationsOff() || !state.checkIn() || !state.checkOut()"
     >
-      {{ state.reservationsOff() ? 'Booking unavailable' : 'Continue to guest details' }}
+      {{ state.reservationsOff() ? 'Booking unavailable' : 'Continue to your details' }}
     </button>
 
     <p class="rr-booking-panel__stripe">

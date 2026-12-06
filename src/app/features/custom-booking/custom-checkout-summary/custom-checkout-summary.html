@@ -1,8 +1,10 @@
 <section class="rr-custom-checkout">
+  <app-booking-progress [step]="2" />
+
   <header>
-    <p class="rr-kicker">Checkout</p>
-    <h2>Review your group cart</h2>
-    <p>Confirm dates, cabins, and pricing before guest details.</p>
+    <p class="rr-kicker">Step 2 of 3</p>
+    <h2>Your details</h2>
+    <p>Confirm your cabins, dates, and price, then add your details. Nothing is charged until you finish on Stripe.</p>
   </header>
 
   <div class="rr-custom-checkout__layout">
@@ -12,8 +14,9 @@
           {{ group.cartItems().length }}
           {{ group.cartItems().length === 1 ? 'cabin' : 'cabins' }}
           ·
-          {{ group.cartItems()[0].nights }}
-          {{ group.cartItems()[0].nights === 1 ? 'night' : 'nights' }}
+          {{ channel.sharedRangeLabel() }}
+          ·
+          {{ channel.summaryNightsLabel() }}
           ·
           {{ formatGuestCount(group.cartItems().reduce((n, item) => n + item.guests, 0)) }}
         </p>
@@ -24,36 +27,39 @@
               <strong>{{ shortName(item.cabin.name) }}</strong>
               <span>
                 {{ formatDateRangeLabel(item.selection.arrival, item.selection.departure) }} ·
-                {{ formatGuestCount(item.guests) }} ·
-                {{ item.totalPrice | currency: item.currency : 'symbol' : '1.0-0' }}
+                {{ formatGuestCount(item.guests) }}
               </span>
             </li>
           }
         </ul>
 
-        <p class="rr-custom-checkout__total">
-          Estimated total
-          <strong>{{ group.selectedTotal() | currency: 'USD' : 'symbol' : '1.0-0' }}</strong>
-        </p>
+        @if (channel.error()) {
+          <p class="rr-custom-checkout__error" role="alert">
+            {{ channel.error() }}
+            <button type="button" class="rr-btn rr-btn--ghost" (click)="loadAndValidate()">Try again</button>
+          </p>
+        }
+        @if (channel.rangeConflictError(); as rangeConflict) {
+          <p class="rr-custom-checkout__error" role="alert">{{ rangeConflict }}</p>
+        }
+        @if (channel.minStayError(); as minStayError) {
+          <p class="rr-custom-checkout__error" role="alert">{{ minStayError }}</p>
+        }
+
+        <app-channel-guest-form />
       } @else {
         <p>Select dates and cabins on the group booking page to review your cart.</p>
+        <div class="rr-custom-checkout__actions">
+          <a routerLink="/group-booking" class="rr-btn rr-btn--ghost">Edit dates &amp; cabins</a>
+        </div>
       }
-
-      <div class="rr-custom-checkout__actions">
-        <a routerLink="/group-booking" class="rr-btn rr-btn--ghost">Edit cabins</a>
-        @if (bookingOff()) {
-          <span class="rr-btn rr-btn--disabled" aria-disabled="true">Continue to guest details</span>
-        } @else {
-          <a
-            routerLink="/group-booking/checkout/guest"
-            class="rr-btn"
-            [class.rr-btn--disabled]="group.cartItems().length === 0"
-            [attr.aria-disabled]="group.cartItems().length === 0 ? 'true' : null"
-          >
-            Continue to guest details
-          </a>
-        }
-      </div>
     </div>
+
+    @if (group.cartItems().length > 0) {
+      <aside class="rr-custom-checkout__aside">
+        <h3>Price breakdown</h3>
+        <app-price-summary />
+      </aside>
+    }
   </div>
 </section>

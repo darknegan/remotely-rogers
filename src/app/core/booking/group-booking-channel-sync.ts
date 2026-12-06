@@ -17,7 +17,6 @@ export function syncChannelFromGroupBooking(
 
   const productIds: string[] = [];
   const occupancy: Record<string, Record<string, number>> = {};
-  const guestsPerCabin = group.guestCount();
 
   for (const item of items) {
     const productId = bookingmoodProductId(item.cabin.id);
@@ -28,7 +27,7 @@ export function syncChannelFromGroupBooking(
     channel.seedOccupancy(productId);
     const groupId = channel.capacityGroupIdForProduct(productId);
     if (groupId) {
-      occupancy[productId] = { [groupId]: guestsPerCabin };
+      occupancy[productId] = { [groupId]: item.guests };
     }
   }
 

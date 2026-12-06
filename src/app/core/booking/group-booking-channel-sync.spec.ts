@@ -87,6 +87,23 @@ describe('syncChannelFromGroupBooking', () => {
     expect(channel.selectedProductIds().length).toBe(1);
     expect(channel.totalGuestsForProduct(channel.selectedProductIds()[0])).toBe(3);
   });
+
+  it('uses the per-cabin guest count instead of the cart-wide total', () => {
+    channel.channelPayload.set(channelPayload());
+    group.guestCount.set(4);
+    group.cabinGuestCounts.set({ 1: 2 });
+    group.availabilityMap.set({ 1: sampleQuote(1) });
+    group.cabinSelections.set({
+      1: {
+        cabinId: 1,
+        arrival: parseDateKey('2026-12-07'),
+        departure: parseDateKey('2026-12-09'),
+      },
+    });
+
+    expect(syncChannelFromGroupBooking(channel, group)).toBe(true);
+    expect(channel.totalGuestsForProduct(channel.selectedProductIds()[0])).toBe(2);
+  });
 });
 
 describe('syncGroupFromChannelBooking', () => {
