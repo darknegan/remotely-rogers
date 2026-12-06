@@ -197,6 +197,9 @@ describe('BookingChannelStateService checkout', () => {
 
     it('replaces an unpaid booking with a new one only after cancelling it, when the cart changed', async () => {
       const cancelSpy = vi.spyOn(BookingmoodChannelClient.prototype, 'cancelBooking').mockResolvedValue();
+      const lookupSpy = vi
+        .spyOn(BookingmoodChannelClient.prototype, 'getBooking')
+        .mockResolvedValue({ id: 'b-4', status: 'pending' });
       cartCheckoutSpy
         .mockResolvedValueOnce({ booking_id: 'b-4', secret: 's-4', payment_url: null })
         .mockResolvedValueOnce({ booking_id: 'b-5', secret: 's-5', payment_url: null });
@@ -213,7 +216,9 @@ describe('BookingChannelStateService checkout', () => {
       expect(cancelSpy).toHaveBeenCalledWith('b-4', 's-4');
       expect(cartCheckoutSpy).toHaveBeenCalledTimes(2);
       expect(state.bookingId()).toBe('b-5');
+      expect(lookupSpy).toHaveBeenCalledWith('b-4', 's-4');
       cancelSpy.mockRestore();
+      lookupSpy.mockRestore();
     });
   });
 });

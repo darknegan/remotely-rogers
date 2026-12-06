@@ -8,6 +8,7 @@ import { BookingApiService } from '../../services/booking-api.service';
 import {
   GUEST_CHECKOUT_START_FAILED_MESSAGE,
   GUEST_CHECKOUT_UNCONFIRMED_MESSAGE,
+  GUEST_CONTACT_PHONE,
 } from './booking-channel-guest-messages';
 import { PENDING_BOOKING_STORAGE_KEY } from './booking-channel-pending-booking.store';
 import { BookingChannelStateService } from './booking-channel-state.service';
@@ -105,7 +106,10 @@ describe('BookingChannelStateService duplicate-booking guard', () => {
     checkout = vi.spyOn(BookingmoodChannelClient.prototype, 'cartCheckout');
     pay = vi.spyOn(BookingmoodChannelClient.prototype, 'payBooking');
     cancel = vi.spyOn(BookingmoodChannelClient.prototype, 'cancelBooking');
-    getBooking = vi.spyOn(BookingmoodChannelClient.prototype, 'getBooking');
+    // Default lookup: an unpaid booking. Never reaches the network.
+    getBooking = vi
+      .spyOn(BookingmoodChannelClient.prototype, 'getBooking')
+      .mockResolvedValue({ id: 'b-1', status: 'pending' });
     // Specs must never reach the network.
     vi.spyOn(BookingmoodChannelClient.prototype, 'validateCart').mockRejectedValue(
       new Error('offline'),
@@ -338,6 +342,7 @@ describe('BookingChannelStateService duplicate-booking guard', () => {
 
       const first = state.continueToPayment({ ...CONTACT, 'svc-email': 'a@example.com' });
       const second = state.continueToPayment({ ...CONTACT, 'svc-email': 'b@example.com' });
+      await vi.waitFor(() => expect(cancel).toHaveBeenCalledTimes(1));
       release();
       await Promise.all([first, second]);
 
@@ -528,6 +533,224 @@ describe('BookingChannelStateService duplicate-booking guard', () => {
       const remove = vi.spyOn(window, 'removeEventListener');
       TestBed.resetTestingModule();
       expect(remove).toHaveBeenCalledWith('pageshow', expect.any(Function));
+    });
+  });
+
+  describe('review fix 1: a paid booking is never cancelled', () => {
+    async function bookThenReloadAndChangeStay(): Promise<void> {
+      bookWithoutRedirect();
+      await state.proceedToPayment();
+      expect(checkout).toHaveBeenCalledTimes(1);
+      // Paid on Stripe, then a fresh load of the same tab: new service, storage still holds the record.
+      state = createState();
+      state.formValues.set(CONTACT);
+      expect(state.bookingId()).toBe('b-1');
+      state.checkIn.set(new Date(2026, 11, 8));
+      const revalidated = parseCartValidateResponse(RECORDED_VALIDATE_SUCCESS_BODY);
+      state.validatedItems.set(revalidated.items.slice(0, 1));
+      state.cartValidateValid.set(revalidated.cartValid);
+      state.validateError.set(null);
+      state.rangeConflictError.set(null);
+    }
+
+    it.each(['paid', 'confirmed', 'PAID'])(
+      'looks the booking up, sees %s, forgets it and does not cancel or book',
+      async (status) => {
+        await bookThenReloadAndChangeStay();
+        getBooking.mockResolvedValueOnce({ id: 'b-1', status });
+
+        await state.proceedToPayment();
+
+        expect(getBooking).toHaveBeenCalledWith('b-1', SECRET);
+        expect(cancel).not.toHaveBeenCalled();
+        expect(checkout).toHaveBeenCalledTimes(1);
+        expect(state.bookingId()).toBeNull();
+        expect(sessionStorage.getItem(PENDING_BOOKING_STORAGE_KEY)).toBeNull();
+        expect(state.checkoutError()).toContain('already been paid');
+        expect(state.checkoutError()).toContain(GUEST_CONTACT_PHONE);
+        expect(state.checkingOut()).toBe(false);
+      },
+    );
+
+    it('treats any payment marked paid as paid even when the status still says pending', async () => {
+      await bookThenReloadAndChangeStay();
+      getBooking.mockResolvedValueOnce({
+        id: 'b-1',
+        status: 'pending',
+        payments: [{ status: 'due' }, { status: 'paid' }],
+      });
+
+      await state.proceedToPayment();
+
+      expect(cancel).not.toHaveBeenCalled();
+      expect(checkout).toHaveBeenCalledTimes(1);
+      expect(state.bookingId()).toBeNull();
+    });
+
+    it('cancels only after the lookup says the booking is pending, then books the new stay', async () => {
+      await bookThenReloadAndChangeStay();
+      cancel.mockResolvedValueOnce(undefined);
+      checkout.mockResolvedValueOnce({ booking_id: 'b-2', secret: 's-2', payment_url: STRIPE_URL });
+
+      await state.proceedToPayment();
+
+      expect(getBooking).toHaveBeenCalledTimes(1);
+      expect(cancel).toHaveBeenCalledWith('b-1', SECRET);
+      expect(getBooking.mock.invocationCallOrder[0]).toBeLessThan(
+        cancel.mock.invocationCallOrder[0] ?? 0,
+      );
+      expect(checkout).toHaveBeenCalledTimes(2);
+      expect(state.bookingId()).toBe('b-2');
+    });
+
+    it.each(['cancelled', 'expired', 'failed'])(
+      'does not cancel or book when the booking is already %s',
+      async (status) => {
+        await bookThenReloadAndChangeStay();
+        getBooking.mockResolvedValueOnce({ id: 'b-1', status });
+
+        await state.proceedToPayment();
+
+        expect(cancel).not.toHaveBeenCalled();
+        expect(checkout).toHaveBeenCalledTimes(1);
+        expect(state.bookingId()).toBeNull();
+        expect(state.checkoutError()).toContain('no longer waiting for payment');
+      },
+    );
+
+    it.each([
+      ['a server error', new BookingmoodChannelError(500, 'http_500', 'x')],
+      ['a timeout', new BookingmoodChannelError(0, 'request_timeout', 'x')],
+      ['a rate limit', new BookingmoodChannelError(429, 'rate_limited', 'x')],
+      ['an unexpected error', new Error('boom')],
+    ])('fails closed when the lookup fails with %s', async (_label, failure) => {
+      await bookThenReloadAndChangeStay();
+      getBooking.mockRejectedValueOnce(failure);
+
+      await state.proceedToPayment();
+
+      expect(cancel).not.toHaveBeenCalled();
+      expect(checkout).toHaveBeenCalledTimes(1);
+      expect(state.bookingId()).toBe('b-1'); // still guarded
+      expect(sessionStorage.getItem(PENDING_BOOKING_STORAGE_KEY)).not.toBeNull();
+      expect(state.checkoutError()).toContain(GUEST_CONTACT_PHONE);
+      expect(state.checkoutError()).toContain('will not be booked twice');
+      expect(state.checkingOut()).toBe(false);
+    });
+
+    it.each([
+      ['an unknown status', { id: 'b-1', status: 'on_hold_for_review' }],
+      ['no status', { id: 'b-1' }],
+      ['a non-string status', { id: 'b-1', status: 7 }],
+      ['an empty response', null],
+    ])('fails closed when the lookup returns %s', async (_label, record) => {
+      await bookThenReloadAndChangeStay();
+      getBooking.mockResolvedValueOnce(record as never);
+
+      await state.proceedToPayment();
+
+      expect(cancel).not.toHaveBeenCalled();
+      expect(checkout).toHaveBeenCalledTimes(1);
+      expect(state.bookingId()).toBe('b-1');
+      expect(state.checkoutError()).toContain(GUEST_CONTACT_PHONE);
+    });
+
+    it('fails closed without a secret: no lookup, no cancel, no POST', async () => {
+      checkout.mockResolvedValueOnce({ booking_id: 'b-nosecret', payment_url: null });
+      await state.proceedToPayment();
+      state.checkIn.set(new Date(2026, 11, 8));
+      const revalidated = parseCartValidateResponse(RECORDED_VALIDATE_SUCCESS_BODY);
+      state.validatedItems.set(revalidated.items.slice(0, 1));
+      state.cartValidateValid.set(revalidated.cartValid);
+      state.validateError.set(null);
+      state.rangeConflictError.set(null);
+
+      await state.proceedToPayment();
+
+      expect(getBooking).not.toHaveBeenCalled();
+      expect(cancel).not.toHaveBeenCalled();
+      expect(checkout).toHaveBeenCalledTimes(1);
+      expect(state.checkoutError()).toContain(GUEST_CONTACT_PHONE);
+    });
+
+    it('keeps the secret out of logs on a failed lookup', async () => {
+      await bookThenReloadAndChangeStay();
+      getBooking.mockRejectedValueOnce(new Error(`failed for ${SECRET}`));
+      await state.proceedToPayment();
+      expect(allLoggedText(consoleError)).not.toContain(SECRET);
+      expect(state.checkoutError() ?? '').not.toContain(SECRET);
+    });
+  });
+
+  describe('review fix 2: gone-booking detection matches plain HTTP 404 and 409', () => {
+    beforeEach(async () => {
+      bookWithoutRedirect();
+      await state.proceedToPayment();
+    });
+
+    it.each([
+      [404, 'http_404'],
+      [409, 'conflict'],
+      [404, 'something_else'],
+    ])('/pay answering %s (%s) forgets the booking and does not POST', async (status, code) => {
+      pay.mockRejectedValueOnce(new BookingmoodChannelError(status, code, 'x'));
+
+      await state.proceedToPayment();
+
+      expect(checkout).toHaveBeenCalledTimes(1);
+      expect(state.bookingId()).toBeNull();
+      expect(sessionStorage.getItem(PENDING_BOOKING_STORAGE_KEY)).toBeNull();
+      expect(state.checkoutError()).toContain('no longer waiting for payment');
+    });
+
+    it('a 409 with an unknown code from /cancel forgets the booking without booking again', async () => {
+      cancel.mockRejectedValueOnce(new BookingmoodChannelError(409, 'conflict', 'x'));
+      await state.continueToPayment({ ...CONTACT, 'svc-name': 'Someone Else' });
+      expect(checkout).toHaveBeenCalledTimes(1);
+      expect(state.bookingId()).toBeNull();
+    });
+
+    it('a plain 404 from the pre-cancel lookup forgets the booking without cancelling or booking', async () => {
+      getBooking.mockRejectedValueOnce(new BookingmoodChannelError(404, 'http_404', 'x'));
+      await state.continueToPayment({ ...CONTACT, 'svc-name': 'Someone Else' });
+      expect(cancel).not.toHaveBeenCalled();
+      expect(checkout).toHaveBeenCalledTimes(1);
+      expect(state.bookingId()).toBeNull();
+    });
+
+    it('a plain 404 on the status page clears the stored booking', async () => {
+      getBooking.mockRejectedValueOnce(new BookingmoodChannelError(404, 'http_404', 'x'));
+      state.loadBookingStatus('b-1', SECRET);
+      await vi.waitFor(() => expect(state.bookingId()).toBeNull());
+    });
+
+    it('other statuses do not count as gone (a 500 from /pay keeps the booking)', async () => {
+      pay.mockRejectedValueOnce(new BookingmoodChannelError(500, 'http_500', 'x'));
+      await state.proceedToPayment();
+      expect(state.bookingId()).toBe('b-1');
+      expect(state.checkoutError()).toContain('will not be booked twice');
+    });
+  });
+
+  describe('review fix 3: the unknown-outcome message does not promise an email', () => {
+    it('says we may have saved the booking, to wait a minute and to call', () => {
+      const text = GUEST_CHECKOUT_UNCONFIRMED_MESSAGE;
+      expect(text).not.toMatch(/e-?mail/i);
+      expect(text).toContain('may have saved');
+      expect(text).toContain('wait a minute');
+      expect(text).toContain('479-440-5011');
+    });
+
+    it('is what the guest sees after a timed-out checkout, and no guest message mentions email', async () => {
+      checkout.mockRejectedValueOnce(new BookingmoodChannelError(0, 'request_timeout', 'x'));
+      await state.proceedToPayment();
+      expect(state.checkoutError()).toBe(GUEST_CHECKOUT_UNCONFIRMED_MESSAGE);
+      const messages = await import('./booking-channel-guest-messages');
+      for (const value of Object.values(messages)) {
+        const text =
+          typeof value === 'function' ? (value as (r: string | null) => string)('1') : value;
+        expect(String(text)).not.toMatch(/e-?mail/i);
+      }
     });
   });
 });

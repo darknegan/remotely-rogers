@@ -53,6 +53,8 @@ import {
   GUEST_CHECKOUT_START_FAILED_MESSAGE,
   GUEST_CHECKOUT_UNCONFIRMED_MESSAGE,
   GUEST_PRICING_UNAVAILABLE_MESSAGE,
+  guestBookingAlreadyPaidMessage,
+  guestBookingCheckFailedMessage,
   guestBookingNoLongerPendingMessage,
   guestBookingReleaseFailedMessage,
   guestPaymentLinkFailedMessage,
@@ -100,7 +102,12 @@ function isUsableWorkerRow(row: CabinAvailability): boolean {
   return row.availabilityState === undefined || row.availabilityState === 'ok';
 }
 
-/** Booking states after which a booking can no longer be paid; the stored secret must go. */
+/**
+ * Booking states after which a booking can no longer be paid; the stored secret must go.
+ * UNVERIFIED: Bookingmood does not document the status strings of `GET /bookings/:id` on the public
+ * channel API. These are best guesses (the Worker fixtures and the OpenAPI payments enum use similar
+ * words). Anything not listed here or in {@link PENDING_BOOKING_STATUSES} is treated as unclear.
+ */
 const TERMINAL_BOOKING_STATUSES = new Set([
   'paid',
   'confirmed',
@@ -112,6 +119,52 @@ const TERMINAL_BOOKING_STATUSES = new Set([
   'failed',
   'refunded',
 ]);
+
+/** Subset of the terminal statuses that mean money was taken: never cancel these. */
+const PAID_BOOKING_STATUSES = new Set(['paid', 'confirmed', 'completed', 'complete', 'refunded']);
+
+/**
+ * Statuses of a booking that is still waiting for payment (UNVERIFIED guesses, see above). Only these
+ * allow a cancel; any other value, or none, fails closed.
+ */
+const PENDING_BOOKING_STATUSES = new Set([
+  'pending',
+  'unpaid',
+  'due',
+  'tentative',
+  'requested',
+  'awaiting_payment',
+  'pending_payment',
+]);
+
+type BookingPaymentState = 'paid' | 'pending' | 'gone' | 'unclear';
+
+/** Classifies a `GET /bookings/:id` record. Any payment marked paid wins over the booking status. */
+function classifyBookingRecord(record: unknown): BookingPaymentState {
+  if (!record || typeof record !== 'object') {
+    return 'unclear';
+  }
+  const raw = record as { status?: unknown; payments?: unknown };
+  if (Array.isArray(raw.payments)) {
+    for (const payment of raw.payments) {
+      const paymentStatus = (payment as { status?: unknown } | null)?.status;
+      if (typeof paymentStatus === 'string' && paymentStatus.toLowerCase() === 'paid') {
+        return 'paid';
+      }
+    }
+  }
+  const status = typeof raw.status === 'string' ? raw.status.toLowerCase() : null;
+  if (status === null) {
+    return 'unclear';
+  }
+  if (PAID_BOOKING_STATUSES.has(status)) {
+    return 'paid';
+  }
+  if (TERMINAL_BOOKING_STATUSES.has(status)) {
+    return 'gone';
+  }
+  return PENDING_BOOKING_STATUSES.has(status) ? 'pending' : 'unclear';
+}
 
 /** Short, secret-free description for the console only. Never shown to guests. */
 function describeFailure(err: unknown, secret: string | null): string {
@@ -126,11 +179,18 @@ function describeFailure(err: unknown, secret: string | null): string {
   return secret ? text.split(secret).join('[redacted]') : text;
 }
 
-/** The booking is gone or not payable (`409 booking_not_pending`, `404 booking_not_found`). */
+/**
+ * The booking is gone or not payable: any HTTP 404 or 409, or the documented codes
+ * (`booking_not_pending`, `booking_not_found`). The status alone is enough because the codes are
+ * not guaranteed to be exactly as documented (the channel API is pre-release).
+ */
 function isBookingGoneError(err: unknown): boolean {
   return (
     err instanceof BookingmoodChannelError &&
-    (err.code === 'booking_not_pending' || err.code === 'booking_not_found')
+    (err.status === 404 ||
+      err.status === 409 ||
+      err.code === 'booking_not_pending' ||
+      err.code === 'booking_not_found')
   );
 }
 
@@ -1024,16 +1084,50 @@ export class BookingChannelStateService {
   /**
    * Cancels the stored unpaid booking so a changed cart can be booked. Returns true only when no
    * live booking remains. Never starts a new checkout itself.
+   *
+   * A paid booking must never be cancelled, so the booking is looked up first and the cancel is sent
+   * only when it is clearly unpaid/pending. A failed or unclear lookup fails closed: no cancel, no POST.
    */
   private async releaseStoredBooking(): Promise<boolean> {
     const bookingId = this.bookingId();
     const secret = this.bookingSecret();
     const reference = this.bookingReference();
     if (!bookingId || !secret) {
-      // Cannot cancel without the secret, and we must not book on top of it.
-      this.checkoutError.set(guestBookingReleaseFailedMessage(reference));
+      // Cannot look up or cancel without the secret, and we must not book on top of it.
+      this.checkoutError.set(guestBookingCheckFailedMessage(reference));
       return false;
     }
+
+    let state: BookingPaymentState;
+    try {
+      state = classifyBookingRecord(await this.client.getBooking(bookingId, secret));
+    } catch (err) {
+      console.error('bookingmood_release_lookup_failed', describeFailure(err, secret));
+      if (isBookingGoneError(err)) {
+        this.forgetBooking();
+        this.checkoutError.set(guestBookingNoLongerPendingMessage(reference));
+      } else {
+        this.checkoutError.set(guestBookingCheckFailedMessage(reference));
+      }
+      return false;
+    }
+
+    if (state === 'paid') {
+      this.forgetBooking();
+      this.checkoutError.set(guestBookingAlreadyPaidMessage(reference));
+      return false;
+    }
+    if (state === 'gone') {
+      this.forgetBooking();
+      this.checkoutError.set(guestBookingNoLongerPendingMessage(reference));
+      return false;
+    }
+    if (state === 'unclear') {
+      console.error('bookingmood_release_status_unclear');
+      this.checkoutError.set(guestBookingCheckFailedMessage(reference));
+      return false;
+    }
+
     try {
       await this.client.cancelBooking(bookingId, secret);
       this.forgetBooking();
