@@ -50,8 +50,7 @@ export class BookingProgress {
 
   readonly steps = [
     { id: 1, label: 'Dates & cabins' },
-    { id: 2, label: 'Guest details' },
-    { id: 3, label: 'Review' },
-    { id: 4, label: 'Pay on Stripe' },
+    { id: 2, label: 'Your details' },
+    { id: 3, label: 'Payment' },
   ];
 }

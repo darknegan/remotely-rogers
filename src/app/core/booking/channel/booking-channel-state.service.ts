@@ -56,7 +56,7 @@ import {
   CalendarDayKind,
 } from './bookingmood-channel.types';
 
-export type CustomBookingStep = 'dates' | 'guest' | 'review' | 'payment' | 'status';
+export type CustomBookingStep = 'dates' | 'guest' | 'payment' | 'status';
 
 export interface SelectedCabinOccupancy {
   productId: string;
@@ -404,7 +404,8 @@ export class BookingChannelStateService {
     }));
   }
 
-  loadChannel(): void {
+  /** `onReady` runs once the channel payload and Worker calendar window have settled (not on failure). */
+  loadChannel(onReady?: () => void): void {
     if (!environment.useCustomBookingComponents) {
       return;
     }
@@ -429,6 +430,7 @@ export class BookingChannelStateService {
           }
           this.calendarDataReady.set(true);
           this.loading.set(false);
+          onReady?.();
         });
       })
       .catch((err: unknown) => {
@@ -796,18 +798,25 @@ export class BookingChannelStateService {
     return BOOKINGMOOD_CAPACITY_GROUP_MAX_FALLBACK;
   }
 
+  /** Latest cart validate wins; older in-flight responses are ignored. */
+  private validateRequestId = 0;
+
   validateCart(): void {
     const items = this.buildCartItems();
     if (items.length === 0) {
       return;
     }
 
+    const requestId = ++this.validateRequestId;
     this.validating.set(true);
     this.validateError.set(null);
 
     void this.client
       .validateCart(this.channelId(), items)
       .then((result) => {
+        if (requestId !== this.validateRequestId) {
+          return;
+        }
         this.validatedItems.set(result.items);
         this.cartValidateValid.set(result.cartValid);
         this.validating.set(false);
@@ -816,6 +825,9 @@ export class BookingChannelStateService {
         }
       })
       .catch(() => {
+        if (requestId !== this.validateRequestId) {
+          return;
+        }
         this.validating.set(false);
         this.validateError.set(GUEST_PRICING_UNAVAILABLE_MESSAGE);
         this.validatedItems.set(null);
@@ -831,13 +843,13 @@ export class BookingChannelStateService {
     this.step.set('guest');
   }
 
-  continueToReview(formValues: Record<string, BookingmoodServiceFormValue>): void {
-    if (this.reservationsOff()) {
+  /** Combined details + price page: stores the lead guest values, then starts checkout (single-flight). */
+  async continueToPayment(formValues: Record<string, BookingmoodServiceFormValue>): Promise<void> {
+    if (this.reservationsOff() || this.checkingOut()) {
       return;
     }
     this.formValues.set(formValues);
-    this.step.set('review');
-    this.validateCart();
+    await this.proceedToPayment();
   }
 
   async proceedToPayment(): Promise<void> {

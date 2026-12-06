@@ -1,34 +1,63 @@
-import { ChangeDetectionStrategy, Component, effect, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, effect, inject } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
 import { FormBuilder, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
-import { Router, RouterLink } from '@angular/router';
+import { RouterLink } from '@angular/router';
+import { map, startWith } from 'rxjs';
 
 import { BookingmoodServiceFormValue } from '../../../core/booking/channel/booking-channel-form-values';
-import { syncChannelFromGroupBooking } from '../../../core/booking/group-booking-channel-sync';
 import { BookingChannelStateService } from '../../../core/booking/channel/booking-channel-state.service';
 import { BookingStateService } from '../../group-booking/booking-state.service';
-import { formatGuestCount } from '../../../core/utils/guest-label';
 import { BookingmoodFormService } from '../../../core/booking/channel/bookingmood-channel.types';
-import { PriceSummary } from '../price-summary/price-summary';
-import { BookingProgress } from '../booking-progress/booking-progress';
 
+/**
+ * Lead-guest details plus the single "Continue to secure payment" action. Rendered inside the
+ * checkout page, under the validated cart prices (there is no separate review step).
+ */
 @Component({
   selector: 'app-channel-guest-form',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ReactiveFormsModule, RouterLink, PriceSummary, BookingProgress],
+  imports: [ReactiveFormsModule, RouterLink],
   templateUrl: './channel-guest-form.html',
   styleUrl: './channel-guest-form.scss',
 })
 export class ChannelGuestForm {
   private readonly fb = inject(FormBuilder);
-  private readonly router = inject(Router);
   private readonly group = inject(BookingStateService);
   protected readonly state = inject(BookingChannelStateService);
 
   readonly form = this.fb.group({});
 
+  private readonly formValid = toSignal(
+    this.form.statusChanges.pipe(
+      startWith(this.form.status),
+      map((status) => status === 'VALID'),
+    ),
+    { initialValue: this.form.valid },
+  );
+
+  protected readonly bookingOff = computed(
+    () => this.group.reservationsOff() || this.state.reservationsOff(),
+  );
+
+  /** Continue stays disabled until the cart price is validated and the form is valid. */
+  protected readonly canContinue = computed(
+    () => !this.bookingOff() && this.formValid() && this.state.canContinueToPayment(),
+  );
+
+  protected readonly buttonLabel = computed(() => {
+    if (this.bookingOff()) {
+      return 'Booking unavailable';
+    }
+    if (this.state.checkingOut()) {
+      return 'Starting secure payment…';
+    }
+    if (this.state.validating()) {
+      return 'Checking price…';
+    }
+    return 'Continue to secure payment';
+  });
+
   constructor() {
-    syncChannelFromGroupBooking(this.state, this.group);
-    this.state.loadChannel();
     effect(() => {
       const services = this.state.formServices();
       if (services.length === 0) {
@@ -44,7 +73,7 @@ export class ChannelGuestForm {
   }
 
   submit(): void {
-    if (this.state.reservationsOff()) {
+    if (this.bookingOff() || this.state.checkingOut()) {
       return;
     }
     if (this.form.invalid) {
@@ -71,16 +100,15 @@ export class ChannelGuestForm {
       }
     }
 
-    this.state.continueToReview(byServiceId);
-    void this.router.navigate(['/group-booking/checkout/review']);
+    if (!this.state.canContinueToPayment()) {
+      return;
+    }
+
+    void this.state.continueToPayment(byServiceId);
   }
 
   phoneService(): BookingmoodFormService | undefined {
     return this.state.formServices().find((service) => service.type === 'phone');
-  }
-
-  tripGuests(): string {
-    return formatGuestCount(this.state.totalSelectedGuests());
   }
 
   private controlForService(service: BookingmoodFormService) {

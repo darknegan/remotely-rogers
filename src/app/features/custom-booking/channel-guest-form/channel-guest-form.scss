@@ -1,11 +1,5 @@
-.rr-channel-guest {
-  padding: 1.5rem;
-}
-
-.rr-channel-guest__layout {
-  display: grid;
-  grid-template-columns: 1fr 320px;
-  gap: 2rem;
+:host {
+  display: block;
 }
 
 .rr-field {
@@ -23,17 +17,39 @@
 
 .rr-field input {
   width: 100%;
+  box-sizing: border-box;
   padding: 10px;
   border: 1px solid var(--rr-brass-line);
   font-family: var(--rr-font-sans);
+}
+
+/* Global .rr-field-row is a flex row; stack email and phone on narrow screens. */
+@media (max-width: 599px) {
+  .rr-field-row {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0;
+  }
 }
 
 .rr-field-row .rr-field {
   margin-bottom: 1rem;
 }
 
+.rr-stripe-callout {
+  border: 1px solid var(--rr-brass);
+  padding: 12px;
+  margin: 1rem 0;
+  font-size: 0.85rem;
+}
+
+.rr-channel-guest__error {
+  color: var(--rr-oxblood);
+}
+
 .rr-channel-guest__actions {
   display: flex;
+  flex-wrap: wrap;
   gap: 12px;
   margin-top: 1.5rem;
 }

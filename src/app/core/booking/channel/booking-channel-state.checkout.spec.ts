@@ -95,4 +95,17 @@ describe('BookingChannelStateService checkout', () => {
     expect(state.validateError()).not.toBe(GUEST_PRICING_UNAVAILABLE_MESSAGE);
     expect(state.checkingOut()).toBe(false);
   });
+
+  it('continueToPayment stores the guest values and starts checkout once', async () => {
+    cartCheckoutSpy.mockResolvedValue({ booking_id: 'booking-2' });
+
+    await Promise.all([
+      state.continueToPayment({ 'svc-name': 'Pat Guest' }),
+      state.continueToPayment({ 'svc-name': 'Pat Guest' }),
+    ]);
+
+    expect(cartCheckoutSpy).toHaveBeenCalledTimes(1);
+    expect(state.formValues()).toEqual({ 'svc-name': 'Pat Guest' });
+    expect(state.bookingId()).toBe('booking-2');
+  });
 });
