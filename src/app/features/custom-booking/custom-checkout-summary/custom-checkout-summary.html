@@ -1,64 +1,151 @@
-<section class="rr-custom-checkout">
-  <app-booking-progress [step]="2" />
+<section class="rr-co" [attr.data-state]="view()">
+  <app-booking-progress [step]="step()" />
 
-  <header>
-    <p class="rr-kicker">Step 2 of 3</p>
-    <h2>Your details</h2>
-    <p>Confirm your cabins, dates, and price, then add your details. Nothing is charged until you finish on Stripe.</p>
-  </header>
+  <div class="rr-co__body" [class.rr-co__body--empty]="group.cartItems().length === 0">
+    <div class="rr-co__main">
+      <p class="rr-co__eyebrow">{{ eyebrow() }}</p>
+      <h1 class="rr-co__title">{{ title() }}</h1>
+      <p class="rr-co__lede">Nothing is charged until you finish on Stripe.</p>
 
-  <div class="rr-custom-checkout__layout">
-    <div class="rr-custom-checkout__main">
       @if (group.cartItems().length > 0) {
-        <p class="rr-custom-checkout__meta">
-          {{ group.cartItems().length }}
-          {{ group.cartItems().length === 1 ? 'cabin' : 'cabins' }}
-          ·
-          {{ channel.sharedRangeLabel() }}
-          ·
-          {{ channel.summaryNightsLabel() }}
-          ·
-          {{ formatGuestCount(group.cartItems().reduce((n, item) => n + item.guests, 0)) }}
-        </p>
+        <app-checkout-stay-summary class="rr-co__msum" variant="mobile" />
 
-        <ul class="rr-custom-checkout__cabins">
-          @for (item of group.cartItems(); track item.cabin.id) {
-            <li>
-              <strong>{{ shortName(item.cabin.name) }}</strong>
-              <span>
-                {{ formatDateRangeLabel(item.selection.arrival, item.selection.departure) }} ·
-                {{ formatGuestCount(item.guests) }}
-              </span>
-            </li>
-          }
-        </ul>
-
-        @if (channel.error()) {
-          <p class="rr-custom-checkout__error" role="alert">
-            {{ channel.error() }}
-            <button type="button" class="rr-btn rr-btn--ghost" (click)="loadAndValidate()">Try again</button>
-          </p>
-        }
-        @if (channel.rangeConflictError(); as rangeConflict) {
-          <p class="rr-custom-checkout__error" role="alert">{{ rangeConflict }}</p>
-        }
-        @if (channel.minStayError(); as minStayError) {
-          <p class="rr-custom-checkout__error" role="alert">{{ minStayError }}</p>
-        }
-
-        <app-channel-guest-form />
+        <app-channel-guest-form>
+          <div rrCheckoutNotice>
+            @switch (view()) {
+              @case ('price-failed') {
+                <div class="rr-co-callout rr-co-callout--warn" role="alert">
+                  <svg
+                    viewBox="0 0 20 20"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.4"
+                    aria-hidden="true"
+                  >
+                    <path d="M10 3l8 14H2z"></path>
+                    <path d="M10 8.5v4M10 14.6v.4"></path>
+                  </svg>
+                  <div>
+                    <h4>{{ copy.priceFailedTitle }}</h4>
+                    <p>
+                      {{ copy.priceFailedBody }} <a [href]="phoneTel">{{ phone }}</a
+                      >.
+                    </p>
+                    <button type="button" class="rr-co-callout__btn" (click)="retryPricing()">
+                      Try again
+                    </button>
+                  </div>
+                </div>
+              }
+              @case ('stay-blocked') {
+                <div class="rr-co-callout rr-co-callout--warn" role="alert">
+                  <svg
+                    viewBox="0 0 20 20"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.4"
+                    aria-hidden="true"
+                  >
+                    <path d="M10 3l8 14H2z"></path>
+                    <path d="M10 8.5v4M10 14.6v.4"></path>
+                  </svg>
+                  <div>
+                    <h4>{{ stayBlockedMessage() }}</h4>
+                    <p>
+                      Go back to change your dates, or call us at
+                      <a [href]="phoneTel">{{ phone }}</a
+                      >.
+                    </p>
+                  </div>
+                </div>
+              }
+              @case ('not-bookable') {
+                <div class="rr-co-callout" role="status">
+                  <svg
+                    viewBox="0 0 20 20"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.4"
+                    aria-hidden="true"
+                  >
+                    <circle cx="10" cy="10" r="7.5"></circle>
+                    <path d="M10 9v5M10 6.2v.4"></path>
+                  </svg>
+                  <div>
+                    <h4>{{ copy.notBookableTitle }}</h4>
+                    <p>
+                      {{ copy.notBookableBody }}
+                      <a [href]="phoneTel">{{ phone }}</a> · <a [href]="emailMailto">{{ email }}</a>
+                    </p>
+                  </div>
+                </div>
+              }
+              @case ('handoff') {
+                <div class="rr-co-callout rr-co-callout--handoff" role="status">
+                  <svg
+                    viewBox="0 0 20 20"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.4"
+                    stroke-linecap="square"
+                    aria-hidden="true"
+                  >
+                    <rect x="4.5" y="9" width="11" height="8"></rect>
+                    <path d="M7 9V6.5a3 3 0 0 1 6 0V9"></path>
+                  </svg>
+                  <div>
+                    <h4>{{ copy.handoffTitle }}</h4>
+                    <p>{{ copy.handoffBody }}</p>
+                  </div>
+                </div>
+              }
+              @case ('checkout-failed') {
+                <div class="rr-co-callout rr-co-callout--warn" role="alert">
+                  <svg
+                    viewBox="0 0 20 20"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.4"
+                    aria-hidden="true"
+                  >
+                    <path d="M10 3l8 14H2z"></path>
+                    <path d="M10 8.5v4M10 14.6v.4"></path>
+                  </svg>
+                  <div>
+                    <h4>{{ checkoutFailedTitle() }}</h4>
+                    <p>
+                      @if (checkoutErrorParts(); as parts) {
+                        {{ parts.before }}<a [href]="phoneTel">{{ phone }}</a
+                        >{{ parts.after }}
+                      } @else {
+                        {{ copy.checkoutFailedBody }} <a [href]="phoneTel">{{ phone }}</a
+                        >.
+                      }
+                      @if (channel.bookingReference(); as reference) {
+                        Your booking reference is {{ reference }}.
+                      }
+                    </p>
+                  </div>
+                </div>
+              }
+            }
+          </div>
+          <app-checkout-assurance rrCheckoutAssurance [showStripe]="showStripeAssurance()" />
+        </app-channel-guest-form>
       } @else {
-        <p>Select dates and cabins on the group booking page to review your cart.</p>
-        <div class="rr-custom-checkout__actions">
+        <p class="rr-co__empty">
+          Select dates and cabins on the group booking page to review your cart.
+        </p>
+        <div class="rr-co__empty-actions">
           <a routerLink="/group-booking" class="rr-btn rr-btn--ghost">Edit dates &amp; cabins</a>
         </div>
       }
     </div>
 
     @if (group.cartItems().length > 0) {
-      <aside class="rr-custom-checkout__aside">
-        <h3>Price breakdown</h3>
-        <app-price-summary />
+      <aside class="rr-co__aside" aria-label="Trip summary">
+        <app-checkout-stay-summary variant="desktop" />
+        <app-checkout-assurance [showStripe]="showStripeAssurance()" />
       </aside>
     }
   </div>

@@ -41,31 +41,3 @@
 .rr-mobile-book--browse-only {
   flex-wrap: nowrap;
 }
-
-.rr-field-row {
-  display: flex;
-  gap: 12px;
-  align-items: flex-end;
-}
-
-.rr-field--grow {
-  flex: 1 1 0;
-}
-
-.rr-field--zip {
-  flex: 0 0 34%;
-  max-width: 140px;
-}
-
-.rr-address-fieldset {
-  border: 0;
-  margin: 0 0 1rem;
-  padding: 0;
-}
-
-.rr-address-fieldset legend {
-  font-size: 0.7rem;
-  text-transform: uppercase;
-  letter-spacing: 0.1em;
-  margin-bottom: 6px;
-}

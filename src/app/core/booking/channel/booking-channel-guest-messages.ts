@@ -41,3 +41,51 @@ export function guestBookingReleaseFailedMessage(reference: string | null): stri
 export function guestBookingCheckFailedMessage(reference: string | null): string {
   return `We couldn't confirm the status of your earlier booking${refSuffix(reference)}, so we haven't changed it or started a new one. Please wait a minute and try again, or call us at ${GUEST_CONTACT_PHONE}. You will not be booked twice.`;
 }
+
+/** Checkout page callouts (redesign). Copy comes from the design handoff; never raw API text. */
+export const CHECKOUT_PRICE_FAILED_TITLE = GUEST_PRICING_UNAVAILABLE_MESSAGE;
+export const CHECKOUT_PRICE_FAILED_BODY = 'Your details are saved. Try again, or call us at';
+
+export const CHECKOUT_NOT_BOOKABLE_TITLE = 'Online booking unavailable';
+export const CHECKOUT_NOT_BOOKABLE_BODY =
+  "These dates can't be booked online right now. Call or email us and we'll set it up:";
+
+export const CHECKOUT_FAILED_TITLE = "We couldn't start your payment.";
+/**
+ * Safer fallback from the handoff. "We'll pick up the same reservation" / "This won't create a second
+ * booking" only become true with the double-booking PR, and "No booking was made" is never safe to claim:
+ * a timed-out checkout may already have created one.
+ */
+export const CHECKOUT_FAILED_BODY = "You haven't been charged yet. If this keeps happening, call us at";
+
+export const CHECKOUT_HANDOFF_TITLE = 'Taking you to Stripe';
+export const CHECKOUT_HANDOFF_BODY =
+  "Your booking is being prepared. You'll finish payment on Stripe's secure page in a moment.";
+
+/** Placeholder until Drake confirms the wording. Do not ship as final copy. */
+export const CHECKOUT_CANCELLATION_POLICY_PLACEHOLDER = '[placeholder — Drake to confirm]';
+
+export const CHECKOUT_ALREADY_PAID_TITLE = 'Your earlier booking is already paid.';
+export const CHECKOUT_CHECK_FAILED_TITLE = "We couldn't check your earlier booking.";
+
+/**
+ * Callout title for a checkout error. "We couldn't start your payment." is wrong when the earlier
+ * booking is already paid, or when its status could not be checked, so those two get their own titles.
+ * Matches on the generated messages above so the wording stays in one file.
+ */
+export function checkoutFailedTitleFor(checkoutError: string | null): string {
+  if (checkoutError) {
+    if (checkoutError === guestBookingAlreadyPaidMessage(referenceOf(checkoutError))) {
+      return CHECKOUT_ALREADY_PAID_TITLE;
+    }
+    if (checkoutError === guestBookingCheckFailedMessage(referenceOf(checkoutError))) {
+      return CHECKOUT_CHECK_FAILED_TITLE;
+    }
+  }
+  return CHECKOUT_FAILED_TITLE;
+}
+
+/** Pulls "(reference X)" back out of a generated message so it can be regenerated and compared. */
+function referenceOf(text: string): string | null {
+  return /\(reference ([^)]+)\)/.exec(text)?.[1] ?? null;
+}

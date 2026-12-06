@@ -1,77 +1,117 @@
-<form class="rr-channel-guest" [formGroup]="form" (ngSubmit)="submit()">
-  @for (service of state.formServices(); track service.id) {
-    @switch (service.type) {
-      @case ('name') {
-        <label class="rr-field">
-          <span>{{ state.serviceLabel(service) }} *</span>
-          <input type="text" [formControlName]="service.id" autocomplete="name" />
-        </label>
-      }
-      @case ('email') {
-        <div class="rr-field-row">
-          <label class="rr-field rr-field--grow">
-            <span>{{ state.serviceLabel(service) }} *</span>
-            <input type="email" [formControlName]="service.id" autocomplete="email" />
-          </label>
-          @if (phoneService(); as phone) {
-            <label class="rr-field rr-field--grow">
-              <span>{{ state.serviceLabel(phone) }} *</span>
-              <input type="tel" [formControlName]="phone.id" autocomplete="tel" />
-            </label>
-          }
-        </div>
-      }
-      @case ('phone') {
-        <!-- Rendered beside email -->
-      }
-      @case ('address') {
-        <fieldset class="rr-address-fieldset" [formGroupName]="service.id">
-          <legend>{{ state.serviceLabel(service) }} *</legend>
-          <label class="rr-field">
-            <span>Street</span>
-            <input type="text" formControlName="street" autocomplete="street-address" />
-          </label>
-          <div class="rr-field-row">
-            <label class="rr-field rr-field--grow">
-              <span>City</span>
-              <input type="text" formControlName="city" autocomplete="address-level2" />
-            </label>
-            <label class="rr-field rr-field--zip">
-              <span>ZIP</span>
-              <input type="text" formControlName="zip" autocomplete="postal-code" inputmode="numeric" />
-            </label>
-          </div>
-          <label class="rr-field">
-            <span>Country</span>
-            <input type="text" formControlName="country" autocomplete="country-name" />
-          </label>
-        </fieldset>
-      }
-      @default {
-        <label class="rr-field">
-          <span>{{ state.serviceLabel(service) }}</span>
-          <input type="text" [formControlName]="service.id" />
-        </label>
-      }
+<form
+  class="rr-guest"
+  [formGroup]="form"
+  (ngSubmit)="submit()"
+  novalidate
+  [attr.data-state]="view()"
+>
+  <section class="rr-guest__sec" aria-labelledby="rr-guest-heading">
+    <h3 id="rr-guest-heading">Guest details</h3>
+    <div class="rr-guest__fields">
+      <div class="rr-guest__field rr-guest__field--full" [class.is-error]="showError('name')">
+        <label for="rr-guest-name">{{ label('name') }} *</label>
+        <input
+          id="rr-guest-name"
+          type="text"
+          formControlName="name"
+          autocomplete="name"
+          [readOnly]="busy()"
+          aria-required="true"
+          [attr.aria-invalid]="showError('name')"
+          [attr.aria-describedby]="showError('name') ? 'rr-guest-name-help' : null"
+        />
+        @if (showError('name')) {
+          <p class="rr-guest__help" id="rr-guest-name-help">Enter the lead guest's name.</p>
+        }
+      </div>
+      <div class="rr-guest__field" [class.is-error]="showError('email')">
+        <label for="rr-guest-email">{{ label('email') }} *</label>
+        <input
+          id="rr-guest-email"
+          type="email"
+          formControlName="email"
+          autocomplete="email"
+          [readOnly]="busy()"
+          aria-required="true"
+          [attr.aria-invalid]="showError('email')"
+          [attr.aria-describedby]="showError('email') ? 'rr-guest-email-help' : null"
+        />
+        @if (showError('email')) {
+          <p class="rr-guest__help" id="rr-guest-email-help">Enter a valid email address.</p>
+        }
+      </div>
+      <div class="rr-guest__field" [class.is-error]="showError('phone')">
+        <label for="rr-guest-phone">{{ label('phone') }} *</label>
+        <input
+          id="rr-guest-phone"
+          type="tel"
+          formControlName="phone"
+          autocomplete="tel"
+          [readOnly]="busy()"
+          aria-required="true"
+          [attr.aria-invalid]="showError('phone')"
+          [attr.aria-describedby]="showError('phone') ? 'rr-guest-phone-help' : null"
+        />
+        @if (showError('phone')) {
+          <p class="rr-guest__help" id="rr-guest-phone-help">Enter a phone number.</p>
+        }
+      </div>
+    </div>
+    <p class="rr-guest__fnote">
+      * Required. We use these to send your confirmation and check-in instructions.
+    </p>
+  </section>
+
+  <ng-content select="[rrCheckoutNotice]" />
+
+  <div class="rr-guest__actions">
+    <div class="rr-guest__assure">
+      <ng-content select="[rrCheckoutAssurance]" />
+    </div>
+    @if (busy()) {
+      <button type="button" class="rr-guest__btn rr-guest__btn--sec rr-guest__back" disabled>
+        Back to dates
+      </button>
+    } @else {
+      <a
+        routerLink="/group-booking"
+        class="rr-guest__btn rr-guest__btn--sec rr-guest__back"
+        (click)="onBackToDates()"
+        >Back to dates</a
+      >
     }
-  }
-
-  <p class="rr-field-hint">* Required. We use these details for your confirmation and check-in instructions.</p>
-
-  <div class="rr-stripe-callout">
-    Payment happens on a secure Stripe page. Remotely Rogers never sees or stores your card details.
-    Nothing is charged until you finish there.
-  </div>
-
-  @if (state.validateError() && !state.pricingUnavailableMessage()) {
-    <p class="rr-channel-guest__error" role="alert">{{ state.validateError() }}</p>
-  }
-  @if (state.checkoutError()) {
-    <p class="rr-channel-guest__error" role="alert">{{ state.checkoutError() }}</p>
-  }
-
-  <div class="rr-channel-guest__actions">
-    <a routerLink="/group-booking" class="rr-btn rr-btn--ghost">Edit dates &amp; cabins</a>
-    <button type="submit" class="rr-btn" [disabled]="!canContinue()">{{ buttonLabel() }}</button>
+    <div class="rr-guest__act-main">
+      <button
+        type="submit"
+        class="rr-guest__btn rr-guest__btn--pri"
+        [class.is-busy]="busy()"
+        [class.is-loading]="view() === 'loading'"
+        [disabled]="!canContinue()"
+        [attr.aria-live]="busy() ? 'polite' : null"
+      >
+        @if (showSpinner()) {
+          <span class="rr-guest__spin" aria-hidden="true"></span>
+        }
+        {{ buttonLabel() }}
+      </button>
+      @if (note(); as n) {
+        <p class="rr-guest__note" role="status">
+          @if (n.lock) {
+            <svg
+              viewBox="0 0 20 20"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.4"
+              stroke-linecap="square"
+              aria-hidden="true"
+            >
+              <rect x="4.5" y="9" width="11" height="8"></rect>
+              <path d="M7 9V6.5a3 3 0 0 1 6 0V9"></path>
+            </svg>
+          }
+          <span>{{ n.text }}</span>
+        </p>
+      }
+    </div>
   </div>
 </form>

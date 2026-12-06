@@ -72,6 +72,30 @@ export function formatDateRangeLabel(arrival: Date, departure: Date): string {
   return `${formatShortDate(arrival)} – ${formatShortDate(departure)} (${nightsLabel})`;
 }
 
+/** `Mon, Dec 7, 2026` (weekday, month, day and year). */
+export function formatLongDate(date: Date, withYear = true): string {
+  return new Intl.DateTimeFormat('en-US', {
+    weekday: 'short',
+    month: 'short',
+    day: 'numeric',
+    ...(withYear ? { year: 'numeric' } : {}),
+  }).format(date);
+}
+
+/**
+ * Checkout stay label: `Mon, Dec 7, 2026 · 1 night`, or a range for longer stays,
+ * `Fri, Dec 11 – Mon, Dec 14, 2026 · 3 nights` (both years shown when the stay crosses New Year).
+ */
+export function formatStayDatesLabel(arrival: Date, departure: Date): string {
+  const nights = nightCount(arrival, departure);
+  const nightsLabel = nights === 1 ? '1 night' : `${nights} nights`;
+  if (nights <= 1) {
+    return `${formatLongDate(arrival)} · ${nightsLabel}`;
+  }
+  const sameYear = arrival.getFullYear() === departure.getFullYear();
+  return `${formatLongDate(arrival, !sameYear)} – ${formatLongDate(departure)} · ${nightsLabel}`;
+}
+
 export function validateDateRange(
   arrival: Date | null,
   departure: Date | null,

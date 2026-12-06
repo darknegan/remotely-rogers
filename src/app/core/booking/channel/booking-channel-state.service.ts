@@ -61,10 +61,7 @@ import {
 } from './booking-channel-guest-messages';
 import { isCartValidatePricingOk } from './bookingmood-cart-validate';
 import { isChannelCheckoutEnabled } from './bookingmood-channel-checkout-gate';
-import {
-  buildFormValuesForCart,
-  BookingmoodServiceFormValue,
-} from './booking-channel-form-values';
+import { buildFormValuesForCart, BookingmoodServiceFormValue } from './booking-channel-form-values';
 import {
   BookingmoodCartItemRequest,
   BookingmoodCartValidateItem,
@@ -88,6 +85,14 @@ export interface WorkerPriceLine {
   subtotalDollars: number;
   available: boolean;
   hasPricedQuote: boolean;
+}
+
+/** Validated (cart validate) price breakdown for the checkout summary card, in dollars. */
+export interface CheckoutPriceBreakdown {
+  lines: { productId: string; subtotalDollars: number }[];
+  subtotalDollars: number;
+  taxesAndFeesDollars: number;
+  totalDollars: number;
 }
 
 export interface SummaryPriceLine {
@@ -217,6 +222,8 @@ export class BookingChannelStateService {
   readonly workerQuotesByProduct = signal<Record<string, CabinAvailability>>({});
   readonly workerQuotesByCabinId = signal<Record<number, CabinAvailability>>({});
   readonly rangeConflictError = signal<string | null>(null);
+  /** Bookingmood answered `channel_not_bookable` (channel interaction is not "book"). */
+  readonly channelNotBookable = signal(false);
 
   readonly checkIn = signal<Date | null>(null);
   readonly checkOut = signal<Date | null>(null);
@@ -256,6 +263,11 @@ export class BookingChannelStateService {
   );
 
   readonly reservationsOff = computed(() => !isChannelCheckoutEnabled());
+
+  /** The channel refuses online bookings: payload says `bookable: false`, or the API said `channel_not_bookable`. */
+  readonly channelBookingClosed = computed(
+    () => this.channelNotBookable() || this.channelPayload()?.channel.bookable === false,
+  );
 
   readonly capacityGroups = computed(
     () => this.channelPayload()?.organization.capacity_groups ?? [],
@@ -410,6 +422,30 @@ export class BookingChannelStateService {
     }));
   });
 
+  /** Only the live cart validate result: never Worker estimates, never cached figures. */
+  readonly checkoutPriceBreakdown = computed((): CheckoutPriceBreakdown | null => {
+    if (!this.hasValidatedPricing()) {
+      return null;
+    }
+    const items = this.cartLineItems();
+    let subtotalCents = 0;
+    let totalCents = 0;
+    const lines = this.selectedProductIds().map((productId, index) => {
+      const price = items[index]?.price;
+      const lineTotal = price?.total ?? 0;
+      const lineSubtotal = price?.subtotal && price.subtotal > 0 ? price.subtotal : lineTotal;
+      subtotalCents += lineSubtotal;
+      totalCents += lineTotal;
+      return { productId, subtotalDollars: lineSubtotal / 100 };
+    });
+    return {
+      lines,
+      subtotalDollars: subtotalCents / 100,
+      taxesAndFeesDollars: Math.max(0, totalCents - subtotalCents) / 100,
+      totalDollars: totalCents / 100,
+    };
+  });
+
   readonly summaryTotalDollars = computed(() => {
     if (this.hasValidatedPricing()) {
       return this.cartTotalCents() / 100;
@@ -420,6 +456,7 @@ export class BookingChannelStateService {
   readonly canContinueToPayment = computed(
     () =>
       !this.reservationsOff() &&
+      !this.channelBookingClosed() &&
       !this.validating() &&
       !this.checkingOut() &&
       this.cartIsFullyValid() &&
@@ -456,8 +493,8 @@ export class BookingChannelStateService {
   });
 
   /** Channel + Worker availability without guest selection highlighting. */
-  readonly calendarBlockDayMap = computed((): Record<string, CalendarDayKind> =>
-    this.buildScopedCalendarDayMap(null),
+  readonly calendarBlockDayMap = computed(
+    (): Record<string, CalendarDayKind> => this.buildScopedCalendarDayMap(null),
   );
 
   readonly calendarDayMap = computed((): Record<string, CalendarDayKind> => {
@@ -472,9 +509,7 @@ export class BookingChannelStateService {
     return this.buildScopedCalendarDayMap(range);
   });
 
-  readonly showInitialPageSkeleton = computed(
-    () => this.loading() || !this.calendarDataReady(),
-  );
+  readonly showInitialPageSkeleton = computed(() => this.loading() || !this.calendarDataReady());
 
   private buildScopedCalendarDayMap(
     range: { checkIn: Date; checkOut: Date } | null,
@@ -490,8 +525,7 @@ export class BookingChannelStateService {
       const row = this.availabilityByProduct()[productId];
       return buildDayKinds(row?.events, row?.price_calendar_entries, null, month, visibleEnd);
     });
-    let kinds =
-      scopeIds.length === 1 ? perProduct[0]! : mergeScopedCalendarDayKinds(perProduct);
+    let kinds = scopeIds.length === 1 ? perProduct[0]! : mergeScopedCalendarDayKinds(perProduct);
     if (range) {
       kinds = paintStayRangeSelection(kinds, range, month, visibleEnd);
     }
@@ -500,8 +534,7 @@ export class BookingChannelStateService {
       const cabinId = this.cabinIdForProductId(productId);
       return cabinId != null ? this.workerQuotesByCabinId()[cabinId]?.days : undefined;
     });
-    const workerDays =
-      scopeIds.length === 1 ? workerMaps[0] : mergeWorkerBlockedDays(workerMaps);
+    const workerDays = scopeIds.length === 1 ? workerMaps[0] : mergeWorkerBlockedDays(workerMaps);
     if (workerDays) {
       kinds = overlayWorkerDayStatuses(kinds, workerDays);
     }
@@ -552,6 +585,9 @@ export class BookingChannelStateService {
     this.loading.set(true);
     this.calendarDataReady.set(false);
     this.error.set(null);
+    this.channelNotBookable.set(false);
+    // A stale checkout error would keep the page in checkout-failed over loading / price-failed.
+    this.clearCheckoutError();
 
     void this.client
       .getChannel(this.channelId())
@@ -575,6 +611,7 @@ export class BookingChannelStateService {
       .catch((err: unknown) => {
         this.calendarDataReady.set(true);
         this.loading.set(false);
+        this.noteChannelNotBookable(err);
         this.error.set(this.readableError(err));
       });
   }
@@ -915,8 +952,14 @@ export class BookingChannelStateService {
   retryPricingLoad(): void {
     this.validateError.set(null);
     this.quoteError.set(null);
+    this.channelNotBookable.set(false);
     this.refreshWorkerQuotes();
     this.validateCart();
+  }
+
+  /** Drops a leftover checkout error (for example after Back to dates, or when the page reloads). */
+  clearCheckoutError(): void {
+    this.checkoutError.set(null);
   }
 
   mapFormValuesForApi(): Record<string, BookingmoodServiceFormValue> {
@@ -969,10 +1012,11 @@ export class BookingChannelStateService {
           this.validateError.set(GUEST_PRICING_UNAVAILABLE_MESSAGE);
         }
       })
-      .catch(() => {
+      .catch((err: unknown) => {
         if (requestId !== this.validateRequestId) {
           return;
         }
+        this.noteChannelNotBookable(err);
         this.validating.set(false);
         this.validateError.set(GUEST_PRICING_UNAVAILABLE_MESSAGE);
         this.validatedItems.set(null);
@@ -1078,6 +1122,12 @@ export class BookingChannelStateService {
         this.checkoutError.set(guestPaymentLinkFailedMessage(this.bookingReference()));
       }
       this.checkingOut.set(false);
+    }
+  }
+
+  private noteChannelNotBookable(err: unknown): void {
+    if (err instanceof BookingmoodChannelError && err.code === 'channel_not_bookable') {
+      this.channelNotBookable.set(true);
     }
   }
 
@@ -1284,9 +1334,5 @@ export class BookingChannelStateService {
 
   serviceLabel(service: BookingmoodFormService): string {
     return service.label?.default ?? service.type;
-  }
-
-  isServiceRequired(service: BookingmoodFormService): boolean {
-    return service.type === 'name' || service.type === 'email' || service.type === 'address';
   }
 }

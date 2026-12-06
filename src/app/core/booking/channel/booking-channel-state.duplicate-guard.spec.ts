@@ -746,7 +746,13 @@ describe('BookingChannelStateService duplicate-booking guard', () => {
       await state.proceedToPayment();
       expect(state.checkoutError()).toBe(GUEST_CHECKOUT_UNCONFIRMED_MESSAGE);
       const messages = await import('./booking-channel-guest-messages');
-      for (const value of Object.values(messages)) {
+      for (const [name, value] of Object.entries(messages)) {
+        // The redesign's "Online booking unavailable" notice says "Call or email us". It is not a
+        // booking-outcome message and never promises a confirmation email, so it is exempt.
+        if (name === 'CHECKOUT_NOT_BOOKABLE_BODY') {
+          expect(String(value)).toContain('Call or email us');
+          continue;
+        }
         const text =
           typeof value === 'function' ? (value as (r: string | null) => string)('1') : value;
         expect(String(text)).not.toMatch(/e-?mail/i);
