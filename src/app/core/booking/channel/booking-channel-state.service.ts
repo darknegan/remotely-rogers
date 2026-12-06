@@ -1,4 +1,4 @@
-import { Injectable, computed, inject, signal } from '@angular/core';
+import { DestroyRef, Injectable, computed, inject, signal } from '@angular/core';
 import { take } from 'rxjs';
 
 import { CABIN_CONFIG } from '../../../../environments/cabin-config';
@@ -17,12 +17,25 @@ import {
   startOfDay,
   toDateKey,
 } from '../../utils/date-utils';
+import { buildCartKey } from './booking-channel-cart-key';
 import {
   assertAllowedPaymentUrl,
 } from './booking-payment-url';
 import {
+  PendingChannelBooking,
+  clearPendingBooking,
+  clearUnconfirmedAttempt,
+  isPendingBookingExpired,
+  loadPendingBooking,
+  loadUnconfirmedAttempt,
+  normalizeExpiryMs,
+  savePendingBooking,
+  saveUnconfirmedAttempt,
+} from './booking-channel-pending-booking.store';
+import {
   BookingmoodChannelClient,
   BookingmoodChannelError,
+  isOutcomeUnknownError,
 } from './bookingmood-channel-client';
 import { DEV_BOOKINGMOOD_CHANNEL_ID } from './bookingmood-channel-allowlist';
 import {
@@ -38,7 +51,12 @@ import {
 } from './booking-channel-calendar';
 import {
   GUEST_CHECKOUT_START_FAILED_MESSAGE,
+  GUEST_CHECKOUT_UNCONFIRMED_MESSAGE,
   GUEST_PRICING_UNAVAILABLE_MESSAGE,
+  guestBookingAlreadyPaidMessage,
+  guestBookingCheckFailedMessage,
+  guestBookingNoLongerPendingMessage,
+  guestBookingReleaseFailedMessage,
   guestPaymentLinkFailedMessage,
 } from './booking-channel-guest-messages';
 import { isCartValidatePricingOk } from './bookingmood-cart-validate';
@@ -84,14 +102,96 @@ function isUsableWorkerRow(row: CabinAvailability): boolean {
   return row.availabilityState === undefined || row.availabilityState === 'ok';
 }
 
-function describeCheckoutFailure(err: unknown): string {
+/**
+ * Booking states after which a booking can no longer be paid; the stored secret must go.
+ * UNVERIFIED: Bookingmood does not document the status strings of `GET /bookings/:id` on the public
+ * channel API. These are best guesses (the Worker fixtures and the OpenAPI payments enum use similar
+ * words). Anything not listed here or in {@link PENDING_BOOKING_STATUSES} is treated as unclear.
+ */
+const TERMINAL_BOOKING_STATUSES = new Set([
+  'paid',
+  'confirmed',
+  'completed',
+  'complete',
+  'cancelled',
+  'canceled',
+  'expired',
+  'failed',
+  'refunded',
+]);
+
+/** Subset of the terminal statuses that mean money was taken: never cancel these. */
+const PAID_BOOKING_STATUSES = new Set(['paid', 'confirmed', 'completed', 'complete', 'refunded']);
+
+/**
+ * Statuses of a booking that is still waiting for payment (UNVERIFIED guesses, see above). Only these
+ * allow a cancel; any other value, or none, fails closed.
+ */
+const PENDING_BOOKING_STATUSES = new Set([
+  'pending',
+  'unpaid',
+  'due',
+  'tentative',
+  'requested',
+  'awaiting_payment',
+  'pending_payment',
+]);
+
+type BookingPaymentState = 'paid' | 'pending' | 'gone' | 'unclear';
+
+/** Classifies a `GET /bookings/:id` record. Any payment marked paid wins over the booking status. */
+function classifyBookingRecord(record: unknown): BookingPaymentState {
+  if (!record || typeof record !== 'object') {
+    return 'unclear';
+  }
+  const raw = record as { status?: unknown; payments?: unknown };
+  if (Array.isArray(raw.payments)) {
+    for (const payment of raw.payments) {
+      const paymentStatus = (payment as { status?: unknown } | null)?.status;
+      if (typeof paymentStatus === 'string' && paymentStatus.toLowerCase() === 'paid') {
+        return 'paid';
+      }
+    }
+  }
+  const status = typeof raw.status === 'string' ? raw.status.toLowerCase() : null;
+  if (status === null) {
+    return 'unclear';
+  }
+  if (PAID_BOOKING_STATUSES.has(status)) {
+    return 'paid';
+  }
+  if (TERMINAL_BOOKING_STATUSES.has(status)) {
+    return 'gone';
+  }
+  return PENDING_BOOKING_STATUSES.has(status) ? 'pending' : 'unclear';
+}
+
+/** Short, secret-free description for the console only. Never shown to guests. */
+function describeFailure(err: unknown, secret: string | null): string {
+  let text: string;
   if (err instanceof BookingmoodChannelError) {
-    return `HTTP ${err.status} ${err.code}`;
+    text = `HTTP ${err.status} ${err.code}`;
+  } else if (err instanceof Error) {
+    text = `${err.name}: ${err.message}`.slice(0, 120);
+  } else {
+    text = 'unknown error';
   }
-  if (err instanceof Error) {
-    return `${err.name}: ${err.message}`.slice(0, 120);
-  }
-  return 'unknown error';
+  return secret ? text.split(secret).join('[redacted]') : text;
+}
+
+/**
+ * The booking is gone or not payable: any HTTP 404 or 409, or the documented codes
+ * (`booking_not_pending`, `booking_not_found`). The status alone is enough because the codes are
+ * not guaranteed to be exactly as documented (the channel API is pre-release).
+ */
+function isBookingGoneError(err: unknown): boolean {
+  return (
+    err instanceof BookingmoodChannelError &&
+    (err.status === 404 ||
+      err.status === 409 ||
+      err.code === 'booking_not_pending' ||
+      err.code === 'booking_not_found')
+  );
 }
 
 @Injectable()
@@ -110,8 +210,6 @@ export class BookingChannelStateService {
   readonly checkingOut = signal(false);
   readonly validateError = signal<string | null>(null);
   readonly checkoutError = signal<string | null>(null);
-  /** Short, secret-free diagnostic (HTTP status + Bookingmood error code, or the payment-link problem). */
-  readonly checkoutErrorDetail = signal<string | null>(null);
   readonly validatedItems = signal<BookingmoodCartValidateItem[] | null>(null);
   readonly cartValidateValid = signal<boolean | null>(null);
   readonly quoteLoading = signal(false);
@@ -132,9 +230,26 @@ export class BookingChannelStateService {
   readonly bookingId = signal<string | null>(null);
   readonly bookingSecret = signal<string | null>(null);
   readonly bookingReference = signal<string | null>(null);
-  /** Fingerprint of the cart that created `bookingId`, so a retry re-opens payment instead of booking again. */
+  /** Fingerprint of the cart (stay + contact details) that created `bookingId`. */
   private createdBookingKey: string | null = null;
+  private bookingExpiresAt: number | null = null;
+  private bookingCreatedAt = 0;
   readonly bookingRecord = signal<unknown | null>(null);
+
+  constructor() {
+    this.restorePendingBooking();
+    if (typeof window !== 'undefined') {
+      const onPageShow = (event: Event): void => {
+        this.handlePageShow(event as PageTransitionEvent);
+      };
+      window.addEventListener('pageshow', onPageShow);
+      inject(DestroyRef).onDestroy(() => window.removeEventListener('pageshow', onPageShow));
+    }
+  }
+
+  protected now(): number {
+    return Date.now();
+  }
 
   readonly bookingUiEnabled = computed(
     () => environment.bookingmoodChannelBookingEnabled === true && this.channelBookable(),
@@ -891,37 +1006,53 @@ export class BookingChannelStateService {
     }
 
     const items = this.buildCartItems();
-    const cartKey = JSON.stringify(
-      items.map((item) => [item.product_id, item.interval, item.occupancy]),
-    );
+    const cartKey = buildCartKey(items);
     this.checkingOut.set(true);
     this.checkoutError.set(null);
-    this.checkoutErrorDetail.set(null);
 
-    let paymentUrl: string | null = null;
-    const alreadyBooked =
-      this.bookingId() !== null && this.bookingSecret() !== null && this.createdBookingKey === cartKey;
+    // Re-read the tab's stored booking: another view of this page may have created or cleared it.
+    this.restorePendingBooking();
 
-    if (!alreadyBooked) {
-      try {
-        const result = await this.client.cartCheckout(this.channelId(), items);
-        this.bookingId.set(result.booking_id);
-        this.bookingSecret.set(result.secret ?? null);
-        this.bookingReference.set(result.reference ?? null);
-        this.createdBookingKey = cartKey;
-        this.step.set('payment');
-        paymentUrl = result.payment_url ?? null;
-      } catch (err) {
-        const detail = describeCheckoutFailure(err);
-        console.error('bookingmood_checkout_failed', detail);
-        this.checkoutError.set(GUEST_CHECKOUT_START_FAILED_MESSAGE);
-        this.checkoutErrorDetail.set(detail);
+    // The cart changed (dates, cabins, guests or contact details) while an unpaid booking exists:
+    // release that booking first, and only start a new one once it is really gone.
+    if (this.bookingId() !== null && this.createdBookingKey !== cartKey) {
+      const released = await this.releaseStoredBooking();
+      if (!released) {
         this.checkingOut.set(false);
         return;
       }
     }
 
-    // From here a real booking exists. Never POST checkout again for this cart: only (re)open payment.
+    let paymentUrl: string | null = null;
+    if (this.bookingId() === null) {
+      // No stored booking. If a recent checkout for this cart got no answer, a booking may exist
+      // that we cannot see, so wait out the cooldown instead of POSTing again.
+      if (loadUnconfirmedAttempt(this.channelId(), cartKey, this.now())) {
+        this.checkoutError.set(GUEST_CHECKOUT_UNCONFIRMED_MESSAGE);
+        this.checkingOut.set(false);
+        return;
+      }
+      try {
+        const result = await this.client.cartCheckout(this.channelId(), items);
+        this.rememberBooking(result, cartKey);
+        clearUnconfirmedAttempt();
+        this.step.set('payment');
+        paymentUrl = result.payment_url ?? null;
+      } catch (err) {
+        console.error('bookingmood_checkout_failed', describeFailure(err, null));
+        if (isOutcomeUnknownError(err)) {
+          saveUnconfirmedAttempt({ channelId: this.channelId(), cartKey, at: this.now() });
+          this.checkoutError.set(GUEST_CHECKOUT_UNCONFIRMED_MESSAGE);
+        } else {
+          clearUnconfirmedAttempt();
+          this.checkoutError.set(GUEST_CHECKOUT_START_FAILED_MESSAGE);
+        }
+        this.checkingOut.set(false);
+        return;
+      }
+    }
+
+    // From here a real booking exists. Never POST checkout again for it: only (re)open payment.
     const bookingId = this.bookingId();
     const secret = this.bookingSecret();
     try {
@@ -937,19 +1068,190 @@ export class BookingChannelStateService {
         window.location.assign(safeUrl);
       }
     } catch (err) {
-      const detail = describeCheckoutFailure(err);
-      console.error('bookingmood_payment_link_failed', detail);
-      this.checkoutError.set(guestPaymentLinkFailedMessage(this.bookingReference()));
-      this.checkoutErrorDetail.set(detail);
+      console.error('bookingmood_payment_link_failed', describeFailure(err, secret));
+      if (isBookingGoneError(err)) {
+        // Paid, cancelled or expired meanwhile: forget it (and its secret) so the guest can start over.
+        const reference = this.bookingReference();
+        this.forgetBooking();
+        this.checkoutError.set(guestBookingNoLongerPendingMessage(reference));
+      } else {
+        this.checkoutError.set(guestPaymentLinkFailedMessage(this.bookingReference()));
+      }
       this.checkingOut.set(false);
     }
   }
 
-  loadBookingStatus(bookingId: string, secret: string): void {
-    void this.client.getBooking(bookingId, secret).then((record) => {
-      this.bookingRecord.set(record);
-      this.step.set('status');
+  /**
+   * Cancels the stored unpaid booking so a changed cart can be booked. Returns true only when no
+   * live booking remains. Never starts a new checkout itself.
+   *
+   * A paid booking must never be cancelled, so the booking is looked up first and the cancel is sent
+   * only when it is clearly unpaid/pending. A failed or unclear lookup fails closed: no cancel, no POST.
+   */
+  private async releaseStoredBooking(): Promise<boolean> {
+    const bookingId = this.bookingId();
+    const secret = this.bookingSecret();
+    const reference = this.bookingReference();
+    if (!bookingId || !secret) {
+      // Cannot look up or cancel without the secret, and we must not book on top of it.
+      this.checkoutError.set(guestBookingCheckFailedMessage(reference));
+      return false;
+    }
+
+    let state: BookingPaymentState;
+    try {
+      state = classifyBookingRecord(await this.client.getBooking(bookingId, secret));
+    } catch (err) {
+      console.error('bookingmood_release_lookup_failed', describeFailure(err, secret));
+      if (isBookingGoneError(err)) {
+        this.forgetBooking();
+        this.checkoutError.set(guestBookingNoLongerPendingMessage(reference));
+      } else {
+        this.checkoutError.set(guestBookingCheckFailedMessage(reference));
+      }
+      return false;
+    }
+
+    if (state === 'paid') {
+      this.forgetBooking();
+      this.checkoutError.set(guestBookingAlreadyPaidMessage(reference));
+      return false;
+    }
+    if (state === 'gone') {
+      this.forgetBooking();
+      this.checkoutError.set(guestBookingNoLongerPendingMessage(reference));
+      return false;
+    }
+    if (state === 'unclear') {
+      console.error('bookingmood_release_status_unclear');
+      this.checkoutError.set(guestBookingCheckFailedMessage(reference));
+      return false;
+    }
+
+    try {
+      await this.client.cancelBooking(bookingId, secret);
+      this.forgetBooking();
+      return true;
+    } catch (err) {
+      console.error('bookingmood_release_failed', describeFailure(err, secret));
+      if (isBookingGoneError(err)) {
+        // Already paid, cancelled or expired: do not book on top of it in the same click.
+        this.forgetBooking();
+        this.checkoutError.set(guestBookingNoLongerPendingMessage(reference));
+      } else {
+        this.checkoutError.set(guestBookingReleaseFailedMessage(reference));
+      }
+      return false;
+    }
+  }
+
+  private rememberBooking(
+    result: { booking_id: string; secret?: string; reference?: string; payment_expiry_timestamp?: number | null },
+    cartKey: string,
+  ): void {
+    this.bookingId.set(result.booking_id);
+    this.bookingSecret.set(result.secret ?? null);
+    this.bookingReference.set(result.reference ?? null);
+    this.createdBookingKey = cartKey;
+    this.bookingExpiresAt = normalizeExpiryMs(result.payment_expiry_timestamp);
+    this.bookingCreatedAt = this.now();
+    this.persistBooking();
+  }
+
+  private persistBooking(): void {
+    const bookingId = this.bookingId();
+    if (!bookingId || this.createdBookingKey === null) {
+      return;
+    }
+    savePendingBooking({
+      channelId: this.channelId(),
+      bookingId,
+      reference: this.bookingReference(),
+      expiresAt: this.bookingExpiresAt,
+      cartKey: this.createdBookingKey,
+      secret: this.bookingSecret(),
+      createdAt: this.bookingCreatedAt,
     });
+  }
+
+  /** Loads this tab's in-progress booking (dropping expired ones) into the signals. */
+  private restorePendingBooking(): void {
+    const stored: PendingChannelBooking | null = loadPendingBooking(this.channelId(), this.now());
+    if (!stored) {
+      // Storage may be unavailable (blocked, private mode): never drop a booking known in memory
+      // unless it has expired, or the next Continue would book again.
+      const inMemoryId = this.bookingId();
+      if (
+        inMemoryId !== null &&
+        this.createdBookingKey !== null &&
+        isPendingBookingExpired(
+          {
+            channelId: this.channelId(),
+            bookingId: inMemoryId,
+            reference: this.bookingReference(),
+            expiresAt: this.bookingExpiresAt,
+            cartKey: this.createdBookingKey,
+            secret: this.bookingSecret(),
+            createdAt: this.bookingCreatedAt,
+          },
+          this.now(),
+        )
+      ) {
+        this.forgetBooking();
+      }
+      return;
+    }
+    this.bookingId.set(stored.bookingId);
+    this.bookingSecret.set(stored.secret);
+    this.bookingReference.set(stored.reference);
+    this.createdBookingKey = stored.cartKey;
+    this.bookingExpiresAt = stored.expiresAt;
+    this.bookingCreatedAt = stored.createdAt;
+  }
+
+  private clearBookingSignals(): void {
+    this.bookingId.set(null);
+    this.bookingSecret.set(null);
+    this.bookingReference.set(null);
+    this.createdBookingKey = null;
+    this.bookingExpiresAt = null;
+    this.bookingCreatedAt = 0;
+  }
+
+  /** Drops the booking and its secret from memory and sessionStorage (paid, cancelled, expired, gone). */
+  private forgetBooking(): void {
+    clearPendingBooking();
+    this.clearBookingSignals();
+  }
+
+  /**
+   * The guest came back to this page (Back from Stripe, bfcache restore): the button must not stay on
+   * "Starting secure payment…". A stored booking is kept, so Continue reopens its payment link.
+   */
+  private handlePageShow(event: PageTransitionEvent): void {
+    if (event.persisted || this.checkingOut()) {
+      this.checkingOut.set(false);
+      this.restorePendingBooking();
+    }
+  }
+
+  loadBookingStatus(bookingId: string, secret: string): void {
+    void this.client
+      .getBooking(bookingId, secret)
+      .then((record) => {
+        this.bookingRecord.set(record);
+        this.step.set('status');
+        const status = typeof record.status === 'string' ? record.status.toLowerCase() : null;
+        if (this.bookingId() === bookingId && status !== null && TERMINAL_BOOKING_STATUSES.has(status)) {
+          this.forgetBooking();
+        }
+      })
+      .catch((err: unknown) => {
+        console.error('bookingmood_booking_status_failed', describeFailure(err, secret));
+        if (this.bookingId() === bookingId && isBookingGoneError(err)) {
+          this.forgetBooking();
+        }
+      });
   }
 
   guestFacingChannelError(err: unknown): string {

@@ -68,9 +68,6 @@
   }
   @if (state.checkoutError()) {
     <p class="rr-channel-guest__error" role="alert">{{ state.checkoutError() }}</p>
-    @if (state.checkoutErrorDetail(); as detail) {
-      <p class="rr-field-hint">Details: {{ detail }}</p>
-    }
   }
 
   <div class="rr-channel-guest__actions">

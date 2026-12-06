@@ -38,12 +38,44 @@ export class BookingmoodChannelError extends Error {
   }
 }
 
+/** Status used for failures that never produced an HTTP response (timeout, offline, DNS, CORS). */
+export const BOOKINGMOOD_NO_RESPONSE_STATUS = 0;
+export const BOOKINGMOOD_TIMEOUT_CODE = 'request_timeout';
+export const BOOKINGMOOD_NETWORK_ERROR_CODE = 'network_error';
+
+/** Reads, validation and booking lookups. */
+export const BOOKINGMOOD_DEFAULT_TIMEOUT_MS = 15_000;
+/** Booking writes (checkout, pay, cancel) get longer: Bookingmood creates the Stripe session inline. */
+export const BOOKINGMOOD_WRITE_TIMEOUT_MS = 30_000;
+
+/**
+ * True when a write may or may not have reached Bookingmood: no HTTP response at all (timeout / dropped
+ * network) or a 5xx. Such a failure must not be treated as "no booking was created".
+ */
+export function isOutcomeUnknownError(err: unknown): boolean {
+  return (
+    err instanceof BookingmoodChannelError &&
+    (err.status === BOOKINGMOOD_NO_RESPONSE_STATUS || err.status >= 500)
+  );
+}
+
 export function mapChannelErrorResponse(status: number, body: unknown): BookingmoodChannelError {
   const record = (body ?? {}) as BookingmoodChannelErrorBody;
   const code = typeof record.code === 'string' ? record.code : `http_${status}`;
   const message =
     typeof record.message === 'string' ? record.message : `Bookingmood channel request failed (${status}).`;
   return new BookingmoodChannelError(status, code, message);
+}
+
+function parseBody(text: string): unknown {
+  if (!text) {
+    return null;
+  }
+  try {
+    return JSON.parse(text) as unknown;
+  } catch {
+    return text;
+  }
 }
 
 function defaultFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
@@ -54,33 +86,79 @@ function defaultFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Res
  * Single module for the pre-release Bookingmood **public channel** API (browser / publishable key only).
  */
 export class BookingmoodChannelClient {
-  constructor(private readonly fetchImpl: BookingmoodPublicFetch = defaultFetch) {}
+  constructor(
+    private readonly fetchImpl: BookingmoodPublicFetch = defaultFetch,
+    private readonly timeouts: { readMs?: number; writeMs?: number } = {},
+  ) {}
+
+  /**
+   * One fetch with an AbortController deadline that also covers reading the body. A timeout or a
+   * dropped connection surfaces as a status-0 {@link BookingmoodChannelError} (never a raw TypeError).
+   */
+  private async fetchWithTimeout(
+    url: string,
+    init: RequestInit,
+    timeoutMs: number,
+  ): Promise<{ response: Response; body: unknown }> {
+    const controller = new AbortController();
+    let timedOut = false;
+    const timer = setTimeout(() => {
+      timedOut = true;
+      controller.abort();
+    }, timeoutMs);
+    try {
+      const response = await this.fetchImpl(url, { ...init, signal: controller.signal });
+      const body = parseBody(await response.text());
+      return { response, body };
+    } catch (err) {
+      if (err instanceof BookingmoodChannelError) {
+        throw err;
+      }
+      if (timedOut) {
+        throw new BookingmoodChannelError(
+          BOOKINGMOOD_NO_RESPONSE_STATUS,
+          BOOKINGMOOD_TIMEOUT_CODE,
+          'Bookingmood request timed out.',
+        );
+      }
+      throw new BookingmoodChannelError(
+        BOOKINGMOOD_NO_RESPONSE_STATUS,
+        BOOKINGMOOD_NETWORK_ERROR_CODE,
+        'Bookingmood request failed before a response arrived.',
+      );
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  private readTimeoutMs(): number {
+    return this.timeouts.readMs ?? BOOKINGMOOD_DEFAULT_TIMEOUT_MS;
+  }
+
+  private writeTimeoutMs(): number {
+    return this.timeouts.writeMs ?? BOOKINGMOOD_WRITE_TIMEOUT_MS;
+  }
 
   private async requestJson<T>(
     channelId: string,
     path: string,
     init: RequestInit = {},
+    timeoutMs: number = this.readTimeoutMs(),
   ): Promise<T> {
     assertBookingmoodChannelAllowed(channelId);
 
-    const response = await this.fetchImpl(`${BOOKINGMOOD_PUBLIC_API_BASE}${path}`, {
-      ...init,
-      headers: {
-        Accept: 'application/json',
-        'Content-Type': 'application/json',
-        ...(init.headers ?? {}),
+    const { response, body } = await this.fetchWithTimeout(
+      `${BOOKINGMOOD_PUBLIC_API_BASE}${path}`,
+      {
+        ...init,
+        headers: {
+          Accept: 'application/json',
+          'Content-Type': 'application/json',
+          ...(init.headers ?? {}),
+        },
       },
-    });
-
-    const text = await response.text();
-    let body: unknown = null;
-    if (text) {
-      try {
-        body = JSON.parse(text) as unknown;
-      } catch {
-        body = text;
-      }
-    }
+      timeoutMs,
+    );
 
     if (response.status === 429) {
       throw mapChannelErrorResponse(429, body ?? { code: 'rate_limited', message: 'Too many requests.' });
@@ -90,6 +168,35 @@ export class BookingmoodChannelClient {
       throw mapChannelErrorResponse(response.status, body);
     }
 
+    return body as T;
+  }
+
+  /** `/bookings/:id/*` routes: the booking secret is the bearer token. */
+  private async bookingRequest<T>(
+    path: string,
+    secret: string,
+    init: { method: 'GET' | 'POST'; body?: string },
+    timeoutMs: number,
+  ): Promise<T> {
+    const { response, body } = await this.fetchWithTimeout(
+      `${BOOKINGMOOD_PUBLIC_API_BASE}${path}`,
+      {
+        method: init.method,
+        headers: {
+          Accept: 'application/json',
+          ...(init.body !== undefined ? { 'Content-Type': 'application/json' } : {}),
+          Authorization: `Bearer ${secret}`,
+        },
+        ...(init.body !== undefined ? { body: init.body } : {}),
+      },
+      timeoutMs,
+    );
+    if (response.status === 429) {
+      throw mapChannelErrorResponse(429, body ?? { code: 'rate_limited', message: 'Too many requests.' });
+    }
+    if (!response.ok) {
+      throw mapChannelErrorResponse(response.status, body);
+    }
     return body as T;
   }
 
@@ -138,69 +245,37 @@ export class BookingmoodChannelClient {
         currency: null,
         language: 'en-US',
       }),
-    });
+    }, this.writeTimeoutMs());
   }
 
   getBooking(bookingId: string, secret: string): Promise<BookingmoodBookingRecord> {
-    return this.fetchImpl(`${BOOKINGMOOD_PUBLIC_API_BASE}/bookings/${bookingId}`, {
-      method: 'GET',
-      headers: {
-        Accept: 'application/json',
-        Authorization: `Bearer ${secret}`,
-      },
-    }).then(async (response) => {
-      const text = await response.text();
-      const body = text ? (JSON.parse(text) as unknown) : null;
-      if (!response.ok) {
-        throw mapChannelErrorResponse(response.status, body);
-      }
-      return body as BookingmoodBookingRecord;
-    });
+    return this.bookingRequest<BookingmoodBookingRecord>(
+      `/bookings/${bookingId}`,
+      secret,
+      { method: 'GET' },
+      this.readTimeoutMs(),
+    );
   }
 
   payBooking(bookingId: string, secret: string): Promise<{ payment_url?: string | null }> {
     assertChannelCheckoutEnabled();
-    return this.fetchImpl(`${BOOKINGMOOD_PUBLIC_API_BASE}/bookings/${bookingId}/pay`, {
-      method: 'POST',
-      headers: {
-        Accept: 'application/json',
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${secret}`,
-      },
-      body: JSON.stringify({ language: 'en-US' }),
-    }).then(async (response) => {
-      const text = await response.text();
-      const body = text ? (JSON.parse(text) as unknown) : null;
-      if (!response.ok) {
-        throw mapChannelErrorResponse(response.status, body);
-      }
-      return body as { payment_url?: string | null };
-    });
+    return this.bookingRequest<{ payment_url?: string | null }>(
+      `/bookings/${bookingId}/pay`,
+      secret,
+      { method: 'POST', body: JSON.stringify({ language: 'en-US' }) },
+      this.writeTimeoutMs(),
+    );
   }
 
+  /** Cancels a booking that is still waiting for payment (`409 booking_not_pending` otherwise). */
   cancelBooking(bookingId: string, secret: string): Promise<void> {
     assertChannelCheckoutEnabled();
-    return this.fetchImpl(`${BOOKINGMOOD_PUBLIC_API_BASE}/bookings/${bookingId}/cancel`, {
-      method: 'POST',
-      headers: {
-        Accept: 'application/json',
-        Authorization: `Bearer ${secret}`,
-      },
-    }).then(async (response) => {
-      if (response.status === 429) {
-        throw mapChannelErrorResponse(429, { code: 'rate_limited' });
-      }
-      if (!response.ok) {
-        const text = await response.text();
-        let body: unknown = null;
-        try {
-          body = text ? JSON.parse(text) : null;
-        } catch {
-          body = text;
-        }
-        throw mapChannelErrorResponse(response.status, body);
-      }
-    });
+    return this.bookingRequest<unknown>(
+      `/bookings/${bookingId}/cancel`,
+      secret,
+      { method: 'POST' },
+      this.writeTimeoutMs(),
+    ).then(() => undefined);
   }
 }
 

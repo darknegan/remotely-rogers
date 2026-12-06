@@ -23,6 +23,7 @@ describe('BookingChannelStateService checkout', () => {
   let cartCheckoutSpy: ReturnType<typeof vi.spyOn>;
 
   beforeEach(() => {
+    sessionStorage.clear();
     environment.bookingmoodChannelBookingEnabled = true;
     cartCheckoutSpy = vi.spyOn(BookingmoodChannelClient.prototype, 'cartCheckout');
     TestBed.configureTestingModule({
@@ -63,6 +64,7 @@ describe('BookingChannelStateService checkout', () => {
   });
 
   afterEach(() => {
+    sessionStorage.clear();
     environment.bookingmoodChannelBookingEnabled = false;
     cartCheckoutSpy.mockRestore();
   });
@@ -158,7 +160,10 @@ describe('BookingChannelStateService checkout', () => {
       expect(assignSpy).not.toHaveBeenCalled();
       expect(state.checkoutError()).toContain('260010');
       expect(state.checkoutError()).not.toBe(GUEST_CHECKOUT_START_FAILED_MESSAGE);
-      expect(state.checkoutErrorDetail()).toContain('not allowed');
+      expect(console.error).toHaveBeenCalledWith(
+        'bookingmood_payment_link_failed',
+        expect.stringContaining('not allowed'),
+      );
       expect(state.checkingOut()).toBe(false);
 
       await state.proceedToPayment();
@@ -190,8 +195,14 @@ describe('BookingChannelStateService checkout', () => {
       expect(cartCheckoutSpy).toHaveBeenCalledTimes(1);
     });
 
-    it('books again only when the cart changed', async () => {
-      cartCheckoutSpy.mockResolvedValue({ booking_id: 'b-4', secret: 's-4', payment_url: null });
+    it('replaces an unpaid booking with a new one only after cancelling it, when the cart changed', async () => {
+      const cancelSpy = vi.spyOn(BookingmoodChannelClient.prototype, 'cancelBooking').mockResolvedValue();
+      const lookupSpy = vi
+        .spyOn(BookingmoodChannelClient.prototype, 'getBooking')
+        .mockResolvedValue({ id: 'b-4', status: 'pending' });
+      cartCheckoutSpy
+        .mockResolvedValueOnce({ booking_id: 'b-4', secret: 's-4', payment_url: null })
+        .mockResolvedValueOnce({ booking_id: 'b-5', secret: 's-5', payment_url: null });
       payBookingSpy.mockResolvedValue({ payment_url: null });
       await state.proceedToPayment();
       expect(cartCheckoutSpy).toHaveBeenCalledTimes(1);
@@ -202,7 +213,12 @@ describe('BookingChannelStateService checkout', () => {
       }));
       await state.proceedToPayment();
 
+      expect(cancelSpy).toHaveBeenCalledWith('b-4', 's-4');
       expect(cartCheckoutSpy).toHaveBeenCalledTimes(2);
+      expect(state.bookingId()).toBe('b-5');
+      expect(lookupSpy).toHaveBeenCalledWith('b-4', 's-4');
+      cancelSpy.mockRestore();
+      lookupSpy.mockRestore();
     });
   });
 });

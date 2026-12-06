@@ -1,8 +1,9 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import {
   BookingmoodChannelClient,
   BookingmoodChannelError,
+  isOutcomeUnknownError,
   mapChannelErrorResponse,
 } from './bookingmood-channel-client';
 import {
@@ -205,5 +206,125 @@ describe('BookingmoodChannelClient', () => {
     const client = new BookingmoodChannelClient(fetch);
     await expect(client.getChannel(PRODUCTION_EMBED_CHANNEL_ID)).rejects.toThrow();
     expect(fetch).not.toHaveBeenCalled();
+  });
+});
+
+describe('request timeouts and dropped connections', () => {
+  afterEach(async () => {
+    vi.useRealTimers();
+    const { environment } = await import('../../../../environments/environment');
+    environment.bookingmoodChannelBookingEnabled = false;
+  });
+
+  /** A fetch that never answers but honors its AbortSignal like the real one. */
+  function hangingFetch() {
+    return vi.fn(
+      (_url: RequestInfo | URL, init?: RequestInit) =>
+        new Promise<Response>((_resolve, reject) => {
+          init?.signal?.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')));
+        }),
+    );
+  }
+
+  it('aborts a hanging read and reports a status-0 timeout error', async () => {
+    vi.useFakeTimers();
+    const fetch = hangingFetch();
+    const client = new BookingmoodChannelClient(fetch, { readMs: 5_000 });
+
+    const pending = client.validateCart(DEV_BOOKINGMOOD_CHANNEL_ID, []);
+    const assertion = expect(pending).rejects.toMatchObject({ status: 0, code: 'request_timeout' });
+    await vi.advanceTimersByTimeAsync(5_000);
+    await assertion;
+    const [, init] = fetch.mock.calls[0] as [string, RequestInit];
+    expect(init.signal?.aborted).toBe(true);
+  });
+
+  it('gives booking writes their own (longer) deadline', async () => {
+    vi.useFakeTimers();
+    const { environment } = await import('../../../../environments/environment');
+    environment.bookingmoodChannelBookingEnabled = true;
+    const client = new BookingmoodChannelClient(hangingFetch(), { readMs: 1_000, writeMs: 10_000 });
+
+    const pending = client.cartCheckout(DEV_BOOKINGMOOD_CHANNEL_ID, []);
+    let settled = false;
+    pending.catch(() => (settled = true));
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(settled).toBe(false);
+    const assertion = expect(pending).rejects.toMatchObject({ status: 0, code: 'request_timeout' });
+    await vi.advanceTimersByTimeAsync(5_000);
+    await assertion;
+  });
+
+  it('times out pay, cancel and booking lookups too', async () => {
+    vi.useFakeTimers();
+    const { environment } = await import('../../../../environments/environment');
+    environment.bookingmoodChannelBookingEnabled = true;
+    const client = new BookingmoodChannelClient(hangingFetch(), { readMs: 1_000, writeMs: 2_000 });
+
+    const results = [
+      expect(client.payBooking('b', 's')).rejects.toMatchObject({ code: 'request_timeout' }),
+      expect(client.cancelBooking('b', 's')).rejects.toMatchObject({ code: 'request_timeout' }),
+      expect(client.getBooking('b', 's')).rejects.toMatchObject({ code: 'request_timeout' }),
+    ];
+    await vi.advanceTimersByTimeAsync(2_000);
+    await Promise.all(results);
+  });
+
+  it('maps a dropped connection to a status-0 network error without leaking the cause', async () => {
+    const fetch = vi.fn().mockRejectedValue(new TypeError('Failed to fetch https://x/?secret=abc'));
+    const err = await new BookingmoodChannelClient(fetch)
+      .validateCart(DEV_BOOKINGMOOD_CHANNEL_ID, [])
+      .catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(BookingmoodChannelError);
+    expect(err).toMatchObject({ status: 0, code: 'network_error' });
+    expect(String((err as Error).message)).not.toContain('secret=abc');
+  });
+
+  it('clears the timer after a normal response', async () => {
+    vi.useFakeTimers();
+    const fetch = vi.fn().mockResolvedValue(jsonResponse(RECORDED_VALIDATE_SUCCESS_BODY));
+    await new BookingmoodChannelClient(fetch).validateCart(DEV_BOOKINGMOOD_CHANNEL_ID, []);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('classifies which failures leave a booking outcome unknown', () => {
+    expect(isOutcomeUnknownError(new BookingmoodChannelError(0, 'request_timeout', ''))).toBe(true);
+    expect(isOutcomeUnknownError(new BookingmoodChannelError(502, 'http_502', ''))).toBe(true);
+    expect(isOutcomeUnknownError(new BookingmoodChannelError(400, 'checkout_failed', ''))).toBe(false);
+    expect(isOutcomeUnknownError(new BookingmoodChannelError(429, 'rate_limited', ''))).toBe(false);
+    expect(isOutcomeUnknownError(new Error('x'))).toBe(false);
+  });
+});
+
+describe('booking routes', () => {
+  it('cancel sends the secret as bearer and accepts an empty 204', async () => {
+    const { environment } = await import('../../../../environments/environment');
+    environment.bookingmoodChannelBookingEnabled = true;
+    try {
+      const fetch = vi.fn().mockResolvedValue(new Response(null, { status: 204 }));
+      await new BookingmoodChannelClient(fetch).cancelBooking('b-1', 'secret-1');
+      const [url, init] = fetch.mock.calls[0] as [string, RequestInit];
+      expect(url).toMatch(/\/bookings\/b-1\/cancel$/);
+      expect(init.method).toBe('POST');
+      expect((init.headers as Record<string, string>)['Authorization']).toBe('Bearer secret-1');
+    } finally {
+      environment.bookingmoodChannelBookingEnabled = false;
+    }
+  });
+
+  it('maps 409 booking_not_pending from /pay', async () => {
+    const { environment } = await import('../../../../environments/environment');
+    environment.bookingmoodChannelBookingEnabled = true;
+    try {
+      const fetch = vi
+        .fn()
+        .mockResolvedValue(jsonResponse({ code: 'booking_not_pending', message: 'x' }, 409));
+      await expect(new BookingmoodChannelClient(fetch).payBooking('b-1', 's')).rejects.toMatchObject({
+        status: 409,
+        code: 'booking_not_pending',
+      });
+    } finally {
+      environment.bookingmoodChannelBookingEnabled = false;
+    }
   });
 });

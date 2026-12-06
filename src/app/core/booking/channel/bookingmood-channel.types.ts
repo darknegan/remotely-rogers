@@ -140,6 +140,8 @@ export interface BookingmoodBookingRecord {
   status?: string;
   payment_url?: string | null;
   reference?: string;
+  /** Payments of the booking; any `paid` entry means money was taken. Shape unverified. */
+  payments?: { status?: string }[];
 }
 
 export type CalendarDayKind =
