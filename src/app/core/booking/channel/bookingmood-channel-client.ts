@@ -164,8 +164,10 @@ export class BookingmoodChannelClient {
       method: 'POST',
       headers: {
         Accept: 'application/json',
+        'Content-Type': 'application/json',
         Authorization: `Bearer ${secret}`,
       },
+      body: JSON.stringify({ language: 'en-US' }),
     }).then(async (response) => {
       const text = await response.text();
       const body = text ? (JSON.parse(text) as unknown) : null;
