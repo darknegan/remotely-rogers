@@ -10,6 +10,7 @@ import { GUEST_PRICING_UNAVAILABLE_MESSAGE } from '../../../core/booking/channel
 import { BookingChannelStateService } from '../../../core/booking/channel/booking-channel-state.service';
 import { BookingmoodChannelClient } from '../../../core/booking/channel/bookingmood-channel-client';
 import { DEV_BOOKINGMOOD_CHANNEL_ID } from '../../../core/booking/channel/bookingmood-channel-allowlist';
+import { BOOKINGMOOD_PRODUCT_IDS } from '../../../core/booking/bookingmood-products';
 import { BookingStateService } from '../../group-booking/booking-state.service';
 import { ChannelGuestForm } from './channel-guest-form';
 
@@ -35,6 +36,10 @@ describe('ChannelGuestForm (combined details + payment step)', () => {
     cartCheckoutSpy = vi
       .spyOn(BookingmoodChannelClient.prototype, 'cartCheckout')
       .mockResolvedValue({ booking_id: 'booking-1' });
+    vi.spyOn(BookingmoodChannelClient.prototype, 'validateCart').mockResolvedValue({
+      items: [],
+      cartValid: null,
+    });
     TestBed.configureTestingModule({
       imports: [ChannelGuestForm],
       providers: [
@@ -69,9 +74,32 @@ describe('ChannelGuestForm (combined details + payment step)', () => {
         },
       ],
     });
-    state.setDates(new Date(2026, 11, 7), new Date(2026, 11, 10));
     state.selectedProductIds.set([PRODUCT_ID]);
     state.seedOccupancy(PRODUCT_ID);
+    const cabinId = Number(
+      Object.entries(BOOKINGMOOD_PRODUCT_IDS).find(([, pid]) => pid === PRODUCT_ID)?.[0] ?? 1,
+    );
+    state.workerQuotesByCabinId.set({
+      [cabinId]: {
+        cabinId,
+        totalPrice: 264,
+        nightlyRate: 88,
+        currency: 'USD',
+        available: true,
+        days: {
+          '2026-12-07': 'available',
+          '2026-12-08': 'available',
+          '2026-12-09': 'available',
+        },
+        dayRates: {},
+        cleaningFee: 75,
+        availabilityState: 'ok',
+      },
+    });
+    state.setDates(new Date(2026, 11, 7), new Date(2026, 11, 10));
+    state.rangeConflictError.set(null);
+    state.validating.set(false);
+    state.quoteLoading.set(false);
     fixture = TestBed.createComponent(ChannelGuestForm);
     fixture.detectChanges();
   });
@@ -93,6 +121,7 @@ describe('ChannelGuestForm (combined details + payment step)', () => {
     state.validatedItems.set([VALID_ROW]);
     state.cartValidateValid.set(true);
     state.validateError.set(null);
+    state.rangeConflictError.set(null);
     fixture.detectChanges();
   }
 
