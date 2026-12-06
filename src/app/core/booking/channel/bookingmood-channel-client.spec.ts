@@ -79,6 +79,24 @@ describe('cart checkout request body', () => {
   });
 });
 
+describe('pay booking request', () => {
+  it('sends a JSON body with the language and the booking secret as bearer', async () => {
+    const { environment } = await import('../../../../environments/environment');
+    environment.bookingmoodChannelBookingEnabled = true;
+    try {
+      const fetch = vi.fn().mockResolvedValue(jsonResponse({ payment_url: 'https://checkout.stripe.com/c/pay/x' }));
+      const client = new BookingmoodChannelClient(fetch);
+      await client.payBooking('b-1', 'secret-1');
+      const [url, init] = fetch.mock.calls[0] as [string, RequestInit];
+      expect(url).toMatch(/\/bookings\/b-1\/pay$/);
+      expect(JSON.parse(String(init.body))).toEqual({ language: 'en-US' });
+      expect((init.headers as Record<string, string>)['Authorization']).toBe('Bearer secret-1');
+    } finally {
+      environment.bookingmoodChannelBookingEnabled = false;
+    }
+  });
+});
+
 describe('mapChannelErrorResponse', () => {
   it('maps recorded BM400 missing coupon_codes', () => {
     const err = mapChannelErrorResponse(400, RECORDED_BM400_MISSING_COUPON_CODES_BODY);

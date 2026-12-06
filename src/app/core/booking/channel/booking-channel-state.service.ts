@@ -39,6 +39,7 @@ import {
 import {
   GUEST_CHECKOUT_START_FAILED_MESSAGE,
   GUEST_PRICING_UNAVAILABLE_MESSAGE,
+  guestPaymentLinkFailedMessage,
 } from './booking-channel-guest-messages';
 import { isCartValidatePricingOk } from './bookingmood-cart-validate';
 import { isChannelCheckoutEnabled } from './bookingmood-channel-checkout-gate';
@@ -83,6 +84,16 @@ function isUsableWorkerRow(row: CabinAvailability): boolean {
   return row.availabilityState === undefined || row.availabilityState === 'ok';
 }
 
+function describeCheckoutFailure(err: unknown): string {
+  if (err instanceof BookingmoodChannelError) {
+    return `HTTP ${err.status} ${err.code}`;
+  }
+  if (err instanceof Error) {
+    return `${err.name}: ${err.message}`.slice(0, 120);
+  }
+  return 'unknown error';
+}
+
 @Injectable()
 export class BookingChannelStateService {
   private readonly client = new BookingmoodChannelClient();
@@ -99,6 +110,8 @@ export class BookingChannelStateService {
   readonly checkingOut = signal(false);
   readonly validateError = signal<string | null>(null);
   readonly checkoutError = signal<string | null>(null);
+  /** Short, secret-free diagnostic (HTTP status + Bookingmood error code, or the payment-link problem). */
+  readonly checkoutErrorDetail = signal<string | null>(null);
   readonly validatedItems = signal<BookingmoodCartValidateItem[] | null>(null);
   readonly cartValidateValid = signal<boolean | null>(null);
   readonly quoteLoading = signal(false);
@@ -118,6 +131,9 @@ export class BookingChannelStateService {
   readonly step = signal<CustomBookingStep>('dates');
   readonly bookingId = signal<string | null>(null);
   readonly bookingSecret = signal<string | null>(null);
+  readonly bookingReference = signal<string | null>(null);
+  /** Fingerprint of the cart that created `bookingId`, so a retry re-opens payment instead of booking again. */
+  private createdBookingKey: string | null = null;
   readonly bookingRecord = signal<unknown | null>(null);
 
   readonly bookingUiEnabled = computed(
@@ -875,27 +891,56 @@ export class BookingChannelStateService {
     }
 
     const items = this.buildCartItems();
+    const cartKey = JSON.stringify(
+      items.map((item) => [item.product_id, item.interval, item.occupancy]),
+    );
     this.checkingOut.set(true);
     this.checkoutError.set(null);
+    this.checkoutErrorDetail.set(null);
 
+    let paymentUrl: string | null = null;
+    const alreadyBooked =
+      this.bookingId() !== null && this.bookingSecret() !== null && this.createdBookingKey === cartKey;
+
+    if (!alreadyBooked) {
+      try {
+        const result = await this.client.cartCheckout(this.channelId(), items);
+        this.bookingId.set(result.booking_id);
+        this.bookingSecret.set(result.secret ?? null);
+        this.bookingReference.set(result.reference ?? null);
+        this.createdBookingKey = cartKey;
+        this.step.set('payment');
+        paymentUrl = result.payment_url ?? null;
+      } catch (err) {
+        const detail = describeCheckoutFailure(err);
+        console.error('bookingmood_checkout_failed', detail);
+        this.checkoutError.set(GUEST_CHECKOUT_START_FAILED_MESSAGE);
+        this.checkoutErrorDetail.set(detail);
+        this.checkingOut.set(false);
+        return;
+      }
+    }
+
+    // From here a real booking exists. Never POST checkout again for this cart: only (re)open payment.
+    const bookingId = this.bookingId();
+    const secret = this.bookingSecret();
     try {
-      const result = await this.client.cartCheckout(this.channelId(), items);
-      this.bookingId.set(result.booking_id);
-      this.bookingSecret.set(result.secret ?? null);
-      this.step.set('payment');
-      if (result.payment_url) {
-        assertAllowedPaymentUrl(result.payment_url);
-        if (typeof window !== 'undefined') {
-          window.location.assign(result.payment_url);
-        }
+      let url = paymentUrl;
+      if (!url && bookingId && secret) {
+        url = (await this.client.payBooking(bookingId, secret)).payment_url ?? null;
+      }
+      if (!url) {
+        throw new Error('No payment link returned.');
+      }
+      const safeUrl = assertAllowedPaymentUrl(url);
+      if (typeof window !== 'undefined') {
+        window.location.assign(safeUrl);
       }
     } catch (err) {
-      if (err instanceof BookingmoodChannelError) {
-        console.error('bookingmood_checkout_failed', { status: err.status, code: err.code });
-      } else {
-        console.error('bookingmood_checkout_failed', { name: err instanceof Error ? err.name : 'unknown' });
-      }
-      this.checkoutError.set(GUEST_CHECKOUT_START_FAILED_MESSAGE);
+      const detail = describeCheckoutFailure(err);
+      console.error('bookingmood_payment_link_failed', detail);
+      this.checkoutError.set(guestPaymentLinkFailedMessage(this.bookingReference()));
+      this.checkoutErrorDetail.set(detail);
       this.checkingOut.set(false);
     }
   }

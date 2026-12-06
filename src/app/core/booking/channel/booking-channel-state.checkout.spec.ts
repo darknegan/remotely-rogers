@@ -108,4 +108,101 @@ describe('BookingChannelStateService checkout', () => {
     expect(state.formValues()).toEqual({ 'svc-name': 'Pat Guest' });
     expect(state.bookingId()).toBe('booking-2');
   });
+
+  describe('after checkout returns a booking', () => {
+    let assignSpy: ReturnType<typeof vi.fn>;
+    let payBookingSpy: ReturnType<typeof vi.spyOn>;
+    const originalLocation = window.location;
+
+    beforeEach(() => {
+      assignSpy = vi.fn();
+      Object.defineProperty(window, 'location', {
+        configurable: true,
+        value: { ...originalLocation, assign: assignSpy },
+      });
+      payBookingSpy = vi.spyOn(BookingmoodChannelClient.prototype, 'payBooking');
+      vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    });
+
+    afterEach(() => {
+      Object.defineProperty(window, 'location', { configurable: true, value: originalLocation });
+      payBookingSpy.mockRestore();
+    });
+
+    it('redirects to a Stripe Checkout payment_url', async () => {
+      cartCheckoutSpy.mockResolvedValue({
+        booking_id: 'b-1',
+        secret: 's-1',
+        reference: '260010',
+        payment_url: 'https://checkout.stripe.com/c/pay/cs_test_123',
+      });
+
+      await state.proceedToPayment();
+
+      expect(assignSpy).toHaveBeenCalledWith('https://checkout.stripe.com/c/pay/cs_test_123');
+      expect(state.checkoutError()).toBeNull();
+    });
+
+    it('never POSTs checkout twice: a payment-link failure retries via /pay only', async () => {
+      cartCheckoutSpy.mockResolvedValue({
+        booking_id: 'b-1',
+        secret: 's-1',
+        reference: '260010',
+        payment_url: 'https://evil.example.com/pay',
+      });
+      payBookingSpy.mockResolvedValue({ payment_url: 'https://checkout.stripe.com/c/pay/cs_test_456' });
+
+      await state.proceedToPayment();
+
+      expect(cartCheckoutSpy).toHaveBeenCalledTimes(1);
+      expect(assignSpy).not.toHaveBeenCalled();
+      expect(state.checkoutError()).toContain('260010');
+      expect(state.checkoutError()).not.toBe(GUEST_CHECKOUT_START_FAILED_MESSAGE);
+      expect(state.checkoutErrorDetail()).toContain('not allowed');
+      expect(state.checkingOut()).toBe(false);
+
+      await state.proceedToPayment();
+
+      expect(cartCheckoutSpy).toHaveBeenCalledTimes(1);
+      expect(payBookingSpy).toHaveBeenCalledWith('b-1', 's-1');
+      expect(assignSpy).toHaveBeenCalledWith('https://checkout.stripe.com/c/pay/cs_test_456');
+    });
+
+    it('fetches a payment link via /pay when checkout returns payment_url null', async () => {
+      cartCheckoutSpy.mockResolvedValue({ booking_id: 'b-2', secret: 's-2', payment_url: null });
+      payBookingSpy.mockResolvedValue({ payment_url: 'https://checkout.stripe.com/c/pay/cs_test_789' });
+
+      await state.proceedToPayment();
+
+      expect(payBookingSpy).toHaveBeenCalledWith('b-2', 's-2');
+      expect(assignSpy).toHaveBeenCalledWith('https://checkout.stripe.com/c/pay/cs_test_789');
+      expect(state.checkingOut()).toBe(true);
+    });
+
+    it('releases the button with a booking-aware message when no payment link exists', async () => {
+      cartCheckoutSpy.mockResolvedValue({ booking_id: 'b-3', secret: 's-3', reference: '260011', payment_url: null });
+      payBookingSpy.mockResolvedValue({ payment_url: null });
+
+      await state.proceedToPayment();
+
+      expect(state.checkoutError()).toContain('260011');
+      expect(state.checkingOut()).toBe(false);
+      expect(cartCheckoutSpy).toHaveBeenCalledTimes(1);
+    });
+
+    it('books again only when the cart changed', async () => {
+      cartCheckoutSpy.mockResolvedValue({ booking_id: 'b-4', secret: 's-4', payment_url: null });
+      payBookingSpy.mockResolvedValue({ payment_url: null });
+      await state.proceedToPayment();
+      expect(cartCheckoutSpy).toHaveBeenCalledTimes(1);
+
+      state.occupancyByProduct.update((current) => ({
+        ...current,
+        [PRODUCT_ID]: { [GROUP_ID]: 2 },
+      }));
+      await state.proceedToPayment();
+
+      expect(cartCheckoutSpy).toHaveBeenCalledTimes(2);
+    });
+  });
 });

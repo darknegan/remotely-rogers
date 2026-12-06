@@ -130,6 +130,8 @@ export interface BookingmoodCartValidateItem {
 export interface BookingmoodCheckoutResult {
   booking_id: string;
   secret?: string;
+  reference?: string;
+  payment_expiry_timestamp?: number | null;
   payment_url?: string | null;
 }
 
