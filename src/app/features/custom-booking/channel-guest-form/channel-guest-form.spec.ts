@@ -41,6 +41,7 @@ describe('ChannelGuestForm (combined details + payment step)', () => {
   let cartCheckoutSpy: ReturnType<typeof vi.spyOn>;
 
   beforeEach(() => {
+    sessionStorage.clear();
     environment.bookingmoodChannelBookingEnabled = true;
     // Never reaches Bookingmood: checkout is always stubbed in this spec.
     cartCheckoutSpy = vi
@@ -336,6 +337,23 @@ describe('ChannelGuestForm (combined details + payment step)', () => {
     expect(Array.from(root().querySelectorAll('input')).some((input) => input.readOnly)).toBe(
       false,
     );
+  });
+
+  it('never shows HTTP diagnostics or "Details:" text to the guest when checkout fails', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    cartCheckoutSpy.mockRejectedValue(new BookingmoodChannelError(400, 'BM400', 'schema mismatch'));
+    fillForm();
+    markPricingValidated();
+
+    (root().querySelector('form') as HTMLFormElement).dispatchEvent(new Event('submit'));
+    await vi.waitFor(() => expect(state.checkoutError()).not.toBeNull());
+    fixture.detectChanges();
+
+    const text = root().textContent ?? '';
+    expect(text).not.toContain('Details:');
+    expect(text).not.toContain('HTTP');
+    expect(text).not.toContain('BM400');
+    expect(console.error).toHaveBeenCalledWith('bookingmood_checkout_failed', 'HTTP 400 BM400');
   });
 
   it('does not call checkout when submitted with invalid pricing', () => {
