@@ -1,0 +1,138 @@
+<ng-template #priceCell let-value let-width="width" let-cls="cls">
+  @if (value) {
+    <span [class]="cls">{{ value }}</span>
+  } @else if (priceMode() === 'skeleton') {
+    <span class="rr-sk" [style.width.px]="width" aria-hidden="true"></span>
+  } @else {
+    <span [class]="cls + ' is-dash'" aria-label="Price unavailable">—</span>
+  }
+</ng-template>
+
+<ng-template #breakdown>
+  <ul class="rr-co-sum__cabs">
+    @for (row of rows(); track row.key) {
+      <li class="rr-co-sum__cab">
+        @if (row.imageUrl) {
+          <img
+            class="rr-co-sum__thumb"
+            [src]="row.imageUrl"
+            alt=""
+            width="64"
+            height="64"
+            loading="lazy"
+          />
+        } @else {
+          <span class="rr-co-sum__thumb" aria-hidden="true"></span>
+        }
+        <div class="rr-co-sum__cab-text">
+          <div class="rr-co-sum__cab-name">{{ row.name }}</div>
+          <div class="rr-co-sum__meta">{{ row.guestsLabel }}</div>
+        </div>
+        <ng-container
+          [ngTemplateOutlet]="priceCell"
+          [ngTemplateOutletContext]="{ $implicit: row.price, width: 44, cls: 'rr-co-sum__price' }"
+        />
+      </li>
+    }
+  </ul>
+  <div class="rr-co-sum__lines">
+    <div class="rr-co-sum__ln">
+      <span>Subtotal · {{ cabinCountLabel() }}</span>
+      <ng-container
+        [ngTemplateOutlet]="priceCell"
+        [ngTemplateOutletContext]="{ $implicit: subtotal(), width: 48, cls: 'rr-co-sum__v' }"
+      />
+    </div>
+    @if (showTaxesRow()) {
+      <div class="rr-co-sum__ln">
+        <span>Taxes &amp; fees</span>
+        <ng-container
+          [ngTemplateOutlet]="priceCell"
+          [ngTemplateOutletContext]="{ $implicit: taxesAndFees(), width: 56, cls: 'rr-co-sum__v' }"
+        />
+      </div>
+    }
+  </div>
+</ng-template>
+
+@if (variant() === 'desktop') {
+  <div
+    class="rr-co-sum"
+    [attr.aria-busy]="priceMode() === 'skeleton'"
+    [attr.data-price-mode]="priceMode()"
+  >
+    <p class="rr-co-sum__eyebrow">Your stay</p>
+    <div class="rr-co-sum__dates">{{ datesLabel() }}</div>
+    <div class="rr-co-sum__meta">Check-in 3:00 PM · Check-out 11:00 AM · {{ guestsLabel() }}</div>
+    <ng-container [ngTemplateOutlet]="breakdown" />
+    <div class="rr-co-sum__tot-row" [class.is-dashed]="priceMode() === 'unpriced'">
+      <span class="rr-co-sum__tot-l">{{ totalLabel() }}</span>
+      <ng-container
+        [ngTemplateOutlet]="priceCell"
+        [ngTemplateOutletContext]="{ $implicit: total(), width: 110, cls: 'rr-co-sum__tot' }"
+      />
+    </div>
+    <p class="rr-co-sum__note">Plus a $250 security pre-authorization, held and not charged.</p>
+  </div>
+} @else {
+  <div
+    class="rr-co-sum rr-co-sum--mobile"
+    [attr.aria-busy]="priceMode() === 'skeleton'"
+    [attr.data-price-mode]="priceMode()"
+  >
+    <div class="rr-co-msum__row">
+      <span class="rr-co-msum__thumb">
+        @if (firstImage(); as src) {
+          <img [src]="src" alt="" width="56" height="56" />
+        }
+        @if (cabinCount() > 1) {
+          <span class="rr-co-msum__badge">+{{ cabinCount() - 1 }}</span>
+        }
+      </span>
+      <div class="rr-co-msum__text">
+        <p class="rr-co-sum__eyebrow">Your stay</p>
+        <div class="rr-co-msum__names">{{ cabinNames() }}</div>
+        <div class="rr-co-sum__meta">{{ datesLabel() }} · {{ guestsLabel() }}</div>
+      </div>
+    </div>
+    @if (breakdownOpen()) {
+      <div class="rr-co-msum__bd" id="rr-co-msum-breakdown">
+        <ng-container [ngTemplateOutlet]="breakdown" />
+      </div>
+    }
+    <div class="rr-co-msum__foot">
+      <button
+        type="button"
+        class="rr-co-msum__toggle"
+        (click)="toggleBreakdown()"
+        [attr.aria-expanded]="breakdownOpen()"
+        aria-controls="rr-co-msum-breakdown"
+      >
+        {{ breakdownOpen() ? 'Hide breakdown' : 'View breakdown' }}
+        <svg
+          viewBox="0 0 10 10"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.4"
+          aria-hidden="true"
+        >
+          @if (breakdownOpen()) {
+            <path d="M2 6.5l3-3 3 3"></path>
+          } @else {
+            <path d="M2 3.5l3 3 3-3"></path>
+          }
+        </svg>
+      </button>
+      <div class="rr-co-msum__t">
+        <span class="rr-co-sum__tot-l">{{ totalLabel() }}</span>
+        <ng-container
+          [ngTemplateOutlet]="priceCell"
+          [ngTemplateOutletContext]="{ $implicit: total(), width: 64, cls: 'rr-co-sum__tot' }"
+        />
+      </div>
+    </div>
+    @if (breakdownOpen()) {
+      <p class="rr-co-sum__note">Plus a $250 security pre-authorization, held and not charged.</p>
+    }
+  </div>
+}

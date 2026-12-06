@@ -72,6 +72,14 @@ export interface WorkerPriceLine {
   hasPricedQuote: boolean;
 }
 
+/** Validated (cart validate) price breakdown for the checkout summary card, in dollars. */
+export interface CheckoutPriceBreakdown {
+  lines: { productId: string; subtotalDollars: number }[];
+  subtotalDollars: number;
+  taxesAndFeesDollars: number;
+  totalDollars: number;
+}
+
 export interface SummaryPriceLine {
   productId: string;
   subtotalDollars: number;
@@ -119,6 +127,8 @@ export class BookingChannelStateService {
   readonly workerQuotesByProduct = signal<Record<string, CabinAvailability>>({});
   readonly workerQuotesByCabinId = signal<Record<number, CabinAvailability>>({});
   readonly rangeConflictError = signal<string | null>(null);
+  /** Bookingmood answered `channel_not_bookable` (channel interaction is not "book"). */
+  readonly channelNotBookable = signal(false);
 
   readonly checkIn = signal<Date | null>(null);
   readonly checkOut = signal<Date | null>(null);
@@ -141,6 +151,11 @@ export class BookingChannelStateService {
   );
 
   readonly reservationsOff = computed(() => !isChannelCheckoutEnabled());
+
+  /** The channel refuses online bookings: payload says `bookable: false`, or the API said `channel_not_bookable`. */
+  readonly channelBookingClosed = computed(
+    () => this.channelNotBookable() || this.channelPayload()?.channel.bookable === false,
+  );
 
   readonly capacityGroups = computed(
     () => this.channelPayload()?.organization.capacity_groups ?? [],
@@ -295,6 +310,30 @@ export class BookingChannelStateService {
     }));
   });
 
+  /** Only the live cart validate result: never Worker estimates, never cached figures. */
+  readonly checkoutPriceBreakdown = computed((): CheckoutPriceBreakdown | null => {
+    if (!this.hasValidatedPricing()) {
+      return null;
+    }
+    const items = this.cartLineItems();
+    let subtotalCents = 0;
+    let totalCents = 0;
+    const lines = this.selectedProductIds().map((productId, index) => {
+      const price = items[index]?.price;
+      const lineTotal = price?.total ?? 0;
+      const lineSubtotal = price?.subtotal && price.subtotal > 0 ? price.subtotal : lineTotal;
+      subtotalCents += lineSubtotal;
+      totalCents += lineTotal;
+      return { productId, subtotalDollars: lineSubtotal / 100 };
+    });
+    return {
+      lines,
+      subtotalDollars: subtotalCents / 100,
+      taxesAndFeesDollars: Math.max(0, totalCents - subtotalCents) / 100,
+      totalDollars: totalCents / 100,
+    };
+  });
+
   readonly summaryTotalDollars = computed(() => {
     if (this.hasValidatedPricing()) {
       return this.cartTotalCents() / 100;
@@ -437,6 +476,7 @@ export class BookingChannelStateService {
     this.loading.set(true);
     this.calendarDataReady.set(false);
     this.error.set(null);
+    this.channelNotBookable.set(false);
 
     void this.client
       .getChannel(this.channelId())
@@ -460,6 +500,7 @@ export class BookingChannelStateService {
       .catch((err: unknown) => {
         this.calendarDataReady.set(true);
         this.loading.set(false);
+        this.noteChannelNotBookable(err);
         this.error.set(this.readableError(err));
       });
   }
@@ -854,10 +895,11 @@ export class BookingChannelStateService {
           this.validateError.set(GUEST_PRICING_UNAVAILABLE_MESSAGE);
         }
       })
-      .catch(() => {
+      .catch((err: unknown) => {
         if (requestId !== this.validateRequestId) {
           return;
         }
+        this.noteChannelNotBookable(err);
         this.validating.set(false);
         this.validateError.set(GUEST_PRICING_UNAVAILABLE_MESSAGE);
         this.validatedItems.set(null);
@@ -945,6 +987,12 @@ export class BookingChannelStateService {
     }
   }
 
+  private noteChannelNotBookable(err: unknown): void {
+    if (err instanceof BookingmoodChannelError && err.code === 'channel_not_bookable') {
+      this.channelNotBookable.set(true);
+    }
+  }
+
   loadBookingStatus(bookingId: string, secret: string): void {
     void this.client.getBooking(bookingId, secret).then((record) => {
       this.bookingRecord.set(record);
@@ -982,9 +1030,5 @@ export class BookingChannelStateService {
 
   serviceLabel(service: BookingmoodFormService): string {
     return service.label?.default ?? service.type;
-  }
-
-  isServiceRequired(service: BookingmoodFormService): boolean {
-    return service.type === 'name' || service.type === 'email' || service.type === 'address';
   }
 }

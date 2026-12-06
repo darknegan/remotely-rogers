@@ -6,9 +6,15 @@ import { of } from 'rxjs';
 import { CABIN_CONFIG } from '../../../../environments/cabin-config';
 import { environment } from '../../../../environments/environment';
 import { BookingApiService } from '../../../core/services/booking-api.service';
-import { GUEST_PRICING_UNAVAILABLE_MESSAGE } from '../../../core/booking/channel/booking-channel-guest-messages';
+import {
+  GUEST_CHECKOUT_START_FAILED_MESSAGE,
+  GUEST_PRICING_UNAVAILABLE_MESSAGE,
+} from '../../../core/booking/channel/booking-channel-guest-messages';
 import { BookingChannelStateService } from '../../../core/booking/channel/booking-channel-state.service';
-import { BookingmoodChannelClient } from '../../../core/booking/channel/bookingmood-channel-client';
+import {
+  BookingmoodChannelClient,
+  BookingmoodChannelError,
+} from '../../../core/booking/channel/bookingmood-channel-client';
 import { DEV_BOOKINGMOOD_CHANNEL_ID } from '../../../core/booking/channel/bookingmood-channel-allowlist';
 import { BOOKINGMOOD_PRODUCT_IDS } from '../../../core/booking/bookingmood-products';
 import { BookingStateService } from '../../group-booking/booking-state.service';
@@ -107,6 +113,7 @@ describe('ChannelGuestForm (combined details + payment step)', () => {
   afterEach(() => {
     environment.bookingmoodChannelBookingEnabled = false;
     cartCheckoutSpy.mockRestore();
+    sessionStorage.clear();
   });
 
   function root(): HTMLElement {
@@ -137,14 +144,37 @@ describe('ChannelGuestForm (combined details + payment step)', () => {
     fixture.detectChanges();
   }
 
-  it('renders name, email and phone plus the Stripe notice and the edit link', () => {
+  it('renders only Name, Email and Phone (no address fields) and a Back to dates link', () => {
     expect(root().querySelector('input[autocomplete="name"]')).toBeTruthy();
     expect(root().querySelector('input[autocomplete="email"]')).toBeTruthy();
     expect(root().querySelector('input[autocomplete="tel"]')).toBeTruthy();
-    expect(root().textContent).toContain('secure Stripe page');
-    const edit = root().querySelector('a.rr-btn--ghost') as HTMLAnchorElement;
-    expect(edit.getAttribute('href')).toBe('/group-booking');
+    expect(root().querySelectorAll('input').length).toBe(3);
+    expect(
+      root().querySelector('[autocomplete="street-address"], [formcontrolname="zip"], fieldset'),
+    ).toBeNull();
+    expect(root().textContent).toContain(
+      '* Required. We use these to send your confirmation and check-in instructions.',
+    );
+    const back = root().querySelector('a.rr-guest__back') as HTMLAnchorElement;
+    expect(back.getAttribute('href')).toBe('/group-booking');
+    expect(back.textContent?.trim()).toBe('Back to dates');
+    // Nothing has answered yet: the form is usable, the button waits for the price.
+    expect(continueButton().textContent?.trim()).toBe('Checking price…');
+    markPricingValidated();
     expect(continueButton().textContent?.trim()).toBe('Continue to secure payment');
+  });
+
+  it('renders the guest fields at first paint, before the channel payload has loaded', () => {
+    state.channelPayload.set(null);
+    fixture.detectChanges();
+    expect(root().querySelectorAll('input').length).toBe(3);
+    const labels = Array.from(root().querySelectorAll('label')).map((l) => l.textContent?.trim());
+    expect(labels).toEqual(['Name *', 'Email *', 'Phone *']);
+  });
+
+  it('never renders card fields', () => {
+    markPricingValidated();
+    expect(root().querySelector('input[autocomplete^="cc-"], iframe')).toBeNull();
   });
 
   it('keeps Continue disabled until pricing is validated, even with a valid form', () => {
@@ -162,21 +192,52 @@ describe('ChannelGuestForm (combined details + payment step)', () => {
     const email = root().querySelector('input[autocomplete="email"]') as HTMLInputElement;
     email.value = 'not-an-email';
     email.dispatchEvent(new Event('input'));
+    email.dispatchEvent(new Event('blur'));
+    fixture.detectChanges();
+    expect(continueButton().disabled).toBe(true);
+    expect(root().querySelector('#rr-guest-email-help')?.textContent).toContain('valid email');
+  });
+
+  it('keeps Continue disabled when pricing is not ready (min stay) even if validate said ok', () => {
+    fillForm();
+    markPricingValidated();
+    state.rangeConflictError.set('Those nights are reserved.');
     fixture.detectChanges();
     expect(continueButton().disabled).toBe(true);
   });
 
-  it('keeps Continue disabled while validating or after a pricing failure', () => {
+  it('loading/validating: spinner, "Checking price…" and the live-price note', () => {
     fillForm();
-    markPricingValidated();
     state.validating.set(true);
     fixture.detectChanges();
+    expect(root().querySelector('form')?.getAttribute('data-state')).toBe('loading');
     expect(continueButton().disabled).toBe(true);
     expect(continueButton().textContent?.trim()).toBe('Checking price…');
+    expect(continueButton().querySelector('.rr-guest__spin')).toBeTruthy();
+    expect(root().querySelector('.rr-guest__note')?.textContent).toContain(
+      'Confirming live price and availability',
+    );
+  });
+
+  it('ready: Continue is active with the Stripe note', () => {
+    fillForm();
+    markPricingValidated();
+    expect(root().querySelector('form')?.getAttribute('data-state')).toBe('ready');
+    expect(continueButton().disabled).toBe(false);
+    expect(root().querySelector('.rr-guest__note')?.textContent).toContain(
+      "You'll enter your card on Stripe's secure page.",
+    );
+  });
+
+  it('price failed: Continue disabled and no Stripe note', () => {
+    fillForm();
     state.validating.set(false);
     state.validateError.set(GUEST_PRICING_UNAVAILABLE_MESSAGE);
     fixture.detectChanges();
+    expect(root().querySelector('form')?.getAttribute('data-state')).toBe('price-failed');
     expect(continueButton().disabled).toBe(true);
+    expect(continueButton().textContent?.trim()).toBe('Continue to secure payment');
+    expect(root().querySelector('.rr-guest__note')).toBeNull();
   });
 
   it('starts checkout once with the entered guest values and ignores a second submit', async () => {
@@ -203,26 +264,74 @@ describe('ChannelGuestForm (combined details + payment step)', () => {
       'svc-phone': '555-0100',
     });
     expect(state.checkingOut()).toBe(true);
+
+    // Handoff state: read-only fields, busy button, Back disabled.
+    expect(root().querySelector('form')?.getAttribute('data-state')).toBe('handoff');
     expect(continueButton().disabled).toBe(true);
-    expect(continueButton().textContent?.trim()).toBe('Starting secure payment…');
+    expect(continueButton().classList).toContain('is-busy');
+    expect(continueButton().textContent?.trim()).toBe('Taking you to secure payment…');
+    const inputs = Array.from(root().querySelectorAll('input'));
+    expect(inputs.every((input) => input.readOnly)).toBe(true);
+    expect(root().querySelector('a.rr-guest__back')).toBeNull();
+    expect((root().querySelector('button.rr-guest__back') as HTMLButtonElement).disabled).toBe(
+      true,
+    );
+    expect(root().querySelector('.rr-guest__note')?.textContent).toContain(
+      "Please don't close this tab or press Back.",
+    );
 
     resolveCheckout({ booking_id: 'booking-1' });
     await vi.waitFor(() => expect(state.bookingId()).toBe('booking-1'));
   });
 
-  it('shows the checkout error and re-enables Continue after a failed start', async () => {
-    cartCheckoutSpy.mockRejectedValue(new Error('network'));
+  it('maps values onto whatever service ids the channel uses, by service type', async () => {
+    fillForm();
+    state.channelPayload.update((payload) => ({
+      ...payload!,
+      products: payload!.products.map((product) => ({
+        ...product,
+        services: [
+          { id: 'other-phone', type: 'phone', label: { default: 'Mobile' } },
+          { id: 'other-name', type: 'name', label: { default: 'Full name' } },
+          { id: 'other-email', type: 'email', label: { default: 'Email' } },
+        ],
+      })),
+    }));
+    markPricingValidated();
+    expect(Array.from(root().querySelectorAll('label')).map((l) => l.textContent?.trim())).toEqual([
+      'Full name *',
+      'Email *',
+      'Mobile *',
+    ]);
+    (root().querySelector('form') as HTMLFormElement).dispatchEvent(new Event('submit'));
+    const items = cartCheckoutSpy.mock.calls[0]![1] as { form_values: Record<string, unknown> }[];
+    expect(items[0]!.form_values).toEqual({
+      'other-name': 'Pat Guest',
+      'other-email': 'pat@example.com',
+      'other-phone': '555-0100',
+    });
+  });
+
+  it('checkout failed: primary "Try again" replaces Continue, with no raw error details', async () => {
+    cartCheckoutSpy.mockRejectedValue(
+      new BookingmoodChannelError(400, 'invalid_body', 'Bad request'),
+    );
     fillForm();
     markPricingValidated();
 
     (root().querySelector('form') as HTMLFormElement).dispatchEvent(new Event('submit'));
-    await vi.waitFor(() => expect(state.checkoutError()).not.toBeNull());
+    await vi.waitFor(() => expect(state.checkoutError()).toBe(GUEST_CHECKOUT_START_FAILED_MESSAGE));
     fixture.detectChanges();
 
-    expect(root().querySelector('.rr-channel-guest__error')?.textContent).toContain(
-      state.checkoutError() ?? 'x',
-    );
+    expect(root().querySelector('form')?.getAttribute('data-state')).toBe('checkout-failed');
     expect(continueButton().disabled).toBe(false);
+    expect(continueButton().textContent?.trim()).toBe('Try again');
+    expect(root().textContent).not.toContain('HTTP 400');
+    expect(root().textContent).not.toContain('Details:');
+    expect(root().textContent).not.toContain('second booking');
+    expect(Array.from(root().querySelectorAll('input')).some((input) => input.readOnly)).toBe(
+      false,
+    );
   });
 
   it('does not call checkout when submitted with invalid pricing', () => {
@@ -231,12 +340,44 @@ describe('ChannelGuestForm (combined details + payment step)', () => {
     expect(cartCheckoutSpy).not.toHaveBeenCalled();
   });
 
-  it('shows Booking unavailable and stays disabled when the group cart reports booking off', () => {
+  it('not bookable: disabled and never calls checkout when the group cart reports booking off', () => {
     TestBed.inject(BookingStateService).bookingEnabled.set(false);
     fillForm();
     markPricingValidated();
     fixture.detectChanges();
+    expect(root().querySelector('form')?.getAttribute('data-state')).toBe('not-bookable');
     expect(continueButton().disabled).toBe(true);
-    expect(continueButton().textContent?.trim()).toBe('Booking unavailable');
+    (root().querySelector('form') as HTMLFormElement).dispatchEvent(new Event('submit'));
+    expect(cartCheckoutSpy).not.toHaveBeenCalled();
+  });
+
+  it('not bookable: disabled when the channel payload says bookable: false', () => {
+    fillForm();
+    markPricingValidated();
+    state.channelPayload.update((payload) => ({
+      ...payload!,
+      channel: { ...payload!.channel, bookable: false },
+    }));
+    fixture.detectChanges();
+    expect(root().querySelector('form')?.getAttribute('data-state')).toBe('not-bookable');
+    expect(continueButton().disabled).toBe(true);
+    (root().querySelector('form') as HTMLFormElement).dispatchEvent(new Event('submit'));
+    expect(cartCheckoutSpy).not.toHaveBeenCalled();
+  });
+
+  it('not bookable: a channel_not_bookable answer from cart validate disables Continue', async () => {
+    vi.mocked(BookingmoodChannelClient.prototype.validateCart).mockRejectedValue(
+      new BookingmoodChannelError(
+        403,
+        'channel_not_bookable',
+        "This channel doesn't accept bookings",
+      ),
+    );
+    fillForm();
+    state.validateCart();
+    await vi.waitFor(() => expect(state.channelNotBookable()).toBe(true));
+    fixture.detectChanges();
+    expect(root().querySelector('form')?.getAttribute('data-state')).toBe('not-bookable');
+    expect(continueButton().disabled).toBe(true);
   });
 });

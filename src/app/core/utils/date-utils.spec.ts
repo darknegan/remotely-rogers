@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   formatDateRangeLabel,
+  formatStayDatesLabel,
   nightCount,
   parseDateKey,
   startOfDay,
@@ -62,5 +63,31 @@ describe('validateDateRange', () => {
 
     expect(validateDateRange(arrival, departure, 2)).toBeNull();
     expect(nightCount(arrival, departure)).toBe(3);
+  });
+});
+
+describe('formatStayDatesLabel (checkout summary)', () => {
+  it('shows one night as the weekday + full date with a singular night', () => {
+    expect(formatStayDatesLabel(new Date(2026, 11, 7), new Date(2026, 11, 8))).toBe(
+      'Mon, Dec 7, 2026 · 1 night',
+    );
+  });
+
+  it('never produces the old "Dec 7 (1 night) · 1 nights" form', () => {
+    const label = formatStayDatesLabel(new Date(2026, 11, 7), new Date(2026, 11, 8));
+    expect(label).not.toContain('(');
+    expect(label).not.toContain('1 nights');
+  });
+
+  it('shows multi-night stays as a range with correct weekdays and plural nights', () => {
+    expect(formatStayDatesLabel(new Date(2026, 11, 11), new Date(2026, 11, 14))).toBe(
+      'Fri, Dec 11 – Mon, Dec 14, 2026 · 3 nights',
+    );
+  });
+
+  it('shows both years when the stay crosses New Year', () => {
+    expect(formatStayDatesLabel(new Date(2026, 11, 30), new Date(2027, 0, 2))).toBe(
+      'Wed, Dec 30, 2026 – Sat, Jan 2, 2027 · 3 nights',
+    );
   });
 });

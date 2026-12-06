@@ -32,4 +32,21 @@
   --rr-font: 'Spectral', Georgia, 'Times New Roman', serif;
   --rr-font-display: 'Young Serif', Georgia, serif;
   --rr-font-sans: 'Archivo', system-ui, sans-serif;
+
+  /* Marketing Site DS tokens used by the checkout redesign (only the ones the repo lacked). */
+  --rr-rust: #9c2b1b;
+  --rr-oxblood-busy: #7e3a42;
+  --rr-disabled-bg: #d9cfbd;
+  --rr-disabled-fg: var(--rr-muted);
+  --rr-field-line: rgba(62, 44, 34, 0.24);
+  --rr-focus-ring: 0 0 0 3px rgba(176, 138, 74, 0.22);
+  --rr-shadow-ruled: 0 14px 36px rgba(62, 44, 34, 0.1);
+  --rr-header-h: 78px;
+}
+
+@media (max-width: 900px) {
+  :root {
+    /* Matches `.rr-mobile-bar` height. */
+    --rr-header-h: 64px;
+  }
 }

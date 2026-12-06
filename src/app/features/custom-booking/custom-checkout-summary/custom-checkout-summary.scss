@@ -1,65 +1,201 @@
 :host {
   display: block;
-  padding: 1.5rem;
+  min-width: 0;
+  background: var(--rr-limestone);
+  color: var(--rr-walnut-soft);
 }
 
-@media (min-width: 960px) {
-  :host {
-    padding: 2rem 2.5rem;
-  }
+/*
+ * The site header (.rr-header / .rr-mobile-bar) is sticky, so the step bar and heading sit in
+ * normal flow below it. If the header ever becomes position: fixed, give .rr-co
+ * `padding-top: var(--rr-header-h)` so the step bar is never hidden underneath.
+ */
+.rr-co {
+  min-width: 0;
+  overflow-x: clip;
 }
 
-.rr-custom-checkout__layout {
+.rr-co__body {
   display: grid;
-  gap: 1.5rem;
+  grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+  gap: 80px;
+  align-items: start;
+  max-width: 1440px;
+  margin: 0 auto;
+  padding: 56px 64px 120px;
 }
 
-@media (min-width: 960px) {
-  .rr-custom-checkout__layout {
-    grid-template-columns: minmax(0, 1fr) 20rem;
-    align-items: start;
-  }
+.rr-co__body--empty {
+  grid-template-columns: minmax(0, 1fr);
 }
 
-.rr-custom-checkout__meta {
-  margin: 0 0 0.35rem;
-  font-weight: 600;
-}
-
-.rr-custom-checkout__cabins {
-  margin: 1rem 0 1.5rem;
-  padding: 0;
-  list-style: none;
-  display: grid;
-  gap: 0.75rem;
-}
-
-.rr-custom-checkout__cabins li {
-  display: grid;
-  gap: 0.15rem;
-}
-
-.rr-custom-checkout__actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.75rem;
-  margin-top: 1.25rem;
-}
-.rr-custom-checkout__error {
-  color: var(--rr-oxblood);
-}
-
-.rr-custom-checkout__main {
+.rr-co__main {
   min-width: 0;
 }
 
-.rr-custom-checkout__aside h3 {
-  margin-top: 0;
+.rr-co__aside {
+  position: sticky;
+  top: calc(var(--rr-header-h) + 32px);
+  min-width: 0;
 }
 
-/* Narrow screens: show the validated price before the details form. */
-@media (max-width: 959px) {
-  .rr-custom-checkout__aside {
-    order: -1;
+.rr-co__eyebrow {
+  margin: 0;
+  font-family: var(--rr-font-sans);
+  font-size: 11px;
+  line-height: 1.4;
+  letter-spacing: 0.26em;
+  text-transform: uppercase;
+  color: var(--rr-oxblood);
+}
+
+.rr-co__title {
+  margin: 16px 0 14px;
+  font-family: var(--rr-font-display);
+  font-size: 44px;
+  font-weight: 400;
+  line-height: 1.08;
+  color: var(--rr-walnut);
+}
+
+.rr-co__lede {
+  margin: 0;
+  font-family: var(--rr-font);
+  font-size: 18px;
+  line-height: 1.75;
+}
+
+.rr-co__msum {
+  display: none;
+}
+
+.rr-co__empty {
+  margin: 32px 0 0;
+  font-family: var(--rr-font);
+}
+
+.rr-co__empty-actions {
+  margin-top: 20px;
+}
+
+/* Callouts (projected into the guest form between the fields and the action row) */
+.rr-co-callout {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr);
+  gap: 14px;
+  margin-top: 36px;
+  padding: 18px 20px;
+  background: var(--rr-paper);
+  border: 1px solid var(--rr-brass);
+}
+
+.rr-co-callout > svg {
+  width: 20px;
+  height: 20px;
+  margin-top: 2px;
+  color: var(--rr-brass);
+}
+
+.rr-co-callout--warn {
+  border-color: var(--rr-rust);
+  border-left-width: 3px;
+}
+
+.rr-co-callout--warn > svg {
+  color: var(--rr-rust);
+}
+
+.rr-co-callout h4 {
+  margin: 0 0 6px;
+  font-family: var(--rr-font-display);
+  font-size: 19px;
+  font-weight: 400;
+  line-height: 1.3;
+  color: var(--rr-walnut);
+}
+
+.rr-co-callout--handoff h4 {
+  font-size: 18px;
+}
+
+.rr-co-callout p {
+  margin: 0;
+  font-family: var(--rr-font);
+  font-size: 16px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+.rr-co-callout a {
+  white-space: nowrap;
+  color: var(--rr-oxblood);
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+}
+
+.rr-co-callout__btn {
+  margin-top: 16px;
+  padding: 12px 20px;
+  background: transparent;
+  border: 1px solid var(--rr-brass);
+  border-radius: 0;
+  color: var(--rr-walnut);
+  font-family: var(--rr-font-sans);
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+.rr-co-callout__btn:hover {
+  background: rgba(176, 138, 74, 0.09);
+}
+
+.rr-co-callout__btn:focus-visible {
+  outline: none;
+  box-shadow: var(--rr-focus-ring);
+}
+
+@media (max-width: 1100px) {
+  .rr-co__body {
+    gap: 48px;
+    padding: 48px 40px 96px;
+  }
+}
+
+@media (max-width: 900px) {
+  :host {
+    background: var(--rr-limestone);
+  }
+
+  .rr-co__body {
+    display: block;
+    padding: 32px 20px 64px;
+  }
+
+  .rr-co__title {
+    margin: 12px 0 10px;
+    font-size: 34px;
+  }
+
+  .rr-co__lede {
+    font-size: 17px;
+    line-height: 1.65;
+  }
+
+  .rr-co__msum {
+    display: block;
+    margin-top: 28px;
+  }
+
+  .rr-co__aside {
+    display: none;
+  }
+
+  .rr-co-callout {
+    margin-top: 28px;
+    padding: 16px;
   }
 }
