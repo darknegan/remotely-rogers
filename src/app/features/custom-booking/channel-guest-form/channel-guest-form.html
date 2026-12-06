@@ -16,6 +16,7 @@
           formControlName="name"
           autocomplete="name"
           [readOnly]="busy()"
+          aria-required="true"
           [attr.aria-invalid]="showError('name')"
           [attr.aria-describedby]="showError('name') ? 'rr-guest-name-help' : null"
         />
@@ -31,6 +32,7 @@
           formControlName="email"
           autocomplete="email"
           [readOnly]="busy()"
+          aria-required="true"
           [attr.aria-invalid]="showError('email')"
           [attr.aria-describedby]="showError('email') ? 'rr-guest-email-help' : null"
         />
@@ -46,6 +48,7 @@
           formControlName="phone"
           autocomplete="tel"
           [readOnly]="busy()"
+          aria-required="true"
           [attr.aria-invalid]="showError('phone')"
           [attr.aria-describedby]="showError('phone') ? 'rr-guest-phone-help' : null"
         />
@@ -70,7 +73,10 @@
         Back to dates
       </button>
     } @else {
-      <a routerLink="/group-booking" class="rr-guest__btn rr-guest__btn--sec rr-guest__back"
+      <a
+        routerLink="/group-booking"
+        class="rr-guest__btn rr-guest__btn--sec rr-guest__back"
+        (click)="onBackToDates()"
         >Back to dates</a
       >
     }

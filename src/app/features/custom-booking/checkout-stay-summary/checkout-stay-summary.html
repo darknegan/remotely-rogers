@@ -95,11 +95,11 @@
         <div class="rr-co-sum__meta">{{ datesLabel() }} · {{ guestsLabel() }}</div>
       </div>
     </div>
-    @if (breakdownOpen()) {
-      <div class="rr-co-msum__bd" id="rr-co-msum-breakdown">
+    <div class="rr-co-msum__bd" id="rr-co-msum-breakdown" [hidden]="!breakdownOpen()">
+      @if (breakdownOpen()) {
         <ng-container [ngTemplateOutlet]="breakdown" />
-      </div>
-    }
+      }
+    </div>
     <div class="rr-co-msum__foot">
       <button
         type="button"

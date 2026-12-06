@@ -1,3 +1,4 @@
+import { Component } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -31,6 +32,9 @@ const VALID_ROW = {
   price: { currency: 'USD', subtotal: 13200, tax: 0, total: 13200, deposit: 0 },
 };
 
+@Component({ selector: 'app-blank-route', template: '', standalone: true })
+class BlankRoute {}
+
 describe('ChannelGuestForm (combined details + payment step)', () => {
   let fixture: ReturnType<typeof TestBed.createComponent<ChannelGuestForm>>;
   let state: BookingChannelStateService;
@@ -49,7 +53,7 @@ describe('ChannelGuestForm (combined details + payment step)', () => {
     TestBed.configureTestingModule({
       imports: [ChannelGuestForm],
       providers: [
-        provideRouter([]),
+        provideRouter([{ path: 'group-booking', component: BlankRoute }]),
         BookingChannelStateService,
         BookingStateService,
         {
@@ -379,5 +383,30 @@ describe('ChannelGuestForm (combined details + payment step)', () => {
     fixture.detectChanges();
     expect(root().querySelector('form')?.getAttribute('data-state')).toBe('not-bookable');
     expect(continueButton().disabled).toBe(true);
+  });
+
+  it('marks Name, Email and Phone as aria-required', () => {
+    for (const id of ['rr-guest-name', 'rr-guest-email', 'rr-guest-phone']) {
+      expect(root().querySelector(`#${id}`)?.getAttribute('aria-required')).toBe('true');
+    }
+  });
+
+  it('focuses the first invalid field on submit', () => {
+    markPricingValidated();
+    const name = root().querySelector('#rr-guest-name') as HTMLInputElement;
+    const focus = vi.spyOn(name, 'focus');
+    (root().querySelector('form') as HTMLFormElement).dispatchEvent(new Event('submit'));
+    fixture.detectChanges();
+    expect(focus).toHaveBeenCalled();
+    expect(cartCheckoutSpy).not.toHaveBeenCalled();
+  });
+
+  it('S4: Back to dates clears a stale checkoutError', () => {
+    state.checkoutError.set("We couldn't confirm whether your booking was started.");
+    fixture.detectChanges();
+    expect(root().querySelector('form')?.getAttribute('data-state')).toBe('checkout-failed');
+    (root().querySelector('a.rr-guest__back') as HTMLAnchorElement).click();
+    fixture.detectChanges();
+    expect(state.checkoutError()).toBeNull();
   });
 });

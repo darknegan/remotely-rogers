@@ -41,6 +41,8 @@ export function resolveCheckoutViewState(flags: CheckoutViewFlags): CheckoutView
   if (flags.bookingOff) {
     return 'not-bookable';
   }
+  // A leftover checkoutError would win over loading / price-failed; clear it on navigation
+  // (Back to dates, or loading the page) via BookingChannelStateService.clearCheckoutError().
   if (flags.checkoutFailed) {
     return 'checkout-failed';
   }

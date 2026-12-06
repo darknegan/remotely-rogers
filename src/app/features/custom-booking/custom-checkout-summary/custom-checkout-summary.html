@@ -114,8 +114,12 @@
                   <div>
                     <h4>{{ copy.checkoutFailedTitle }}</h4>
                     <p>
-                      {{ copy.checkoutFailedBody }} <a [href]="phoneTel">{{ phone }}</a
-                      >.
+                      @if (channel.checkoutError(); as checkoutError) {
+                        {{ checkoutError }}
+                      } @else {
+                        {{ copy.checkoutFailedBody }} <a [href]="phoneTel">{{ phone }}</a
+                        >.
+                      }
                       @if (channel.bookingReference(); as reference) {
                         Your booking reference is {{ reference }}.
                       }

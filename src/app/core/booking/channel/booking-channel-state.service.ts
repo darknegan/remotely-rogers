@@ -17,13 +17,8 @@ import {
   startOfDay,
   toDateKey,
 } from '../../utils/date-utils';
-import {
-  assertAllowedPaymentUrl,
-} from './booking-payment-url';
-import {
-  BookingmoodChannelClient,
-  BookingmoodChannelError,
-} from './bookingmood-channel-client';
+import { assertAllowedPaymentUrl } from './booking-payment-url';
+import { BookingmoodChannelClient, BookingmoodChannelError } from './bookingmood-channel-client';
 import { DEV_BOOKINGMOOD_CHANNEL_ID } from './bookingmood-channel-allowlist';
 import {
   RESERVED_STAY_RANGE_NOTICE,
@@ -43,10 +38,7 @@ import {
 } from './booking-channel-guest-messages';
 import { isCartValidatePricingOk } from './bookingmood-cart-validate';
 import { isChannelCheckoutEnabled } from './bookingmood-channel-checkout-gate';
-import {
-  buildFormValuesForCart,
-  BookingmoodServiceFormValue,
-} from './booking-channel-form-values';
+import { buildFormValuesForCart, BookingmoodServiceFormValue } from './booking-channel-form-values';
 import {
   BookingmoodCartItemRequest,
   BookingmoodCartValidateItem,
@@ -344,6 +336,7 @@ export class BookingChannelStateService {
   readonly canContinueToPayment = computed(
     () =>
       !this.reservationsOff() &&
+      !this.channelBookingClosed() &&
       !this.validating() &&
       !this.checkingOut() &&
       this.cartIsFullyValid() &&
@@ -380,8 +373,8 @@ export class BookingChannelStateService {
   });
 
   /** Channel + Worker availability without guest selection highlighting. */
-  readonly calendarBlockDayMap = computed((): Record<string, CalendarDayKind> =>
-    this.buildScopedCalendarDayMap(null),
+  readonly calendarBlockDayMap = computed(
+    (): Record<string, CalendarDayKind> => this.buildScopedCalendarDayMap(null),
   );
 
   readonly calendarDayMap = computed((): Record<string, CalendarDayKind> => {
@@ -396,9 +389,7 @@ export class BookingChannelStateService {
     return this.buildScopedCalendarDayMap(range);
   });
 
-  readonly showInitialPageSkeleton = computed(
-    () => this.loading() || !this.calendarDataReady(),
-  );
+  readonly showInitialPageSkeleton = computed(() => this.loading() || !this.calendarDataReady());
 
   private buildScopedCalendarDayMap(
     range: { checkIn: Date; checkOut: Date } | null,
@@ -414,8 +405,7 @@ export class BookingChannelStateService {
       const row = this.availabilityByProduct()[productId];
       return buildDayKinds(row?.events, row?.price_calendar_entries, null, month, visibleEnd);
     });
-    let kinds =
-      scopeIds.length === 1 ? perProduct[0]! : mergeScopedCalendarDayKinds(perProduct);
+    let kinds = scopeIds.length === 1 ? perProduct[0]! : mergeScopedCalendarDayKinds(perProduct);
     if (range) {
       kinds = paintStayRangeSelection(kinds, range, month, visibleEnd);
     }
@@ -424,8 +414,7 @@ export class BookingChannelStateService {
       const cabinId = this.cabinIdForProductId(productId);
       return cabinId != null ? this.workerQuotesByCabinId()[cabinId]?.days : undefined;
     });
-    const workerDays =
-      scopeIds.length === 1 ? workerMaps[0] : mergeWorkerBlockedDays(workerMaps);
+    const workerDays = scopeIds.length === 1 ? workerMaps[0] : mergeWorkerBlockedDays(workerMaps);
     if (workerDays) {
       kinds = overlayWorkerDayStatuses(kinds, workerDays);
     }
@@ -477,6 +466,8 @@ export class BookingChannelStateService {
     this.calendarDataReady.set(false);
     this.error.set(null);
     this.channelNotBookable.set(false);
+    // A stale checkout error would keep the page in checkout-failed over loading / price-failed.
+    this.clearCheckoutError();
 
     void this.client
       .getChannel(this.channelId())
@@ -841,8 +832,15 @@ export class BookingChannelStateService {
   retryPricingLoad(): void {
     this.validateError.set(null);
     this.quoteError.set(null);
+    this.channelNotBookable.set(false);
     this.refreshWorkerQuotes();
     this.validateCart();
+  }
+
+  /** Drops a leftover checkout error (for example after Back to dates, or when the page reloads). */
+  clearCheckoutError(): void {
+    this.checkoutError.set(null);
+    this.checkoutErrorDetail.set(null);
   }
 
   mapFormValuesForApi(): Record<string, BookingmoodServiceFormValue> {
@@ -942,7 +940,9 @@ export class BookingChannelStateService {
 
     let paymentUrl: string | null = null;
     const alreadyBooked =
-      this.bookingId() !== null && this.bookingSecret() !== null && this.createdBookingKey === cartKey;
+      this.bookingId() !== null &&
+      this.bookingSecret() !== null &&
+      this.createdBookingKey === cartKey;
 
     if (!alreadyBooked) {
       try {

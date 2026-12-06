@@ -1,4 +1,11 @@
-import { ChangeDetectionStrategy, Component, OnInit, computed, inject } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  OnInit,
+  computed,
+  effect,
+  inject,
+} from '@angular/core';
 import { RouterLink } from '@angular/router';
 
 import {
@@ -87,7 +94,22 @@ export class CustomCheckoutSummary implements OnInit {
     () => this.channel.rangeConflictError() ?? this.channel.minStayError(),
   );
 
+  private pendingRetryFocus = false;
+
+  constructor() {
+    effect(() => {
+      const inFlight = this.channel.validating() || this.channel.loading();
+      if (this.pendingRetryFocus && !inFlight) {
+        this.pendingRetryFocus = false;
+        this.scheduleRetryFocus();
+      }
+    });
+  }
+
   ngOnInit(): void {
+    // A leftover checkoutError (for example after Back, or a remount) would pin the page
+    // in checkout-failed and hide loading / price-failed.
+    this.channel.clearCheckoutError();
     this.group.revalidateSavedCart(() => {
       if (!syncChannelFromGroupBooking(this.channel, this.group)) {
         syncGroupFromChannelBooking(this.channel, this.group);
@@ -107,10 +129,42 @@ export class CustomCheckoutSummary implements OnInit {
 
   /** "Try again" on a price failure: re-runs validate only (or reloads the channel if that failed). Never checkout. */
   retryPricing(): void {
+    this.pendingRetryFocus = true;
     if (this.channel.error() || !this.channel.channelPayload()) {
       this.loadAndValidate();
+    } else {
+      this.channel.retryPricingLoad();
+    }
+    this.scheduleRetryFocus();
+  }
+
+  /** Returns focus to Try again if it is still on the page, otherwise to the primary action. */
+  private scheduleRetryFocus(): void {
+    const restore = () => this.restoreFocusAfterRetry();
+    if (typeof requestAnimationFrame === 'function') {
+      requestAnimationFrame(restore);
+    } else {
+      queueMicrotask(restore);
+    }
+  }
+
+  private restoreFocusAfterRetry(): void {
+    if (typeof document === 'undefined') {
       return;
     }
-    this.channel.retryPricingLoad();
+    const tryAgain = document.querySelector('.rr-co-callout__btn') as HTMLElement | null;
+    if (tryAgain) {
+      tryAgain.focus();
+      return;
+    }
+    const submit = document.querySelector(
+      'app-channel-guest-form button[type="submit"]',
+    ) as HTMLButtonElement | null;
+    if (submit && !submit.disabled) {
+      submit.focus();
+      return;
+    }
+    // The primary button is disabled while the price is being checked, so return to the form.
+    document.getElementById('rr-guest-name')?.focus();
   }
 }

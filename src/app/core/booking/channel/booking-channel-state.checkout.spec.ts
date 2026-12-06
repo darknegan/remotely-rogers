@@ -150,7 +150,9 @@ describe('BookingChannelStateService checkout', () => {
         reference: '260010',
         payment_url: 'https://evil.example.com/pay',
       });
-      payBookingSpy.mockResolvedValue({ payment_url: 'https://checkout.stripe.com/c/pay/cs_test_456' });
+      payBookingSpy.mockResolvedValue({
+        payment_url: 'https://checkout.stripe.com/c/pay/cs_test_456',
+      });
 
       await state.proceedToPayment();
 
@@ -170,7 +172,9 @@ describe('BookingChannelStateService checkout', () => {
 
     it('fetches a payment link via /pay when checkout returns payment_url null', async () => {
       cartCheckoutSpy.mockResolvedValue({ booking_id: 'b-2', secret: 's-2', payment_url: null });
-      payBookingSpy.mockResolvedValue({ payment_url: 'https://checkout.stripe.com/c/pay/cs_test_789' });
+      payBookingSpy.mockResolvedValue({
+        payment_url: 'https://checkout.stripe.com/c/pay/cs_test_789',
+      });
 
       await state.proceedToPayment();
 
@@ -180,7 +184,12 @@ describe('BookingChannelStateService checkout', () => {
     });
 
     it('releases the button with a booking-aware message when no payment link exists', async () => {
-      cartCheckoutSpy.mockResolvedValue({ booking_id: 'b-3', secret: 's-3', reference: '260011', payment_url: null });
+      cartCheckoutSpy.mockResolvedValue({
+        booking_id: 'b-3',
+        secret: 's-3',
+        reference: '260011',
+        payment_url: null,
+      });
       payBookingSpy.mockResolvedValue({ payment_url: null });
 
       await state.proceedToPayment();
@@ -204,5 +213,47 @@ describe('BookingChannelStateService checkout', () => {
 
       expect(cartCheckoutSpy).toHaveBeenCalledTimes(2);
     });
+  });
+
+  it('S3: canContinueToPayment is false when the channel does not accept online bookings', () => {
+    expect(state.canContinueToPayment()).toBe(true);
+    state.channelPayload.update((payload) => ({
+      ...payload!,
+      channel: { ...payload!.channel, bookable: false },
+    }));
+    expect(state.canContinueToPayment()).toBe(false);
+    state.channelPayload.update((payload) => ({
+      ...payload!,
+      channel: { ...payload!.channel, bookable: true },
+    }));
+    expect(state.canContinueToPayment()).toBe(true);
+    state.channelNotBookable.set(true);
+    expect(state.canContinueToPayment()).toBe(false);
+  });
+
+  it('S5: retryPricingLoad resets channelNotBookable', () => {
+    vi.spyOn(BookingmoodChannelClient.prototype, 'validateCart').mockImplementation(
+      () => new Promise(() => undefined),
+    );
+    state.channelNotBookable.set(true);
+    state.retryPricingLoad();
+    expect(state.channelNotBookable()).toBe(false);
+  });
+
+  it('S4: loadChannel clears a stale checkoutError', () => {
+    const previous = environment.useCustomBookingComponents;
+    environment.useCustomBookingComponents = true;
+    try {
+      vi.spyOn(BookingmoodChannelClient.prototype, 'getChannel').mockImplementation(
+        () => new Promise(() => undefined),
+      );
+      state.checkoutError.set("We couldn't confirm whether your booking was started.");
+      state.checkoutErrorDetail.set('HTTP 0');
+      state.loadChannel();
+      expect(state.checkoutError()).toBeNull();
+      expect(state.checkoutErrorDetail()).toBeNull();
+    } finally {
+      environment.useCustomBookingComponents = previous;
+    }
   });
 });

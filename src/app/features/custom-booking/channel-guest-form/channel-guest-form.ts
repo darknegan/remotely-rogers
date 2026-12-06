@@ -105,6 +105,7 @@ export class ChannelGuestForm {
     }
     if (this.form.invalid) {
       this.form.markAllAsTouched();
+      this.focusFirstInvalid();
       return;
     }
 
@@ -123,7 +124,21 @@ export class ChannelGuestForm {
     void this.state.continueToPayment(byServiceId);
   }
 
+  /** Clears a leftover checkout error so it cannot follow the guest back onto this page. */
+  onBackToDates(): void {
+    this.state.clearCheckoutError();
+  }
+
   private serviceFor(field: GuestField): BookingmoodFormService | undefined {
     return this.state.formServices().find((service) => service.type === field);
+  }
+
+  private focusFirstInvalid(): void {
+    const order: GuestField[] = ['name', 'email', 'phone'];
+    const field = order.find((name) => this.form.controls[name].invalid);
+    if (!field || typeof document === 'undefined') {
+      return;
+    }
+    document.getElementById(`rr-guest-${field}`)?.focus();
   }
 }

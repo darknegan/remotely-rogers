@@ -1,3 +1,4 @@
+import { Component } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -67,6 +68,9 @@ function workerCabins() {
   }));
 }
 
+@Component({ selector: 'app-blank-route', template: '', standalone: true })
+class BlankRoute {}
+
 describe('CustomCheckoutSummary (combined details + review page, six designed states)', () => {
   const useCustomBookingComponents = environment.useCustomBookingComponents;
   let bookingEnabled: boolean;
@@ -116,7 +120,7 @@ describe('CustomCheckoutSummary (combined details + review page, six designed st
       providers: [
         BookingChannelStateService,
         BookingStateService,
-        provideRouter([]),
+        provideRouter([{ path: 'group-booking', component: BlankRoute }]),
         {
           provide: BookingApiService,
           useValue: {
@@ -273,10 +277,15 @@ describe('CustomCheckoutSummary (combined details + review page, six designed st
     const toggle = msum.querySelector('.rr-co-msum__toggle') as HTMLButtonElement;
     expect(toggle.textContent).toContain('View breakdown');
     expect(msum.querySelector('.rr-co-sum__price')).toBeNull();
+    expect(toggle.getAttribute('aria-controls')).toBe('rr-co-msum-breakdown');
+    const breakdown = msum.querySelector('#rr-co-msum-breakdown') as HTMLElement;
+    expect(breakdown).toBeTruthy();
+    expect(breakdown.hasAttribute('hidden')).toBe(true);
     toggle.click();
     fixture.detectChanges();
     expect(toggle.getAttribute('aria-expanded')).toBe('true');
     expect(toggle.textContent).toContain('Hide breakdown');
+    expect(breakdown.hasAttribute('hidden')).toBe(false);
     expect(msum.querySelectorAll('.rr-co-sum__price').length).toBe(2);
   });
 
@@ -401,13 +410,12 @@ describe('CustomCheckoutSummary (combined details + review page, six designed st
 
     expect(stateOf(el)).toBe('checkout-failed');
     const callout = el.querySelector('.rr-co-callout--warn') as HTMLElement;
+    expect(callout.getAttribute('role')).toBe('alert');
     expect(callout.textContent).toContain("We couldn't start your payment.");
-    expect(callout.textContent).toContain(
-      "You haven't been charged yet. If this keeps happening, call us at 479-440-5011.",
+    expect(callout.textContent).toContain(GUEST_CHECKOUT_START_FAILED_MESSAGE);
+    expect(callout.textContent).not.toContain(
+      "You haven't been charged yet. If this keeps happening, call us at",
     );
-    expect(el.textContent).not.toContain('second booking');
-    expect(el.textContent).not.toContain('booked twice');
-    expect(el.textContent).not.toContain('No booking was made');
     expect(el.textContent).not.toContain('Details:');
     expect(submitButton(el).textContent?.trim()).toBe('Try again');
     expect(submitButton(el).disabled).toBe(false);
@@ -441,5 +449,119 @@ describe('CustomCheckoutSummary (combined details + review page, six designed st
     const { el } = await render();
     const placeholder = el.querySelector('[data-placeholder="cancellation-policy"]');
     expect(placeholder?.textContent?.trim()).toBe('[placeholder — Drake to confirm]');
+  });
+
+  it('B1: the checkout-failed callout renders checkoutError, so later #55 messages reach the guest', async () => {
+    const { el, channel, fixture } = await renderValidated();
+    const messages = [
+      "We couldn't confirm whether your booking was started. We may have saved it. To avoid booking you twice, please wait a minute, then call us at 479-440-5011.",
+      'Your earlier booking (reference RR-99) has already been paid, so we left it as it is. To change it, call us at 479-440-5011. To book these dates as a separate stay, press Continue.',
+      "You already started a booking (reference RR-99), and we couldn't replace it with your changes. Please try again in a moment or call us at 479-440-5011. You will not be booked twice.",
+    ];
+    for (const message of messages) {
+      channel.checkoutError.set(message);
+      fixture.detectChanges();
+      expect(stateOf(el)).toBe('checkout-failed');
+      const callout = el.querySelector('.rr-co-callout--warn') as HTMLElement;
+      expect(callout.getAttribute('role')).toBe('alert');
+      expect(callout.textContent).toContain(message);
+      expect(callout.textContent).not.toContain(
+        "You haven't been charged yet. If this keeps happening, call us at",
+      );
+    }
+  });
+
+  it('B1: falls back to the safer line only when checkoutError is empty, and keeps the reference line', async () => {
+    const { el, channel, fixture } = await renderValidated();
+    channel.bookingReference.set('RR-7');
+    channel.checkoutError.set('');
+    fixture.detectChanges();
+    expect(stateOf(el)).toBe('checkout-failed');
+    const text = el.querySelector('.rr-co-callout--warn')?.textContent ?? '';
+    expect(el.querySelector('.rr-co-callout--warn')?.getAttribute('role')).toBe('alert');
+    expect(text).toContain(
+      "You haven't been charged yet. If this keeps happening, call us at 479-440-5011.",
+    );
+    expect(text).toContain('Your booking reference is RR-7.');
+  });
+
+  it('S3: canContinueToPayment is false when the channel is not bookable', async () => {
+    const { el, channel, fixture } = await renderValidated();
+    fillForm(el, fixture);
+    expect(channel.canContinueToPayment()).toBe(true);
+    channel.channelPayload.update((payload) => ({
+      ...payload!,
+      channel: { ...payload!.channel, bookable: false },
+    }));
+    fixture.detectChanges();
+    expect(channel.canContinueToPayment()).toBe(false);
+    expect(stateOf(el)).toBe('not-bookable');
+    expect(submitButton(el).disabled).toBe(true);
+    channel.channelPayload.update((payload) => ({
+      ...payload!,
+      channel: { ...payload!.channel, bookable: true },
+    }));
+    channel.channelNotBookable.set(true);
+    fixture.detectChanges();
+    expect(channel.canContinueToPayment()).toBe(false);
+    expect(stateOf(el)).toBe('not-bookable');
+    (el.querySelector('form') as HTMLFormElement).dispatchEvent(new Event('submit'));
+    expect(cartCheckoutSpy).not.toHaveBeenCalled();
+  });
+
+  it('S4: loading the page or going Back to dates clears a stale checkoutError so it cannot override loading', async () => {
+    validateSpy.mockResolvedValue({ items: VALIDATED, cartValid: true });
+    const { el, channel, fixture } = await renderValidated();
+    channel.checkoutError.set(
+      "We couldn't confirm whether your booking was started. We may have saved it.",
+    );
+    fixture.detectChanges();
+    expect(stateOf(el)).toBe('checkout-failed');
+
+    validateSpy.mockImplementation(() => new Promise(() => undefined));
+    channel.loadChannel();
+    fixture.detectChanges();
+    expect(channel.checkoutError()).toBeNull();
+    expect(stateOf(el)).toBe('loading');
+
+    await vi.waitFor(() => expect(channel.channelPayload()).not.toBeNull());
+    channel.checkoutError.set('stale checkout error');
+    fixture.detectChanges();
+    expect(stateOf(el)).toBe('checkout-failed');
+    (el.querySelector('a.rr-guest__back') as HTMLAnchorElement).click();
+    fixture.detectChanges();
+    expect(channel.checkoutError()).toBeNull();
+    expect(stateOf(el)).not.toBe('checkout-failed');
+  });
+
+  it('S5: retryPricingLoad resets channelNotBookable', async () => {
+    const { el, channel, fixture } = await renderValidated();
+    fillForm(el, fixture);
+    channel.channelNotBookable.set(true);
+    fixture.detectChanges();
+    expect(stateOf(el)).toBe('not-bookable');
+    validateSpy.mockImplementation(() => new Promise(() => undefined));
+    channel.retryPricingLoad();
+    fixture.detectChanges();
+    expect(channel.channelNotBookable()).toBe(false);
+    expect(stateOf(el)).toBe('loading');
+  });
+
+  it('restores focus after Try again on a price failure', async () => {
+    validateSpy.mockResolvedValue({
+      items: VALIDATED.map((row) => ({ ...row, valid: false })),
+      cartValid: false,
+    });
+    const { el, channel, fixture } = await render();
+    await vi.waitFor(() => expect(channel.validating()).toBe(false));
+    fixture.detectChanges();
+    const button = el.querySelector('.rr-co-callout__btn') as HTMLButtonElement;
+    expect(button).toBeTruthy();
+    const name = el.querySelector('#rr-guest-name') as HTMLInputElement;
+    const focus = vi.spyOn(name, 'focus');
+    validateSpy.mockImplementation(() => new Promise(() => undefined));
+    button.click();
+    fixture.detectChanges();
+    await vi.waitFor(() => expect(focus).toHaveBeenCalled());
   });
 });

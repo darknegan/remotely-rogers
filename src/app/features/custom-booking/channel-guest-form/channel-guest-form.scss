@@ -71,8 +71,8 @@ h3 {
 }
 
 .rr-guest__field input[readonly]:focus {
-  border-color: transparent;
-  box-shadow: none;
+  border-color: var(--rr-brass);
+  box-shadow: var(--rr-focus-ring);
 }
 
 .rr-guest__field.is-error label {
