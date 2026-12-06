@@ -36,8 +36,3 @@ export function isCartValidatePricingOk(result: BookingmoodCartValidateResult): 
     (row) => row.valid && row.occupancyMatch && row.availabilityMatch,
   );
 }
-
-/** @deprecated Use {@link parseCartValidateResponse}. */
-export function coerceCartValidateRows(raw: unknown): unknown[] {
-  return parseCartValidateResponse(raw).items;
-}

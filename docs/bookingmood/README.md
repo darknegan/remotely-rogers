@@ -74,6 +74,10 @@ The Worker does not call Airbnb. The Bookingmood export that Airbnb reads must l
 
 Dates past Airbnb's open booking window are imported as booked. As of the November 16, 2026 import, every cabin has a block from May 15, 2027 through November 18, 2027. The site shows those nights as booked until they are opened on Airbnb.
 
+## Live Bookingmood tests
+
+Specs that call the real Bookingmood API (for example `bookingmood-live-capture.integration.spec.ts`) run only when `BOOKINGMOOD_LIVE_TESTS=1` **and** `BOOKINGMOOD_API_KEY` are both set. Having the key in your environment is not enough. Run them with `npm run capture:bookingmood-worker-fixtures`, which sets the flag. For normal test runs, `env -u BOOKINGMOOD_API_KEY npm run test:booking-worker` is still the safest habit.
+
 ## Switching to a new Bookingmood account
 
 API keys only work for the organization that created them, so every ID from the old account is invalid in the new one.

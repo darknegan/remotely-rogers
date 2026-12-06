@@ -8,7 +8,10 @@ import { environment } from '../../../../environments/environment';
 import { BookingApiService } from '../../../core/services/booking-api.service';
 import { GUEST_PRICING_UNAVAILABLE_MESSAGE } from '../../../core/booking/channel/booking-channel-guest-messages';
 import { BookingChannelStateService } from '../../../core/booking/channel/booking-channel-state.service';
-import { BookingmoodChannelClient } from '../../../core/booking/channel/bookingmood-channel-client';
+import {
+  BookingmoodChannelClient,
+  BookingmoodChannelError,
+} from '../../../core/booking/channel/bookingmood-channel-client';
 import { DEV_BOOKINGMOOD_CHANNEL_ID } from '../../../core/booking/channel/bookingmood-channel-allowlist';
 import { BOOKINGMOOD_PRODUCT_IDS } from '../../../core/booking/bookingmood-products';
 import { BookingStateService } from '../../group-booking/booking-state.service';
@@ -31,6 +34,7 @@ describe('ChannelGuestForm (combined details + payment step)', () => {
   let cartCheckoutSpy: ReturnType<typeof vi.spyOn>;
 
   beforeEach(() => {
+    sessionStorage.clear();
     environment.bookingmoodChannelBookingEnabled = true;
     // Never reaches Bookingmood: checkout is always stubbed in this spec.
     cartCheckoutSpy = vi
@@ -105,6 +109,7 @@ describe('ChannelGuestForm (combined details + payment step)', () => {
   });
 
   afterEach(() => {
+    sessionStorage.clear();
     environment.bookingmoodChannelBookingEnabled = false;
     cartCheckoutSpy.mockRestore();
   });
@@ -223,6 +228,24 @@ describe('ChannelGuestForm (combined details + payment step)', () => {
       state.checkoutError() ?? 'x',
     );
     expect(continueButton().disabled).toBe(false);
+  });
+
+  it('never shows HTTP diagnostics or "Details:" text to the guest when checkout fails', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    cartCheckoutSpy.mockRejectedValue(new BookingmoodChannelError(400, 'BM400', 'schema mismatch'));
+    fillForm();
+    markPricingValidated();
+
+    (root().querySelector('form') as HTMLFormElement).dispatchEvent(new Event('submit'));
+    await vi.waitFor(() => expect(state.checkoutError()).not.toBeNull());
+    fixture.detectChanges();
+
+    const text = root().textContent ?? '';
+    expect(text).toContain(state.checkoutError() ?? 'x');
+    expect(text).not.toContain('Details:');
+    expect(text).not.toContain('HTTP');
+    expect(text).not.toContain('BM400');
+    expect(console.error).toHaveBeenCalledWith('bookingmood_checkout_failed', 'HTTP 400 BM400');
   });
 
   it('does not call checkout when submitted with invalid pricing', () => {
