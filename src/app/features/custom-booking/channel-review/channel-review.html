@@ -18,13 +18,19 @@
 
       <article class="rr-review-block">
         <h2>Dates</h2>
-        <p>{{ state.sharedRangeLabel() }} · {{ state.nights() }} nights</p>
+        <p>{{ state.sharedRangeLabel() }} · {{ state.summaryNightsLabel() }}</p>
       </article>
 
       <div class="rr-stripe-callout">
         Payment happens on a secure Stripe page. Remotely Rogers never sees or stores your card details.
       </div>
 
+      @if (state.rangeConflictError(); as rangeConflict) {
+        <p class="rr-review-error" role="alert">{{ rangeConflict }}</p>
+      }
+      @if (state.minStayError(); as minStayError) {
+        <p class="rr-review-error" role="alert">{{ minStayError }}</p>
+      }
       @if (state.validateError()) {
         <p class="rr-review-error">{{ state.validateError() }}</p>
       }

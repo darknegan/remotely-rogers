@@ -78,6 +78,11 @@ export interface SummaryPriceLine {
   available: boolean;
 }
 
+/** Worker rows from a throttled / failed upstream (`error`, `unconfigured`) carry no real days or prices. */
+function isUsableWorkerRow(row: CabinAvailability): boolean {
+  return row.availabilityState === undefined || row.availabilityState === 'ok';
+}
+
 @Injectable()
 export class BookingChannelStateService {
   private readonly client = new BookingmoodChannelClient();
@@ -288,6 +293,9 @@ export class BookingChannelStateService {
       !this.checkingOut() &&
       this.cartIsFullyValid() &&
       !this.validateError() &&
+      // Never start payment while the stay is flagged (min stay / reserved nights) or unpriced.
+      this.pricingReady() &&
+      this.hasValidatedPricing() &&
       (this.validatedItems()?.length ?? 0) > 0,
   );
 
@@ -545,14 +553,17 @@ export class BookingChannelStateService {
       .pipe(take(1))
       .subscribe({
         next: (response) => {
-          this.storeWorkerCabins(response.cabins);
+          // The Worker answers HTTP 200 with every cabin `availabilityState: 'error'` (all days `unknown`)
+          // when Bookingmood throttles it (429). Never let that overwrite good data or flag the stay as blocked.
+          const usable = response.cabins.filter((row) => isUsableWorkerRow(row));
+          this.storeWorkerCabins(usable);
           const byProduct: Record<string, CabinAvailability> = {};
           for (const productId of productIds) {
             const cabinId = this.cabinIdForProductId(productId);
             if (cabinId == null) {
               continue;
             }
-            const row = this.workerQuotesByCabinId()[cabinId];
+            const row = usable.find((candidate) => candidate.cabinId === cabinId);
             if (row) {
               byProduct[productId] = row;
             }
@@ -560,6 +571,9 @@ export class BookingChannelStateService {
           this.workerQuotesByProduct.set(byProduct);
           if (pricingRequest) {
             this.quoteLoading.set(false);
+            if (usable.length === 0 && response.cabins.length > 0 && !this.hasValidatedPricing()) {
+              this.quoteError.set(GUEST_PRICING_UNAVAILABLE_MESSAGE);
+            }
           }
         },
         error: () => {
@@ -586,7 +600,7 @@ export class BookingChannelStateService {
       .pipe(take(1))
       .subscribe({
         next: (response) => {
-          this.storeWorkerCabins(response.cabins);
+          this.storeWorkerCabins(response.cabins.filter((row) => isUsableWorkerRow(row)));
           onSettled?.();
         },
         error: () => {
@@ -863,7 +877,12 @@ export class BookingChannelStateService {
           window.location.assign(result.payment_url);
         }
       }
-    } catch {
+    } catch (err) {
+      if (err instanceof BookingmoodChannelError) {
+        console.error('bookingmood_checkout_failed', { status: err.status, code: err.code });
+      } else {
+        console.error('bookingmood_checkout_failed', { name: err instanceof Error ? err.name : 'unknown' });
+      }
       this.checkoutError.set(GUEST_CHECKOUT_START_FAILED_MESSAGE);
       this.checkingOut.set(false);
     }
