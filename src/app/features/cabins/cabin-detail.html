@@ -20,93 +20,412 @@
     </button>
   </section>
 
-  <section class="rr-detail">
-    <div class="rr-cabin-copy">
-      <p class="rr-kicker">Vacation home</p>
-      <h1>{{ cabin.name }}</h1>
-      <p>{{ cabin.guests }} guests · {{ cabin.bedrooms }} bedrooms · {{ cabin.beds }} beds · {{ cabin.baths }} bathroom</p>
-      <p class="rr-lede">{{ description }}</p>
-      <div class="rr-amenity-grid">
-        <article><h3>Parking</h3></article>
-        <article><h3>Pets welcome</h3></article>
-        <article><h3>Wireless internet</h3></article>
+  <nav class="rr-cd-crumbs" aria-label="Breadcrumb">
+    <ol>
+      <li><a routerLink="/cabins">Cabins</a></li>
+      <li aria-current="page">{{ cabin.name }}</li>
+    </ol>
+    @if (neighbours(); as nb) {
+      <div class="rr-cd-switch">
+        <span class="rr-cd-switch__l">Cabin {{ pad(cabin.number) }} of {{ pad(cabinCount) }}</span>
+        <a
+          class="rr-cd-switch__a"
+          data-dir="prev"
+          rel="prev"
+          [routerLink]="['/cabins', nb.previous.slug]"
+          [attr.aria-label]="'Previous cabin: ' + nb.previous.name"
+        >
+          <app-rr-icon name="cl" />
+          <span class="rr-cd-switch__nm">{{ nb.previous.name }}</span>
+        </a>
+        <a
+          class="rr-cd-switch__a"
+          data-dir="next"
+          rel="next"
+          [routerLink]="['/cabins', nb.next.slug]"
+          [attr.aria-label]="'Next cabin: ' + nb.next.name"
+        >
+          <span class="rr-cd-switch__nm">{{ nb.next.name }}</span>
+          <app-rr-icon name="cr" />
+        </a>
       </div>
-      <h2>Amenities</h2>
-      @for (group of groups; track group.title) {
-        <article class="rr-pick">
-          <h3>{{ group.title }}</h3>
-          <p>{{ group.items }}</p>
-        </article>
-      }
-      <h2>House rules</h2>
-      <p>Quiet hours 10:00 PM–8:00 AM. Pets only after arrangement. No smoking. Children welcome.</p>
-      <p>Check-in 3:00 PM. Check-out 11:00 AM.</p>
-      <h2>Location</h2>
-      <p>Rogers, Benton County, AR. 12.6 miles to the airport.</p>
-      <app-map-embed />
-      <h2>Rates</h2>
-      <p>Prices vary by date. From {{ cabin.nightlyFrom | currency: 'USD' : 'symbol' : '1.0-0' }} per night.</p>
-      <h2>Payment</h2>
-      <p>50% is due at reservation. The remainder is due 7 days before arrival.</p>
-      <h2>Cancellation</h2>
-      <p>100% refund 30 or more days out. 50% at 14 or more days. No refund after that.</p>
-      <h2>Security deposit</h2>
-      <p>$250 pre-authorization, voided 2 days after departure.</p>
-      <h2>Reviews</h2>
-      <app-review-band [slug]="cabin.slug" [name]="cabin.name" [imageUrl]="cabin.imageUrl" />
-      <h2>About the host</h2>
-      <p>Jeff Wolfe</p>
-      <p>{{ email }} · {{ phone }}</p>
-      <h2>More cabins on this property</h2>
-      <div class="rr-card-grid">
-        @for (other of others(); track other.slug) {
-          <a class="rr-pick" [routerLink]="['/cabins', other.slug]">
-            <img [src]="other.imageUrl" [alt]="other.name" loading="lazy" style="width: 100%; height: 140px; object-fit: cover" />
-            <h3>{{ other.name }}</h3>
-          </a>
-        }
-      </div>
-    </div>
-
-    <aside class="rr-widget">
-      @if (useCustomBooking) {
-        <app-booking-panel [cabinId]="cabin.id" [nightlyFrom]="cabin.nightlyFrom" />
-      } @else {
-        <h2>From {{ cabin.nightlyFrom | currency: 'USD' : 'symbol' : '1.0-0' }} / night</h2>
-        <p class="rr-stars">{{ rating() }} · Airbnb</p>
-        <app-booking-bar />
-        @if (nights() > 0) {
-          <p>{{ nights() }} nights × {{ cabin.nightlyFrom | currency: 'USD' : 'symbol' : '1.0-0' }}</p>
-          <p><strong>Estimated {{ total() | currency: 'USD' : 'symbol' : '1.0-0' }}</strong></p>
-        }
-        <a class="rr-btn" [href]="bookHref()" style="margin-top: 16px">Book now</a>
-      }
-    </aside>
-  </section>
-
-  <div class="rr-mobile-book" [class.rr-mobile-book--browse-only]="useCustomBooking && reservationsOffPreview">
-    <div class="rr-mobile-book__price">
-      <strong>From {{ cabin.nightlyFrom | currency: 'USD' : 'symbol' : '1.0-0' }} / night</strong>
-      @if (useCustomBooking && reservationsOffPreview) {
-        <small>Browsing only</small>
-      }
-    </div>
-    @if (useCustomBooking && reservationsOffPreview) {
-      <span class="rr-btn rr-btn--disabled" aria-disabled="true">Booking unavailable</span>
-    } @else {
-      <button type="button" class="rr-btn" (click)="widgetOpen.set(true)">Check availability</button>
     }
+  </nav>
+
+  <div class="rr-cd-wrap">
+    <div class="rr-cd-main">
+      <header class="rr-cd-tb">
+        <p class="rr-cd-eyebrow">
+          Vacation home · Cabin {{ pad(cabin.number) }} of {{ pad(cabinCount) }}
+        </p>
+        <h1>{{ cabin.name }}</h1>
+        <ul class="rr-cd-facts" aria-label="Cabin facts">
+          <li>
+            <app-rr-icon name="guests" /><b>{{ cabin.guests }}</b
+            ><span>guests</span>
+          </li>
+          <li>
+            <app-rr-icon name="door" /><b>{{ cabin.bedrooms }}</b
+            ><span>bedrooms</span>
+          </li>
+          <li>
+            <app-rr-icon name="bed" /><b>{{ cabin.beds }}</b
+            ><span>beds</span>
+          </li>
+          <li>
+            <app-rr-icon name="bath" /><b>{{ cabin.baths }}</b
+            ><span>{{ cabin.baths === 1 ? 'bathroom' : 'bathrooms' }}</span>
+          </li>
+        </ul>
+        <div class="rr-cd-chips">
+          @if (reviews().length > 0) {
+            <a
+              class="rr-cd-chip"
+              [attr.href]="sectionPath() + '#reviews'"
+              (click)="goToSection($event, 'reviews')"
+            >
+              <app-rr-icon name="star" />{{ ratingLabel() }} · {{ reviews().length }} reviews ·
+              Airbnb
+            </a>
+          }
+          @if (cabin.pets) {
+            <span class="rr-cd-chip"><app-rr-icon name="paw" />Pets by arrangement</span>
+          }
+        </div>
+        <p class="rr-cd-mprice">
+          <span>From</span>
+          <b>{{ cabin.nightlyFrom | currency: 'USD' : 'symbol' : '1.0-0' }}</b>
+          <span>per night</span>
+          <small>
+            Prices vary by date · Check-in {{ policies.checkInTime.value }}
+            {{ policies.checkInTime.meridiem }} · Check-out {{ policies.checkOutTime.value }}
+            {{ policies.checkOutTime.meridiem }}
+          </small>
+        </p>
+      </header>
+
+      <app-cabin-section-nav [sections]="sections" [path]="sectionPath()" />
+
+      <section class="rr-cd-sec rr-cd-sec--first" id="overview" aria-labelledby="rr-cd-h-overview">
+        <h2 class="rr-cd-vh" id="rr-cd-h-overview">Overview</h2>
+        <p class="rr-cd-lead">{{ cabin.description.lead }}</p>
+        <p class="rr-cd-body">{{ cabin.description.body }}</p>
+        @if (cabin.description.dogsNote; as dogsNote) {
+          <aside class="rr-cd-note" aria-label="Good to know">
+            <span class="rr-cd-note__i"><app-rr-icon name="paw" /></span>
+            <div>
+              <p class="rr-cd-note__l">Good to know</p>
+              <p>{{ dogsNote }}</p>
+            </div>
+          </aside>
+        }
+        <div class="rr-cd-split">
+          <blockquote class="rr-cd-pq">{{ glassWallQuote }}</blockquote>
+          <img
+            class="rr-cd-split__img"
+            [src]="glassWallPhoto"
+            [alt]="cabin.name + ' interior'"
+            loading="lazy"
+            decoding="async"
+          />
+        </div>
+        <ul class="rr-cd-hl" aria-label="Highlights">
+          @for (highlight of highlights(); track highlight.title) {
+            <li>
+              <app-rr-icon [name]="highlight.icon" />
+              <h3>{{ highlight.title }}</h3>
+              @if (highlight.description) {
+                <p>{{ highlight.description }}</p>
+              } @else {
+                <div class="rr-cd-tbd" data-placeholder="highlight">
+                  <span class="rr-cd-tbd__tag">Placeholder — needs copy</span>
+                  <p>Highlight copy needed.</p>
+                </div>
+              }
+            </li>
+          }
+        </ul>
+      </section>
+
+      <section class="rr-cd-sec" id="amenities" aria-labelledby="rr-cd-h-amenities">
+        <div class="rr-cd-sec__h">
+          <span class="rr-cd-sec__n">02</span>
+          <h2 id="rr-cd-h-amenities">Amenities</h2>
+        </div>
+        <ul class="rr-cd-am">
+          @for (amenity of featuredAmenities; track amenity.label) {
+            <li><app-rr-icon [name]="amenity.icon" />{{ amenity.label }}</li>
+          }
+        </ul>
+        <div class="rr-cd-cta">
+          <button
+            type="button"
+            class="rr-cd-btn rr-cd-btn--ghost"
+            aria-haspopup="dialog"
+            data-open="amenities"
+            (click)="openDialog('amenities')"
+          >
+            Show all amenities
+          </button>
+          <small>{{ amenityGroups.length }} groups · kitchen, bath, safety and more</small>
+        </div>
+      </section>
+
+      <section class="rr-cd-sec" id="rooms" aria-labelledby="rr-cd-h-rooms">
+        <div class="rr-cd-sec__h">
+          <span class="rr-cd-sec__n">03</span>
+          <h2 id="rr-cd-h-rooms">Rooms &amp; sleeping</h2>
+        </div>
+        <div class="rr-cd-rooms-sum">
+          <span>
+            {{ cabin.bedrooms }} bedrooms · {{ cabin.beds }} beds · {{ cabin.baths }}
+            {{ cabin.baths === 1 ? 'bathroom' : 'bathrooms' }}
+          </span>
+          @if (cabin.squareFeet) {
+            <span>{{ cabin.squareFeet }} sq ft</span>
+          } @else {
+            <span class="rr-cd-tbd rr-cd-tbd--inline" data-placeholder="square-feet">
+              <span class="rr-cd-tbd__tag">Placeholder</span>
+              <span class="rr-cd-tbd__p">Square footage — data needed</span>
+            </span>
+          }
+        </div>
+        <div class="rr-cd-rooms">
+          @for (room of cabin.rooms; track room.name) {
+            <article class="rr-cd-room">
+              <app-rr-icon name="bed" />
+              <h3>{{ room.name }}</h3>
+              @if (room.bedType) {
+                <p>{{ room.bedType }}</p>
+              } @else {
+                <div class="rr-cd-tbd" data-placeholder="bed-type">
+                  <span class="rr-cd-tbd__tag">Placeholder — needs data</span>
+                  <p>Bed type — data needed</p>
+                </div>
+              }
+            </article>
+          }
+        </div>
+        <div class="rr-cd-bath">
+          <app-rr-icon name="bath" />
+          <div>
+            <b>{{ cabin.baths }} {{ cabin.baths === 1 ? 'bathroom' : 'bathrooms' }}</b>
+            <p>{{ bathroomLine }}</p>
+          </div>
+        </div>
+      </section>
+
+      <section class="rr-cd-sec" id="rules" aria-labelledby="rr-cd-h-rules">
+        <div class="rr-cd-sec__h">
+          <span class="rr-cd-sec__n">04</span>
+          <h2 id="rr-cd-h-rules">House rules &amp; stay times</h2>
+        </div>
+        <div class="rr-cd-rules">
+          <div class="rr-cd-times">
+            <div class="rr-cd-time">
+              <span>Check-in after</span>
+              <b
+                >{{ policies.checkInTime.value
+                }}<small>{{ policies.checkInTime.meridiem }}</small></b
+              >
+            </div>
+            <div class="rr-cd-time">
+              <span>Check-out by</span>
+              <b
+                >{{ policies.checkOutTime.value
+                }}<small>{{ policies.checkOutTime.meridiem }}</small></b
+              >
+            </div>
+          </div>
+          <ul class="rr-cd-rlist">
+            @for (rule of policies.houseRules; track rule.label) {
+              <li>
+                <app-rr-icon [name]="rule.icon" />
+                <div>
+                  <b>{{ rule.label }}</b
+                  ><span>{{ rule.value }}</span>
+                </div>
+              </li>
+            }
+          </ul>
+        </div>
+      </section>
+
+      <section class="rr-cd-sec" id="location" aria-labelledby="rr-cd-h-location">
+        <div class="rr-cd-sec__h">
+          <span class="rr-cd-sec__n">05</span>
+          <h2 id="rr-cd-h-location">Location</h2>
+        </div>
+        <p class="rr-cd-loc-s">{{ policies.location.summary }}</p>
+        <div class="rr-cd-loc">
+          <div class="rr-cd-loc__map"><app-map-embed /></div>
+          <div class="rr-cd-loc__a">
+            <div>
+              <p class="rr-cd-lbl">Address</p>
+              <address>
+                @for (line of addressLines; track line) {
+                  <span>{{ line }}</span>
+                }
+              </address>
+            </div>
+            <a
+              class="rr-cd-btn rr-cd-btn--ghost"
+              [href]="directionsUrl"
+              target="_blank"
+              rel="noopener"
+            >
+              Get directions <app-rr-icon name="ar" />
+            </a>
+            <div>
+              <p class="rr-cd-lbl">Nearby</p>
+              <ul class="rr-cd-near">
+                @for (place of policies.location.nearby; track place.label) {
+                  <li><app-rr-icon [name]="place.icon" />{{ place.label }}</li>
+                }
+              </ul>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="rr-cd-sec" id="reviews" aria-labelledby="rr-cd-h-reviews">
+        <div class="rr-cd-sec__h">
+          <span class="rr-cd-sec__n">06</span>
+          <h2 id="rr-cd-h-reviews">Reviews</h2>
+        </div>
+        @if (reviews().length > 0) {
+          <div class="rr-cd-rv-head">
+            <span class="rr-cd-rv-score">{{ ratingLabel() }}</span>
+            <div>
+              <div
+                class="rr-cd-stars"
+                role="img"
+                [attr.aria-label]="ratingLabel() + ' out of 5 stars'"
+              >
+                @for (star of [1, 2, 3, 4, 5]; track star) {
+                  <app-rr-icon name="star" />
+                }
+              </div>
+              <p class="rr-cd-rv-meta">
+                {{ ratingLabel() }} · {{ reviews().length }} reviews · Airbnb
+              </p>
+            </div>
+          </div>
+          <div class="rr-cd-rv">
+            @for (review of visibleReviews(); track review.id) {
+              <figure class="rr-cd-rv__card">
+                <blockquote>{{ review.quote }}</blockquote>
+                <figcaption>
+                  <b>{{ review.guestName }}</b
+                  ><span>{{ review.stayLabel }}</span>
+                </figcaption>
+              </figure>
+            }
+          </div>
+          @if (reviews().length > visibleReviews().length) {
+            <div class="rr-cd-cta">
+              <button
+                type="button"
+                class="rr-cd-btn rr-cd-btn--ghost"
+                aria-haspopup="dialog"
+                data-open="reviews"
+                (click)="openDialog('reviews')"
+              >
+                Show all {{ reviews().length }} reviews
+              </button>
+            </div>
+          }
+        } @else {
+          <p class="rr-cd-body">No reviews yet for this cabin.</p>
+        }
+      </section>
+
+      <app-cabin-policies [cabin]="cabin" [messageHostHref]="messageHostHref()" />
+    </div>
+
+    <aside class="rr-cd-aside" aria-label="Book this cabin" id="book">
+      <app-cabin-booking-card
+        [nightlyFrom]="cabin.nightlyFrom"
+        [rating]="rating()"
+        [reviewCount]="reviews().length"
+        [reviewsHref]="sectionPath() + '#reviews'"
+      />
+    </aside>
   </div>
 
-  <p-drawer header="Book this cabin" [visible]="widgetOpen()" (visibleChange)="widgetOpen.set($event)" position="bottom" [style]="{ height: '70vh' }">
-    @if (useCustomBooking) {
-      <app-booking-panel [cabinId]="cabin.id" [nightlyFrom]="cabin.nightlyFrom" [compact]="true" />
-    } @else {
-      <app-booking-bar />
-      @if (nights() > 0) {
-        <p>{{ nights() }} nights · {{ total() | currency: 'USD' : 'symbol' : '1.0-0' }}</p>
+  <app-cabin-more [cabin]="cabin" />
+
+  <div class="rr-cd-mbar" [class.rr-cd-mbar--off]="booking.bookingOff()">
+    <div class="rr-cd-mbar__p">
+      @if (mobileStay(); as stay) {
+        <b>
+          @if (booking.stayTotal(); as total) {
+            {{ total | currency: 'USD' : 'symbol' : '1.0-0' }} <span>total</span>
+          } @else {
+            Your dates
+          }
+        </b>
+        <span class="rr-cd-mbar__stay" data-mbar="stay">{{ stay }}</span>
+      } @else {
+        <b
+          >From {{ cabin.nightlyFrom | currency: 'USD' : 'symbol' : '1.0-0' }}
+          <span>/ night</span></b
+        >
       }
-      <a class="rr-btn" [href]="bookHref()">Book now</a>
+      @if (reviews().length > 0 && !mobileStay()) {
+        <a [attr.href]="sectionPath() + '#reviews'" (click)="goToSection($event, 'reviews')"
+          ><app-rr-icon name="star" />{{ ratingLabel() }} · {{ reviews().length }} reviews</a
+        >
+      }
+      @if (!mobileStay() && booking.bookWithoutDatesHref(); as bookHref) {
+        <a class="rr-cd-mbar__alt" data-act="book-without-dates" [attr.href]="bookHref"
+          >Or continue to booking without dates</a
+        >
+      }
+    </div>
+    <button
+      type="button"
+      class="rr-cd-btn rr-cd-btn--pri"
+      data-act="mobile-book"
+      (click)="onMobileBook()"
+    >
+      {{ mobileStay() ? 'Continue' : 'Check availability' }}
+    </button>
+  </div>
+
+  <app-range-calendar-overlay
+    class="rr-cd-sheet-host"
+    [(open)]="sheetOpen"
+    [(month)]="sheetMonth"
+    [field]="sheetField()"
+    [checkIn]="booking.checkIn()"
+    [checkOut]="booking.checkOut()"
+    [days]="booking.days()"
+    [state]="booking.calendarState()"
+    [minNights]="booking.minNights()"
+    [minDate]="minDate"
+    [today]="minDate"
+    layout="sheet"
+    [notice]="booking.availabilityNote()"
+    (apply)="onSheetApply($event)"
+    (retry)="booking.retry()"
+  />
+
+  <p-drawer
+    header="Book this cabin"
+    [visible]="drawerOpen()"
+    (visibleChange)="drawerOpen.set($event)"
+    position="bottom"
+    [style]="{ height: 'auto', maxHeight: '88vh' }"
+  >
+    @if (drawerOpen()) {
+      <app-cabin-booking-card
+        [nightlyFrom]="cabin.nightlyFrom"
+        [rating]="rating()"
+        [reviewCount]="reviews().length"
+        [compact]="true"
+        (editDates)="openSheet($event)"
+      />
     }
   </p-drawer>
 
@@ -117,6 +436,49 @@
       [(index)]="galleryIndex"
       (closed)="galleryOpen.set(false)"
     />
+  }
+
+  @if (amenitiesOpen()) {
+    <app-modal-dialog
+      heading="All amenities"
+      [subtitle]="cabin.name + ' · ' + amenityGroups.length + ' groups'"
+      closeLabel="Close amenities"
+      [opener]="dialogOpener()"
+      (closed)="amenitiesOpen.set(false)"
+    >
+      @for (group of amenityGroups; track group.title) {
+        <section class="rr-cd-ag" [attr.aria-label]="group.title">
+          <h3><app-rr-icon [name]="group.icon" />{{ group.title }}</h3>
+          <ul>
+            @for (item of group.items; track item) {
+              <li>{{ item }}</li>
+            }
+          </ul>
+        </section>
+      }
+    </app-modal-dialog>
+  }
+
+  @if (reviewsOpen()) {
+    <app-modal-dialog
+      [heading]="'Reviews · ' + ratingLabel()"
+      [subtitle]="cabin.name + ' · ' + reviews().length + ' reviews · Airbnb'"
+      closeLabel="Close reviews"
+      [opener]="dialogOpener()"
+      (closed)="reviewsOpen.set(false)"
+    >
+      <div class="rr-cd-rv rr-cd-rv--all">
+        @for (review of reviews(); track review.id) {
+          <figure class="rr-cd-rv__card">
+            <blockquote>{{ review.quote }}</blockquote>
+            <figcaption>
+              <b>{{ review.guestName }}</b
+              ><span>{{ review.stayLabel }}</span>
+            </figcaption>
+          </figure>
+        }
+      </div>
+    </app-modal-dialog>
   }
 } @else {
   <section class="rr-section">

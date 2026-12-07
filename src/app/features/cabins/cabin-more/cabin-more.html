@@ -1,0 +1,60 @@
+<section class="rr-cd-xs" aria-labelledby="rr-cd-h-xs">
+  <div class="rr-cd-xs__in">
+    <div>
+      <p class="rr-cd-eyebrow">Traveling with friends or family?</p>
+      <h2 id="rr-cd-h-xs">Book this cabin with others on one calendar.</h2>
+      <p>Book multiple cabins to have separate spaces while enjoying time together.</p>
+    </div>
+    <div>
+      <ul class="rr-cd-xs__t" aria-label="All six cabins">
+        @for (other of allCabins; track other.slug) {
+          <li>
+            <a
+              [routerLink]="['/cabins', other.slug]"
+              [class.is-current]="other.slug === cabin().slug"
+              [attr.aria-current]="other.slug === cabin().slug ? 'page' : null"
+              [attr.aria-label]="other.name + (other.slug === cabin().slug ? ' (this cabin)' : '')"
+            >
+              <img [src]="other.imageUrl" alt="" loading="lazy" decoding="async" />
+              {{ pad(other.number) }}
+            </a>
+          </li>
+        }
+      </ul>
+      <p class="rr-cd-xs__cap">Six cabins · each sleeps up to 4 · own entrance and parking</p>
+      <a class="rr-cd-btn rr-cd-btn--cream" routerLink="/cabins" fragment="group"
+        >Open multi-cabin calendar →</a
+      >
+    </div>
+  </div>
+</section>
+
+<section class="rr-cd-mc" aria-labelledby="rr-cd-h-mc">
+  <div class="rr-cd-sec__h">
+    <span class="rr-cd-sec__n">More on the property</span>
+    <h2 id="rr-cd-h-mc">More cabins on this property</h2>
+  </div>
+  <ul class="rr-cd-mc__list">
+    @for (other of others(); track other.slug) {
+      <li class="rr-cd-cc">
+        <img [src]="other.imageUrl" [alt]="other.name" loading="lazy" decoding="async" />
+        <p class="rr-cd-cc__n">Cabin {{ pad(other.number) }}</p>
+        <h3>{{ other.name }}</h3>
+        <p class="rr-cd-cc__f">
+          {{ other.guests }} guests · {{ other.bedrooms }} bedrooms · {{ other.beds }} beds ·
+          {{ other.baths }} bath
+        </p>
+        <p class="rr-cd-cc__p">
+          from <b>{{ other.nightlyFrom | currency: 'USD' : 'symbol' : '1.0-0' }}</b> / night
+        </p>
+        <a
+          class="rr-cd-lk"
+          [routerLink]="['/cabins', other.slug]"
+          [attr.aria-label]="'View ' + other.name"
+        >
+          View cabin <app-rr-icon name="ar" />
+        </a>
+      </li>
+    }
+  </ul>
+</section>

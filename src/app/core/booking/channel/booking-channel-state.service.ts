@@ -228,6 +228,11 @@ export class BookingChannelStateService {
   readonly checkIn = signal<Date | null>(null);
   readonly checkOut = signal<Date | null>(null);
   readonly calendarMonth = signal(startOfDay(new Date()));
+  /**
+   * Months of Worker availability fetched from `calendarMonth` by `refreshWorkerCalendarWindow`.
+   * The group calendar shows one month; the cabin page's two-month picker sets 2.
+   */
+  readonly calendarWindowMonths = signal(1);
 
   readonly selectedProductIds = signal<string[]>([]);
   readonly occupancyByProduct = signal<Record<string, Record<string, number>>>({});
@@ -755,10 +760,18 @@ export class BookingChannelStateService {
       });
   }
 
+  /** Bumped per `refreshWorkerCalendarWindow` call so an older, slower response can't win. */
+  private workerWindowRequest = 0;
+
   refreshWorkerCalendarWindow(onSettled?: () => void): void {
+    const request = ++this.workerWindowRequest;
     const month = this.calendarMonth();
     const windowStart = startOfDay(month);
-    const windowEnd = new Date(month.getFullYear(), month.getMonth() + 1, 1);
+    const windowEnd = new Date(
+      month.getFullYear(),
+      month.getMonth() + Math.max(1, this.calendarWindowMonths()),
+      1,
+    );
     const adults = Math.max(1, this.totalSelectedGuests() || 2);
 
     this.api
@@ -770,7 +783,10 @@ export class BookingChannelStateService {
       .pipe(take(1))
       .subscribe({
         next: (response) => {
-          this.storeWorkerCabins(response.cabins.filter((row) => isUsableWorkerRow(row)));
+          // Out-of-order guard: only the latest window may write prices / min-stay.
+          if (request === this.workerWindowRequest) {
+            this.storeWorkerCabins(response.cabins.filter((row) => isUsableWorkerRow(row)));
+          }
           onSettled?.();
         },
         error: () => {

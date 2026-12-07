@@ -1,0 +1,171 @@
+<div class="rr-cd-book" [class.rr-cd-book--compact]="compact()">
+  <p class="rr-cd-book__price">
+    <span>From</span>
+    <b>{{ nightlyFrom() | currency: 'USD' : 'symbol' : '1.0-0' }}</b>
+    <span>per night</span>
+  </p>
+  <p class="rr-cd-book__vary">Prices vary by date</p>
+
+  <div class="rr-cd-book__dw">
+    <div class="rr-cd-book__dates" role="group" aria-label="Dates">
+      <button
+        type="button"
+        class="rr-cd-dt"
+        data-field="check-in"
+        [class.is-active]="activeField() === 'check-in'"
+        aria-haspopup="dialog"
+        data-rcal-trigger
+        [attr.aria-expanded]="compact() ? null : calendarOpen() && activeField() === 'check-in'"
+        (click)="openCalendar('check-in')"
+      >
+        <span class="rr-cd-dt__l">Check-in</span>
+        <span class="rr-cd-dt__v">
+          @if (shownCheckIn(); as checkIn) {
+            {{ checkIn | date: 'EEE, MMM d' }}
+          } @else {
+            Select date
+          }
+        </span>
+        <span class="rr-cd-dt__s"
+          >After {{ policies.checkInTime.value }} {{ policies.checkInTime.meridiem }}</span
+        >
+      </button>
+      <button
+        type="button"
+        class="rr-cd-dt"
+        data-field="check-out"
+        [class.is-active]="activeField() === 'check-out'"
+        aria-haspopup="dialog"
+        data-rcal-trigger
+        [attr.aria-expanded]="compact() ? null : calendarOpen() && activeField() === 'check-out'"
+        (click)="openCalendar('check-out')"
+      >
+        <span class="rr-cd-dt__l">Check-out</span>
+        <span class="rr-cd-dt__v">
+          @if (shownCheckOut(); as checkOut) {
+            {{ checkOut | date: 'EEE, MMM d' }}
+          } @else {
+            Select date
+          }
+        </span>
+        <span class="rr-cd-dt__s"
+          >By {{ policies.checkOutTime.value }} {{ policies.checkOutTime.meridiem }}</span
+        >
+      </button>
+    </div>
+
+    <div class="rr-cd-gst">
+      <div>
+        <span class="rr-cd-dt__l" [id]="guestsLabelId">Guests</span>
+        <span class="rr-cd-dt__v" aria-live="polite">{{ guestsLabel() }}</span>
+        <span class="rr-cd-dt__s">Up to {{ source.maxGuests() }} guests</span>
+      </div>
+      <div class="rr-cd-step" role="group" [attr.aria-labelledby]="guestsLabelId">
+        <button
+          type="button"
+          aria-label="Fewer guests"
+          [disabled]="source.guests() <= 1"
+          (click)="changeGuests(-1)"
+        >
+          <app-rr-icon name="minus" />
+        </button>
+        <button
+          type="button"
+          aria-label="More guests"
+          [disabled]="source.guests() >= source.maxGuests()"
+          (click)="changeGuests(1)"
+        >
+          <app-rr-icon name="plus" />
+        </button>
+      </div>
+    </div>
+
+    @if (!compact()) {
+      <app-range-calendar-overlay
+        [(open)]="calendarOpen"
+        [(month)]="month"
+        [field]="field()"
+        [checkIn]="source.checkIn()"
+        [checkOut]="source.checkOut()"
+        [days]="source.days()"
+        [state]="source.calendarState()"
+        [minNights]="source.minNights()"
+        [minDate]="minDate"
+        [today]="minDate"
+        [placement]="placement()"
+        layout="popover"
+        [notice]="source.availabilityNote()"
+        (draftChange)="onDraftChange($event)"
+        (apply)="onApply($event)"
+        (retry)="source.retry()"
+      />
+    }
+  </div>
+
+  <p class="rr-cd-book__hint" aria-live="polite">{{ hint() }}</p>
+
+  @if (!calendarOpen() && source.availabilityNote(); as note) {
+    <p class="rr-cd-book__note" data-note="availability">{{ note }}</p>
+  }
+
+  @if (source.notice(); as notice) {
+    <p class="rr-cd-book__alert" role="alert">{{ notice }}</p>
+  }
+
+  @if (source.bookingOff()) {
+    <div class="rr-cd-book__off">
+      <strong>Booking unavailable</strong>
+      <p>Reservations are turned off on this preview. Dates are shown for browsing only.</p>
+    </div>
+  } @else if (source.mode === 'channel') {
+    <div class="rr-cd-book__sum rr-cd-book__sum--channel"><app-price-summary /></div>
+  } @else if (source.estimate(); as estimate) {
+    <dl class="rr-cd-book__sum">
+      @for (line of estimate.lines; track line.label) {
+        <div>
+          <dt>{{ line.label }}</dt>
+          <dd>{{ line.amount | currency: 'USD' : 'symbol' : '1.0-0' }}</dd>
+        </div>
+      }
+      <div class="rr-cd-book__tot">
+        <dt>Estimated total</dt>
+        <dd>{{ estimate.total | currency: 'USD' : 'symbol' : '1.0-0' }}</dd>
+      </div>
+      <p class="rr-cd-book__dep">{{ estimate.note }}</p>
+    </dl>
+  }
+
+  @if (source.continueHref() && source.canContinue()) {
+    <a class="rr-btn rr-cd-book__cta" [attr.href]="source.continueHref()">{{
+      source.ctaLabel()
+    }}</a>
+  } @else {
+    <button
+      type="button"
+      class="rr-btn rr-cd-book__cta"
+      [disabled]="!source.canContinue()"
+      (click)="source.continue()"
+    >
+      {{ source.ctaLabel() }}
+    </button>
+    @if (source.bookWithoutDatesHref(); as bookHref) {
+      <a class="rr-cd-book__alt" data-act="book-without-dates" [attr.href]="bookHref"
+        >Or continue to booking without dates</a
+      >
+    }
+  }
+
+  <p class="rr-cd-book__pay">
+    <app-rr-icon name="lock" />
+    <span
+      >You&apos;ll confirm and pay securely at checkout. We never collect card details here.</span
+    >
+  </p>
+
+  @if (reviewCount() > 0 && !compact()) {
+    <a class="rr-cd-book__rv" [attr.href]="reviewsHref()" (click)="goToReviews($event)">
+      <app-rr-icon name="star" />
+      {{ rating().toFixed(1) }} · {{ reviewCount() }} reviews
+    </a>
+  }
+</div>

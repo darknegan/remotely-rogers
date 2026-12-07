@@ -288,8 +288,7 @@ a {
 }
 
 .rr-section h2,
-.rr-panel h2,
-.rr-cabin-copy h1 {
+.rr-panel h2 {
   margin: 18px 0 0;
   font-family: var(--rr-font-display);
   font-weight: 400;
@@ -534,13 +533,6 @@ a {
   object-fit: cover;
 }
 
-.rr-detail {
-  display: grid;
-  grid-template-columns: 1fr 360px;
-  gap: 36px;
-  padding: 28px 60px 80px;
-}
-
 .rr-gallery {
   --rr-gallery-h: 320px;
   position: relative;
@@ -757,22 +749,6 @@ a {
   object-fit: cover;
 }
 
-.rr-widget {
-  position: sticky;
-  top: 96px;
-  padding: 24px;
-  background: var(--rr-paper);
-  box-shadow: var(--rr-shadow);
-  font-family: var(--rr-font-sans);
-}
-
-.rr-widget h2 {
-  margin: 0;
-  font-family: var(--rr-font-display);
-  font-size: 28px;
-  font-weight: 400;
-}
-
 .rr-filter-pills {
   display: flex;
   flex-wrap: wrap;
@@ -822,7 +798,6 @@ a {
   font-size: 12px;
 }
 
-.rr-mobile-book,
 .rr-pane-toggle {
   display: none;
 }
@@ -849,7 +824,6 @@ a {
   .rr-stats,
   .rr-split,
   .rr-listing,
-  .rr-detail,
   .rr-cta-row,
   .rr-review-band,
   .rr-cabin-card,
@@ -863,7 +837,6 @@ a {
   .rr-section,
   .rr-hero,
   .rr-listing,
-  .rr-detail,
   .rr-footer__grid,
   .rr-footer__bar {
     padding-left: 22px;
@@ -898,23 +871,6 @@ a {
 
   .rr-listing[data-pane='map'] .rr-cabin-list {
     display: none;
-  }
-
-  .rr-mobile-book {
-    position: sticky;
-    bottom: 0;
-    z-index: 20;
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    gap: 12px;
-    padding: 12px 16px;
-    background: var(--rr-ink);
-    color: var(--rr-ivory);
-  }
-
-  .rr-widget {
-    position: static;
   }
 
   /* Cabin photo header: 220px band, lead photo + two stacked tiles; the fourth tile is desktop-only. */

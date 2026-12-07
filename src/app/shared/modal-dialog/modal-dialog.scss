@@ -1,0 +1,91 @@
+.rr-x:focus-visible {
+  outline: 2px solid var(--rr-walnut);
+  outline-offset: 2px;
+  box-shadow: var(--rr-focus-ring);
+}
+
+.rr-x {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 1px solid var(--rr-field-line);
+  background: transparent;
+  color: var(--rr-walnut);
+  cursor: pointer;
+}
+
+.rr-x:hover {
+  background: var(--rr-limestone-deep);
+}
+
+/* Dialogs (amenities, reviews) */
+.rr-dlg {
+  position: fixed;
+  inset: 0;
+  z-index: 1200;
+  display: grid;
+  place-items: center;
+  padding: 40px 24px;
+  background: rgba(43, 31, 23, 0.58);
+}
+
+.rr-dlg__box {
+  display: flex;
+  flex-direction: column;
+  width: min(840px, 100%);
+  max-height: 100%;
+  border-top: 2px solid var(--rr-brass);
+  background: var(--rr-paper);
+  box-shadow: 0 24px 60px rgba(43, 31, 23, 0.35);
+}
+
+.rr-dlg__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 22px 28px 20px;
+  border-bottom: 1px solid var(--rr-brass-line);
+}
+
+.rr-dlg__title {
+  margin: 0;
+  font: 400 30px/1.1 var(--rr-font-display);
+  color: var(--rr-walnut);
+}
+
+.rr-dlg__sub {
+  margin: 8px 0 0;
+  font: 500 12px/1 var(--rr-font-sans);
+  letter-spacing: 0.06em;
+  color: var(--rr-muted);
+}
+
+.rr-dlg__body {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 4px 28px 32px;
+}
+
+@media (max-width: 900px) {
+  .rr-dlg {
+    place-items: end stretch;
+    padding: 0;
+  }
+  .rr-dlg__box {
+    width: 100%;
+    max-height: 92%;
+  }
+  .rr-dlg__head {
+    padding: 16px 14px 14px 20px;
+  }
+  .rr-dlg__title {
+    font-size: 24px;
+  }
+  .rr-dlg__body {
+    padding: 0 20px 28px;
+  }
+}
