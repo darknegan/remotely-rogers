@@ -17,27 +17,3 @@
   pointer-events: none;
   user-select: none;
 }
-
-.rr-mobile-book__price {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-}
-
-.rr-mobile-book__price strong {
-  white-space: nowrap;
-  font-family: var(--rr-font-display);
-  font-weight: 400;
-}
-
-.rr-mobile-book__price small {
-  font-size: 0.65rem;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  opacity: 0.85;
-}
-
-.rr-mobile-book--browse-only {
-  flex-wrap: nowrap;
-}

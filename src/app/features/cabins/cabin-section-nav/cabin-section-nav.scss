@@ -1,0 +1,63 @@
+:host {
+  /* No box of its own: the sticky nav sticks within the page column, not within this host. */
+  display: contents;
+}
+
+.rr-cd-snav__link:focus-visible {
+  outline: 2px solid var(--rr-walnut);
+  outline-offset: 2px;
+  box-shadow: var(--rr-focus-ring);
+}
+
+.rr-cd-snav {
+  display: flex;
+  gap: 28px;
+  overflow-x: auto;
+  border-bottom: 1px solid var(--rr-line);
+  scrollbar-width: none;
+}
+
+.rr-cd-snav::-webkit-scrollbar {
+  display: none;
+}
+
+.rr-cd-snav__link {
+  margin-bottom: -1px;
+  padding: 20px 0 17px;
+  border-bottom: 2px solid transparent;
+  color: var(--rr-muted);
+  font: 600 11px/1 var(--rr-font-sans);
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.rr-cd-snav__link:hover {
+  color: var(--rr-walnut);
+}
+
+.rr-cd-snav__link.is-active {
+  border-bottom-color: var(--rr-brass);
+  color: var(--rr-walnut);
+}
+
+@media (max-width: 900px) {
+  .rr-cd-snav {
+    gap: 8px;
+    padding: 10px 20px;
+    border-bottom-color: var(--rr-brass-line);
+  }
+  .rr-cd-snav__link {
+    margin: 0;
+    padding: 11px 14px;
+    border: 1px solid var(--rr-brass-line);
+    background: var(--rr-paper);
+    color: var(--rr-walnut);
+  }
+  .rr-cd-snav__link.is-active {
+    border-color: var(--rr-walnut);
+    background: var(--rr-walnut);
+    color: var(--rr-ivory);
+  }
+}

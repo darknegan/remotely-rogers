@@ -1,11 +1,16 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { of } from 'rxjs';
 
 import { CABIN_CONFIG } from '../../../environments/cabin-config';
 import { SearchState } from '../../core/search/search-state.service';
-import { CabinDetail } from './cabin-detail';
+import {
+  AMENITY_GROUPS,
+  CABIN_DESCRIPTION,
+  CABIN_LISTINGS,
+} from '../../core/content/cabin-catalog';
+import { CABIN_SECTIONS, CabinDetail } from './cabin-detail';
 
 describe('CabinDetail single-cabin booking entry', () => {
   beforeEach(async () => {
@@ -143,6 +148,143 @@ describe('CabinDetail photo header', () => {
     const gallery = el.querySelector('.rr-gallery')!;
     const h1 = el.querySelector('h1')!;
     expect(gallery.compareDocumentPosition(h1) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(el.querySelector('.rr-cabin-copy')?.textContent).toMatch(/guests · \d+ bedrooms · \d+ beds · \d+ bathroom/);
+    const facts = [...el.querySelectorAll('.rr-cd-facts li')].map((li) =>
+      li.textContent?.replace(/\s+/g, ''),
+    );
+    expect(facts).toEqual([
+      expect.stringMatching(/^\d+guests$/),
+      expect.stringMatching(/^\d+bedrooms$/),
+      expect.stringMatching(/^\d+beds$/),
+      expect.stringMatching(/^\d+bathrooms?$/),
+    ]);
+  });
+});
+
+describe('CabinDetail redesign', () => {
+  let fixture: ComponentFixture<CabinDetail>;
+  let el: HTMLElement;
+
+  beforeEach(async () => {
+    await TestBed.configureTestingModule({
+      imports: [CabinDetail],
+      providers: [
+        SearchState,
+        provideRouter([]),
+        {
+          provide: ActivatedRoute,
+          useValue: {
+            paramMap: of(convertToParamMap({ slug: CABIN_LISTINGS[0]!.slug })),
+            snapshot: { queryParamMap: convertToParamMap({}) },
+          },
+        },
+      ],
+    }).compileComponents();
+    fixture = TestBed.createComponent(CabinDetail);
+    el = fixture.nativeElement;
+    document.body.appendChild(el);
+    fixture.detectChanges();
+  });
+
+  afterEach(() => {
+    el.remove();
+    document.body.style.cssText = '';
+  });
+
+  it('breadcrumb switcher links to the previous and next cabin, wrapping around', () => {
+    const first = CABIN_LISTINGS[0]!;
+    const last = CABIN_LISTINGS[CABIN_LISTINGS.length - 1]!;
+    expect(el.querySelector('.rr-cd-crumbs li[aria-current="page"]')?.textContent).toContain(
+      first.name,
+    );
+    expect(el.querySelector('.rr-cd-switch__l')?.textContent).toContain('Cabin 01 of 06');
+    const prev = el.querySelector<HTMLAnchorElement>('.rr-cd-switch a[data-dir="prev"]')!;
+    const next = el.querySelector<HTMLAnchorElement>('.rr-cd-switch a[data-dir="next"]')!;
+    expect(prev.getAttribute('href')).toBe(`/cabins/${last.slug}`);
+    expect(prev.getAttribute('aria-label')).toBe(`Previous cabin: ${last.name}`);
+    expect(prev.getAttribute('rel')).toBe('prev');
+    expect(next.getAttribute('href')).toBe(`/cabins/${CABIN_LISTINGS[1]!.slug}`);
+    expect(next.getAttribute('aria-label')).toBe(`Next cabin: ${CABIN_LISTINGS[1]!.name}`);
+  });
+
+  it('renders the overview split, section nav targets and the five other cabins', () => {
+    const overview = el.querySelector('#overview')!;
+    expect(overview.textContent).toContain(CABIN_DESCRIPTION.lead);
+    expect(overview.textContent).toContain(CABIN_DESCRIPTION.dogsNote);
+    expect(overview.textContent).toContain('Good to know');
+    for (const section of CABIN_SECTIONS) {
+      expect(el.querySelector(`#${section.id}`), section.id).not.toBeNull();
+      expect(el.querySelector(`.rr-cd-snav a[data-section="${section.id}"]`)).not.toBeNull();
+    }
+    expect(el.querySelectorAll('.rr-cd-mc a[href^="/cabins/"]').length).toBeGreaterThanOrEqual(5);
+  });
+
+  it('Show all amenities opens a modal dialog that traps focus, closes on Escape and restores focus', () => {
+    const opener = el.querySelector<HTMLButtonElement>('button[data-open="amenities"]')!;
+    opener.focus();
+    opener.click();
+    fixture.detectChanges();
+
+    const dialog = el.querySelector<HTMLElement>('[role="dialog"][aria-modal="true"]')!;
+    expect(dialog).not.toBeNull();
+    const titleId = dialog.getAttribute('aria-labelledby')!;
+    expect(document.getElementById(titleId)?.textContent).toContain('All amenities');
+    expect(dialog.querySelectorAll('.rr-cd-ag')).toHaveLength(AMENITY_GROUPS.length);
+    const close = dialog.querySelector<HTMLButtonElement>('button[aria-label="Close amenities"]')!;
+    expect(document.activeElement).toBe(close);
+    // Background is inert while the dialog is up.
+    expect(el.querySelector('.rr-cd-wrap')?.closest('[inert]')).not.toBeNull();
+
+    // Shift+Tab from the first control wraps inside the dialog.
+    document.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Tab', shiftKey: true, bubbles: true, cancelable: true }),
+    );
+    expect(dialog.contains(document.activeElement)).toBe(true);
+
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    fixture.detectChanges();
+    expect(el.querySelector('[role="dialog"]')).toBeNull();
+    expect(el.querySelector('[inert]')).toBeNull();
+    expect(document.activeElement).toBe(opener);
+  });
+
+  it('returns focus to the pressed control even when the browser never focused it (iOS)', () => {
+    const opener = el.querySelector<HTMLButtonElement>('button[data-open="amenities"]')!;
+    // iOS Safari: a tapped button is pressed but not focused, so activeElement is <body>.
+    (document.activeElement as HTMLElement | null)?.blur?.();
+    opener.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true }));
+    opener.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+    opener.click();
+    fixture.detectChanges();
+    expect(el.querySelector('[role="dialog"]')).not.toBeNull();
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    fixture.detectChanges();
+    expect(el.querySelector('[role="dialog"]')).toBeNull();
+    expect(document.activeElement).toBe(opener);
+  });
+
+  it('dialog and date sheet can overlap: the page unlocks only after the last one closes', () => {
+    el.querySelector<HTMLButtonElement>('button[data-open="amenities"]')!.click();
+    fixture.detectChanges();
+    expect(document.body.style.position).toBe('fixed');
+    el.querySelector<HTMLButtonElement>('.rr-cd-mbar button[data-act="mobile-book"]')!.click();
+    fixture.detectChanges();
+    fixture.componentInstance.sheetOpen.set(false);
+    fixture.detectChanges();
+    // The dialog is still open, so the page stays locked and inert.
+    expect(document.body.style.position).toBe('fixed');
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    fixture.detectChanges();
+    expect(document.body.style.position).toBe('');
+    expect(el.querySelector('[inert]')).toBeNull();
+  });
+
+  it('booking card on the default site: Continue stays disabled until dates are set', () => {
+    const cta = el.querySelector<HTMLButtonElement>('.rr-cd-aside .rr-cd-book__cta')!;
+    expect(cta.tagName).toBe('BUTTON');
+    expect(cta.disabled).toBe(true);
+    expect(el.querySelector('.rr-cd-aside')?.textContent).toContain('Select check-in');
+    expect(el.querySelector('.rr-cd-mbar button[data-act="mobile-book"]')?.textContent).toContain(
+      'Check availability',
+    );
   });
 });
