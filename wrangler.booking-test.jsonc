@@ -3,9 +3,10 @@
   "name": "remotely-rogers-booking-test",
   "main": "workers/booking-calendar/src/index.ts",
   "compatibility_date": "2026-08-07",
-  // Read-only checkout gate on the test Worker; flip only after explicit approval.
+  // Checkout gate for the isolated test Worker only. Must match bookingmoodChannelBookingEnabled in
+  // src/environments/environment.booking-test-worker.ts (spec-enforced). Production wrangler.jsonc is unchanged.
   "vars": {
-    "BOOKINGMOOD_BOOKING_ENABLED": "false"
+    "BOOKINGMOOD_BOOKING_ENABLED": "true"
   },
   "assets": {
     "directory": "./dist/remotely-rogers/browser",

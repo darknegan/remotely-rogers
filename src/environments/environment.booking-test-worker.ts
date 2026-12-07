@@ -6,7 +6,12 @@ export const environment = {
   bookingmoodWidgetUrl: 'https://www.bookingmood.com/embed/4285e82a-1454-4405-b34b-25a8cac7f4ce',
   groupBookingEmbedUrl: 'https://remotely-rogers-booking.drakedavisdev.workers.dev/group-booking',
   useMockAvailability: false,
+  /** Custom channel UI instead of the stock Bookingmood timeline iframe. */
   useCustomBookingComponents: true,
   bookingmoodChannelId: 'b36240bc-5dae-404e-b55d-f51efb502d73',
-  bookingmoodChannelBookingEnabled: false,
+  /**
+   * Gate for POST …/cart/checkout in the browser. Committed ON for this isolated test Worker so deploys need no
+   * local edits. Must match `vars.BOOKINGMOOD_BOOKING_ENABLED` in `wrangler.booking-test.jsonc` (spec-enforced).
+   */
+  bookingmoodChannelBookingEnabled: true,
 };

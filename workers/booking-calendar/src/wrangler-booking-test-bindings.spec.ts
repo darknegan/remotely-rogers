@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 
 interface WranglerTestConfig {
   name: string;
-  vars: Record<string, string>;
+  vars?: Record<string, string>;
   kv_namespaces: Array<{ binding: string; id: string; preview_id?: string }>;
   durable_objects: { bindings: Array<{ name: string; class_name: string }> };
   migrations: Array<{ tag: string; new_sqlite_classes?: string[] }>;
@@ -20,13 +20,32 @@ const REQUIRED_BINDINGS = {
   durableObjects: ['BOOKING_COORDINATOR'],
 } as const;
 
+const repoRoot = path.resolve(__dirname, '../../..');
+
+function readEnvFlag(file: string, flag: string): boolean {
+  const source = readFileSync(path.join(repoRoot, 'src/environments', file), 'utf8');
+  const match = new RegExp(`^\\s*${flag}:\\s*(true|false)\\b`, 'm').exec(source);
+  if (!match) {
+    throw new Error(`${flag} not found in ${file}`);
+  }
+  return match[1] === 'true';
+}
+
 describe('wrangler.booking-test.jsonc bindings', () => {
-  const repoRoot = path.resolve(__dirname, '../../..');
   const configPath = path.join(repoRoot, 'wrangler.booking-test.jsonc');
   const config = parseJsonc(readFileSync(configPath, 'utf8'));
 
-  it('keeps checkout writes disabled on the test Worker', () => {
-    expect(config.vars.BOOKINGMOOD_BOOKING_ENABLED).toBe('false');
+  it('enables checkout writes on the test Worker only, matching its Angular environment file', () => {
+    expect(config.vars?.BOOKINGMOOD_BOOKING_ENABLED).toBe('true');
+    expect(readEnvFlag('environment.booking-test-worker.ts', 'bookingmoodChannelBookingEnabled')).toBe(true);
+    expect(readEnvFlag('environment.booking-test-worker.ts', 'useCustomBookingComponents')).toBe(true);
+  });
+
+  it('leaves production wrangler.jsonc and the production Angular profile with checkout off', () => {
+    const prod = parseJsonc(readFileSync(path.join(repoRoot, 'wrangler.jsonc'), 'utf8'));
+    expect(prod.vars?.BOOKINGMOOD_BOOKING_ENABLED).toBeUndefined();
+    expect(readEnvFlag('environment.booking-worker.ts', 'bookingmoodChannelBookingEnabled')).toBe(false);
+    expect(readEnvFlag('environment.booking-worker.ts', 'useCustomBookingComponents')).toBe(false);
   });
 
   it('mirrors production checkout bindings (KV + BookingCoordinator DO)', () => {

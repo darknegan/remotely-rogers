@@ -8,12 +8,19 @@ describe('customBookingReservationsOff', () => {
     expect(customBookingReservationsOff()).toBe(false);
   });
 
-  it('would be true when custom components are on but checkout is off (test Worker flags file)', () => {
+  it('is false for the test Worker flags file because checkout is on there', () => {
     expect(bookingTestWorker.useCustomBookingComponents).toBe(true);
-    expect(bookingTestWorker.bookingmoodChannelBookingEnabled).toBe(false);
+    expect(bookingTestWorker.bookingmoodChannelBookingEnabled).toBe(true);
     expect(
       bookingTestWorker.useCustomBookingComponents === true &&
         bookingTestWorker.bookingmoodChannelBookingEnabled !== true,
+    ).toBe(false);
+  });
+
+  it('would be true for custom components with checkout off (preview-only profile)', () => {
+    const previewOnly = { useCustomBookingComponents: true, bookingmoodChannelBookingEnabled: false };
+    expect(
+      previewOnly.useCustomBookingComponents === true && previewOnly.bookingmoodChannelBookingEnabled !== true,
     ).toBe(true);
   });
 });

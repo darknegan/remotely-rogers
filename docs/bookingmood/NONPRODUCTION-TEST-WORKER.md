@@ -6,7 +6,7 @@ This repository includes **`wrangler.booking-test.jsonc`** — a standalone Wran
 
 | Item | Purpose |
 |------|---------|
-| `wrangler.booking-test.jsonc` | Worker name `remotely-rogers-booking-test`, `BOOKINGMOOD_BOOKING_ENABLED=false`, dedicated test `BOOKING_STATE` KV + `BOOKING_COORDINATOR` DO (ids differ from production) |
+| `wrangler.booking-test.jsonc` | Worker name `remotely-rogers-booking-test`, `BOOKINGMOOD_BOOKING_ENABLED=true` (committed; see [PER-ENV-BOOKING-FLAGS.md](PER-ENV-BOOKING-FLAGS.md)), dedicated test `BOOKING_STATE` KV + `BOOKING_COORDINATOR` DO (ids differ from production) |
 | `npm run build:booking-worker-test` | Same Angular `booking-worker` static build used for packaging |
 | `npm run dry-run:booking-worker-test` | **Local** `wrangler deploy --dry-run` only — bundles the Worker; does **not** create Cloudflare resources |
 
