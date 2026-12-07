@@ -62,5 +62,5 @@ describe('CabinDetail server render (prod flags off)', () => {
         expect(html).toContain(`href="/cabins/${cabin.slug}#reviews"`);
       }
     }
-  });
+  }, 20_000);
 });

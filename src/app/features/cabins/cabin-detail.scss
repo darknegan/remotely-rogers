@@ -1169,6 +1169,13 @@ app-cabin-section-nav {
     width: 12px;
     height: 12px;
   }
+  .rr-cd-mbar__p a.rr-cd-mbar__alt {
+    font: 400 12px/1.3 var(--rr-font);
+    letter-spacing: 0;
+    text-transform: none;
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
   .rr-cd-mbar .rr-cd-btn {
     flex: none;
     padding: 15px 16px;

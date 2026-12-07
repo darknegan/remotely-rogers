@@ -104,7 +104,7 @@
 
   <p class="rr-cd-book__hint" aria-live="polite">{{ hint() }}</p>
 
-  @if (source.availabilityNote(); as note) {
+  @if (!calendarOpen() && source.availabilityNote(); as note) {
     <p class="rr-cd-book__note" data-note="availability">{{ note }}</p>
   }
 

@@ -362,6 +362,11 @@
           ><app-rr-icon name="star" />{{ ratingLabel() }} · {{ reviews().length }} reviews</a
         >
       }
+      @if (!mobileStay() && booking.bookWithoutDatesHref(); as bookHref) {
+        <a class="rr-cd-mbar__alt" data-act="book-without-dates" [attr.href]="bookHref"
+          >Or continue to booking without dates</a
+        >
+      }
     </div>
     <button
       type="button"

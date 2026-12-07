@@ -289,6 +289,24 @@ describe('CabinDetail redesign', () => {
     );
   });
 
+  it('offers the no-dates booking shortcut on the mobile bar until dates are set', () => {
+    const bar = el.querySelector('.rr-cd-mbar')!;
+    const href = bar
+      .querySelector<HTMLAnchorElement>('[data-act="book-without-dates"]')
+      ?.getAttribute('href');
+    expect(href).toMatch(/^\/group-booking\/checkout\?/);
+    expect(href).toContain(`cabin=${CABIN_LISTINGS[0]!.slug}`);
+    expect(href).not.toContain('start=');
+
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date(2026, 11, 6, 10) });
+    const search = TestBed.inject(SearchState);
+    search.setCheckIn(new Date(2026, 11, 14));
+    search.setCheckOut(new Date(2026, 11, 17));
+    fixture.detectChanges();
+    expect(bar.querySelector('[data-act="book-without-dates"]')).toBeNull();
+    vi.useRealTimers();
+  });
+
   it('hides placeholder content: no stand-in copy, tags or photo reach guests', () => {
     const text = el.textContent ?? '';
     expect(text).not.toMatch(/placeholder|data needed|needs copy|needs data|wording pending/i);

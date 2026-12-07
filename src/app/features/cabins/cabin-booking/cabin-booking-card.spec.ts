@@ -18,6 +18,7 @@ import {
   AVAILABILITY_UNAVAILABLE_NOTE,
   CabinBookingSource,
   ChannelCabinBookingSource,
+  STAY_QUOTE_DEBOUNCE_MS,
   SearchCabinBookingSource,
 } from './cabin-booking-source';
 
@@ -465,6 +466,63 @@ describe('CabinBookingCard + SearchState (default site)', () => {
     expect(root.querySelector('a.rr-cd-book__cta')).not.toBeNull();
   });
 
+  const stayCalls = () =>
+    fetchAvailability.mock.calls
+      .map(([request]) => request as AvailabilityRequest)
+      .filter((request) => !isWindow(request));
+
+  it('does not cache a failed stay quote: Apply again with the same dates retries it', () => {
+    stayReply = () => throwError(() => new Error('429'));
+    applyStay('2026-12-14', '2026-12-17');
+    expect(source.stayTotal()).toBeNull();
+    expect(stayCalls()).toHaveLength(1);
+
+    stayReply = () => reply([stayQuote(447)]);
+    applyStay('2026-12-14', '2026-12-17');
+    expect(stayCalls()).toHaveLength(2);
+    expect(root.querySelector('.rr-cd-book__sum')?.textContent).toContain('$447');
+    expect(source.stayTotal()).toBe(447);
+  });
+
+  it('retries a failed stay quote when the picker reopens, without changing dates', () => {
+    stayReply = () => throwError(() => new Error('429'));
+    applyStay('2026-12-14', '2026-12-17');
+    expect(source.stayTotal()).toBeNull();
+
+    stayReply = () => reply([stayQuote(447)]);
+    ui.openFrom('check-in');
+    sync();
+    expect(source.stayTotal()).toBe(447);
+    expect(root.querySelector('.rr-cd-book__sum')?.textContent).toContain('$447');
+  });
+
+  it('debounces stay quotes when guests change and only sends the last request', () => {
+    vi.useFakeTimers({
+      toFake: ['Date', 'setTimeout', 'clearTimeout'],
+      now: new Date(2026, 11, 6, 10),
+    });
+    applyStay('2026-12-14', '2026-12-17');
+    expect(stayCalls()).toHaveLength(1);
+    expect(stayCalls()[0]).toEqual(expect.objectContaining({ adults: 2 }));
+    fetchAvailability.mockClear();
+
+    const more = root.querySelector<HTMLButtonElement>('button[aria-label="More guests"]')!;
+    more.click();
+    fixture.detectChanges();
+    more.click();
+    fixture.detectChanges();
+    expect(search.adults()).toBe(4);
+    expect(fetchAvailability).not.toHaveBeenCalled();
+
+    vi.advanceTimersByTime(STAY_QUOTE_DEBOUNCE_MS - 1);
+    expect(fetchAvailability).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(1);
+    sync();
+    expect(stayCalls()).toEqual([
+      expect.objectContaining({ arrival: '2026-12-14', departure: '2026-12-17', adults: 4 }),
+    ]);
+  });
+
   for (const [mode, failure] of [
     ['the availability request errors', () => throwError(() => new Error('network'))],
     [
@@ -486,7 +544,11 @@ describe('CabinBookingCard + SearchState (default site)', () => {
       expect(source.minNights()).toBe(1);
       expect(root.querySelector('.rr-rcal__err, [data-state="error"]')).toBeNull();
       expect(ui.day('2026-12-25').getAttribute('aria-disabled')).not.toBe('true');
-      expect(root.textContent).toContain(AVAILABILITY_UNAVAILABLE_NOTE);
+      // The note lives on the picker while it's open, not twice on the card.
+      expect(root.querySelector('.rr-cd-book__note')).toBeNull();
+      expect(root.querySelector('[role="dialog"]')?.textContent).toContain(
+        AVAILABILITY_UNAVAILABLE_NOTE,
+      );
       expect(root.querySelector('[data-act="book-without-dates"]')?.getAttribute('href')).toBe(
         `/group-booking/checkout?cabin=${BLACK_GUM.slug}&product_id=${BLACK_GUM_PRODUCT_ID}`,
       );
@@ -500,6 +562,11 @@ describe('CabinBookingCard + SearchState (default site)', () => {
       const cta = root.querySelector<HTMLAnchorElement>('a.rr-cd-book__cta')!;
       expect(cta.getAttribute('href')).toContain('start=2026-12-23');
       expect(cta.getAttribute('href')).toContain('end=2026-12-27');
+      // Picker has closed: the same note now belongs on the card, once.
+      expect(root.querySelector('[role="dialog"]')).toBeNull();
+      expect(root.querySelector('.rr-cd-book__note')?.textContent).toContain(
+        AVAILABILITY_UNAVAILABLE_NOTE,
+      );
     });
   }
 

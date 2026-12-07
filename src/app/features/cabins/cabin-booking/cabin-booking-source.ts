@@ -1,5 +1,6 @@
 import { isPlatformBrowser } from '@angular/common';
 import {
+  DestroyRef,
   Injectable,
   PLATFORM_ID,
   Signal,
@@ -39,6 +40,9 @@ import {
 
 /** Months the desktop picker shows; data is loaded for this window. */
 export const CABIN_CALENDAR_MONTHS = 2;
+
+/** Wait after the last date/guest change before quoting the exact stay (default site). */
+export const STAY_QUOTE_DEBOUNCE_MS = 300;
 
 export interface BookingSummaryLine {
   label: string;
@@ -351,9 +355,12 @@ export class SearchCabinBookingSource extends CabinBookingSource {
   private readonly responses = signal<Record<string, CabinAvailability[]>>({});
   private readonly failed = signal<Record<string, boolean>>({});
   private readonly inFlight = new Set<string>();
-  /** Exact-stay quotes by `cabin|arrival|departure|adults`; `null` total = could not price. */
-  private readonly stayQuotes = signal<Record<string, number | null>>({});
+  /** Successful exact-stay totals by `cabin|arrival|departure|adults`. Failures are not kept. */
+  private readonly stayQuotes = signal<Record<string, number>>({});
+  /** Failed exact-stay keys; cleared on the next open, Apply or Retry so they can be fetched again. */
+  private readonly stayFailed = signal<Record<string, true>>({});
   private readonly stayInFlight = new Set<string>();
+  private stayQuoteTimer: ReturnType<typeof setTimeout> | null = null;
 
   readonly checkIn = this.search.checkIn;
   readonly checkOut = this.search.checkOut;
@@ -447,10 +454,13 @@ export class SearchCabinBookingSource extends CabinBookingSource {
 
   constructor() {
     super();
+    inject(DestroyRef).onDestroy(() => this.cancelStayQuote());
     effect(() => {
       const key = this.stayKey();
       if (key && this.browser) {
-        untracked(() => this.loadStayQuote(key));
+        untracked(() => this.scheduleStayQuote(key));
+      } else {
+        untracked(() => this.cancelStayQuote());
       }
     });
   }
@@ -462,6 +472,7 @@ export class SearchCabinBookingSource extends CabinBookingSource {
   showMonth(month: Date): void {
     this.windowStart.set(windowStartFor(month));
     this.load();
+    this.retryFailedStayQuote();
   }
 
   applyRange(selection: RangeSelection): boolean {
@@ -474,6 +485,13 @@ export class SearchCabinBookingSource extends CabinBookingSource {
     }
     this.search.setCheckIn(checkIn);
     this.search.setCheckOut(checkOut);
+    // Quote immediately (don't wait for the debounce) and retry a previous failure for this stay.
+    this.cancelStayQuote();
+    const key = this.stayKey();
+    if (key) {
+      this.clearStayFailure(key);
+      this.loadStayQuote(key);
+    }
     return true;
   }
 
@@ -485,6 +503,7 @@ export class SearchCabinBookingSource extends CabinBookingSource {
   retry(): void {
     this.failed.update((current) => ({ ...current, [this.windowKey()]: false }));
     this.load();
+    this.retryFailedStayQuote();
   }
 
   /** Continue is a link (`continueHref`); nothing to do here. */
@@ -522,16 +541,21 @@ export class SearchCabinBookingSource extends CabinBookingSource {
       });
   }
 
-  /** Read-only quote for exactly the selected stay; the estimate shows only its usable total. */
+  /** Read-only quote for exactly the selected stay; the estimate shows only a usable total. */
   private loadStayQuote(key: string): void {
-    if (key in this.stayQuotes() || this.stayInFlight.has(key)) {
+    if (key in this.stayQuotes() || key in this.stayFailed() || this.stayInFlight.has(key)) {
       return;
     }
     const [cabinId, arrival, departure, adults] = key.split('|');
     this.stayInFlight.add(key);
-    const settle = (total: number | null) => {
+    const succeed = (total: number) => {
       this.stayInFlight.delete(key);
+      this.clearStayFailure(key);
       this.stayQuotes.update((current) => ({ ...current, [key]: total }));
+    };
+    const fail = () => {
+      this.stayInFlight.delete(key);
+      this.stayFailed.update((current) => ({ ...current, [key]: true }));
     };
     this.api
       .fetchAvailability({ arrival: arrival!, departure: departure!, adults: Number(adults) })
@@ -539,10 +563,50 @@ export class SearchCabinBookingSource extends CabinBookingSource {
       .subscribe({
         next: (response) => {
           const row = response.cabins.find((item) => String(item.cabinId) === cabinId);
-          settle(row && isUsableRow(row) && isUsablePrice(row.totalPrice) ? row.totalPrice : null);
+          if (row && isUsableRow(row) && isUsablePrice(row.totalPrice)) {
+            succeed(row.totalPrice);
+          } else {
+            fail();
+          }
         },
-        error: () => settle(null),
+        error: () => fail(),
       });
+  }
+
+  private scheduleStayQuote(key: string): void {
+    this.cancelStayQuote();
+    this.stayQuoteTimer = setTimeout(() => {
+      this.stayQuoteTimer = null;
+      this.loadStayQuote(key);
+    }, STAY_QUOTE_DEBOUNCE_MS);
+  }
+
+  private cancelStayQuote(): void {
+    if (this.stayQuoteTimer != null) {
+      clearTimeout(this.stayQuoteTimer);
+      this.stayQuoteTimer = null;
+    }
+  }
+
+  private clearStayFailure(key: string): void {
+    if (!(key in this.stayFailed())) {
+      return;
+    }
+    this.stayFailed.update((current) => {
+      const next = { ...current };
+      delete next[key];
+      return next;
+    });
+  }
+
+  /** A failed quote is not cached forever: opening the picker, Apply or Retry can fetch it again. */
+  private retryFailedStayQuote(): void {
+    const key = this.stayKey();
+    if (!key || !(key in this.stayFailed())) {
+      return;
+    }
+    this.clearStayFailure(key);
+    this.loadStayQuote(key);
   }
 }
 
