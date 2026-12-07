@@ -41,7 +41,7 @@ describe('CustomGroupBooking stale cart', () => {
     const start = startOfDay(new Date());
     start.setDate(start.getDate() + 30);
     const departure = addDays(start, 3);
-    group.cabinSelections.set({
+    group.replaceCabinSelections({
       1: { cabinId: 1, arrival: start, departure },
     });
     group.guestCount.set(4);

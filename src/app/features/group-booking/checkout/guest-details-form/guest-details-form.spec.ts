@@ -54,7 +54,7 @@ describe('GuestDetailsForm checkout affordance', () => {
 
   function seedCart(state: BookingStateService): void {
     state.availabilityMap.set({ 1: sampleQuote(1) });
-    state.cabinSelections.set({
+    state.replaceCabinSelections({
       1: {
         cabinId: 1,
         arrival: parseDateKey('2026-08-01'),

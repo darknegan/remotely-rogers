@@ -62,7 +62,7 @@ describe('CartSummary checkout entry', () => {
   it('shows browse-only UI only when bookingEnabled is explicitly false', () => {
     const state = TestBed.inject(BookingStateService);
     state.availabilityMap.set({ 1: sampleQuote(1) });
-    state.cabinSelections.set({
+    state.replaceCabinSelections({
       1: {
         cabinId: 1,
         arrival: parseDateKey('2026-08-01'),
@@ -89,7 +89,7 @@ describe('CartSummary checkout entry', () => {
   it('keeps checkout enabled while availability is loading (legacy build)', () => {
     const state = TestBed.inject(BookingStateService);
     state.availabilityMap.set({ 1: sampleQuote(1) });
-    state.cabinSelections.set({
+    state.replaceCabinSelections({
       1: {
         cabinId: 1,
         arrival: parseDateKey('2026-08-01'),
@@ -109,7 +109,7 @@ describe('CartSummary checkout entry', () => {
   it('keeps checkout enabled while bookingEnabled is still unknown', () => {
     const state = TestBed.inject(BookingStateService);
     state.availabilityMap.set({ 1: sampleQuote(1) });
-    state.cabinSelections.set({
+    state.replaceCabinSelections({
       1: {
         cabinId: 1,
         arrival: parseDateKey('2026-08-01'),

@@ -59,7 +59,9 @@ export class BookingStateService {
   /** Per-cabin guest counts from custom channel occupancy (falls back to shared guestCount). */
   readonly cabinGuestCounts = signal<Record<number, number>>({});
   readonly availabilityMap = signal<Record<number, CabinAvailability>>({});
-  readonly cabinSelections = signal<Record<number, CabinSelection>>({});
+  private readonly cabinSelectionsState = signal<Record<number, CabinSelection>>({});
+  /** Read-only so external writers must go through `replaceCabinSelections`. */
+  readonly cabinSelections = this.cabinSelectionsState.asReadonly();
   readonly pendingSelection = signal<PendingCellSelection | null>(null);
   /** First-click 1-night placeholders, keyed by cabin id.
    * Survives a click on another row, which overwrites the global pending slot.
@@ -443,10 +445,7 @@ export class BookingStateService {
 
     const extended = this.extendSelectionByOneDay(existing, normalized);
     if (extended && this.isRangeAvailable(cabinId, extended.arrival, extended.departure)) {
-      this.cabinSelections.update((current) => ({
-        ...current,
-        [cabinId]: { cabinId, ...extended },
-      }));
+      this.assignCabinSelection(cabinId, { cabinId, ...extended });
       this.pendingSelection.set({ cabinId, arrival: normalized });
       return;
     }
@@ -459,16 +458,10 @@ export class BookingStateService {
   }
 
   clearCabinSelection(cabinId: number): void {
-    this.cabinSelections.update((current) => {
-      const next = { ...current };
-      delete next[cabinId];
-      return next;
-    });
-
+    this.removeCabinSelection(cabinId);
     if (this.pendingSelection()?.cabinId === cabinId) {
       this.pendingSelection.set(null);
     }
-    this.clearFirstClickPlaceholder(cabinId);
   }
 
   isCellSelectable(cabinId: number, date: Date): boolean {
@@ -520,6 +513,16 @@ export class BookingStateService {
 
   getCabinSelection(cabinId: number): CabinSelection | undefined {
     return this.cabinSelections()[cabinId];
+  }
+
+  /**
+   * Replace cart stays from outside the cell-click path (channel sync, cart
+   * revalidation, hydration, tests). Always clears first-click placeholders
+   * so a stale 1-night flag cannot make a later click drop a checkout night.
+   */
+  replaceCabinSelections(selections: Record<number, CabinSelection>): void {
+    this.cabinSelectionsState.set({ ...selections });
+    this.clearAllFirstClickPlaceholders();
   }
 
   submitCheckout(guest: GuestDetails): void {
@@ -621,9 +624,6 @@ export class BookingStateService {
     this.applySelection(cabinId, arrival, addDays(checkout, -1), {
       merge: !wasPlaceholder,
     });
-    if (wasPlaceholder && !this.selectionError()) {
-      this.clearFirstClickPlaceholder(cabinId);
-    }
   }
 
   /** True when this cabin still has an unresolved first-click 1-night placeholder. */
@@ -657,6 +657,35 @@ export class BookingStateService {
       delete next[cabinId];
       return next;
     });
+  }
+
+  private clearAllFirstClickPlaceholders(): void {
+    if (Object.keys(this.firstClickPlaceholders()).length === 0) {
+      return;
+    }
+    this.firstClickPlaceholders.set({});
+  }
+
+  /** Write one cabin's stay and drop its first-click placeholder. */
+  private assignCabinSelection(cabinId: number, selection: CabinSelection): void {
+    this.cabinSelectionsState.update((current) => ({
+      ...current,
+      [cabinId]: selection,
+    }));
+    this.clearFirstClickPlaceholder(cabinId);
+  }
+
+  private removeCabinSelection(cabinId: number): void {
+    if (!(cabinId in this.cabinSelections())) {
+      this.clearFirstClickPlaceholder(cabinId);
+      return;
+    }
+    this.cabinSelectionsState.update((current) => {
+      const next = { ...current };
+      delete next[cabinId];
+      return next;
+    });
+    this.clearFirstClickPlaceholder(cabinId);
   }
 
   private applySelection(
@@ -701,10 +730,7 @@ export class BookingStateService {
 
     this.selectionError.set(null);
 
-    this.cabinSelections.update((current) => ({
-      ...current,
-      [cabinId]: { cabinId, arrival, departure },
-    }));
+    this.assignCabinSelection(cabinId, { cabinId, arrival, departure });
   }
 
   private extendSelectionByOneDay(
@@ -839,7 +865,7 @@ export class BookingStateService {
             guestTotal += guests;
           }
 
-          this.cabinSelections.set(nextSelections);
+          this.replaceCabinSelections(nextSelections);
           this.cabinGuestCounts.set(nextGuestCounts);
           if (guestTotal > 0) {
             this.guestCount.set(guestTotal);
@@ -856,7 +882,7 @@ export class BookingStateService {
           onComplete?.();
         },
         error: () => {
-          this.cabinSelections.set({});
+          this.replaceCabinSelections({});
           this.cabinGuestCounts.set({});
           this.guestCount.set(2);
           onComplete?.();
@@ -917,7 +943,7 @@ export class BookingStateService {
             filtered[selection.cabinId] = selection;
           }
         }
-        this.cabinSelections.set(filtered);
+        this.replaceCabinSelections(filtered);
       }
     } catch {
       sessionStorage.removeItem(CART_STORAGE_KEY);

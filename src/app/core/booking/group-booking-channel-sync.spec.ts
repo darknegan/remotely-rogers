@@ -6,7 +6,11 @@ import { of } from 'rxjs';
 import { CABIN_CONFIG } from '../../../environments/cabin-config';
 import { BookingApiService } from '../../core/services/booking-api.service';
 import { CabinAvailability } from '../../core/models/booking.models';
-import { parseDateKey } from '../../core/utils/date-utils';
+import {
+  formatDateRangeLabel,
+  parseDateKey,
+  toDateKey,
+} from '../../core/utils/date-utils';
 import { BookingChannelStateService } from './channel/booking-channel-state.service';
 import { BookingmoodChannelPayload } from './channel/bookingmood-channel.types';
 import { syncChannelFromGroupBooking, syncGroupFromChannelBooking } from './group-booking-channel-sync';
@@ -74,7 +78,7 @@ describe('syncChannelFromGroupBooking', () => {
     channel.channelPayload.set(channelPayload());
     group.guestCount.set(3);
     group.availabilityMap.set({ 1: sampleQuote(1) });
-    group.cabinSelections.set({
+    group.replaceCabinSelections({
       1: {
         cabinId: 1,
         arrival: parseDateKey('2026-12-07'),
@@ -93,7 +97,7 @@ describe('syncChannelFromGroupBooking', () => {
     group.guestCount.set(4);
     group.cabinGuestCounts.set({ 1: 2 });
     group.availabilityMap.set({ 1: sampleQuote(1) });
-    group.cabinSelections.set({
+    group.replaceCabinSelections({
       1: {
         cabinId: 1,
         arrival: parseDateKey('2026-12-07'),
@@ -143,5 +147,48 @@ describe('syncGroupFromChannelBooking', () => {
     expect(group.cabinGuestCounts()[1]).toBe(2);
     expect(group.cartItems()[0].guests).toBe(2);
     expect(group.guestCount()).toBe(2);
+  });
+
+  it('clears a first-click placeholder so a later backward click keeps checkout', () => {
+    const days: CabinAvailability['days'] = {
+      '2026-12-08': 'available',
+      '2026-12-09': 'available',
+      '2026-12-10': 'available',
+      '2026-12-11': 'available',
+    };
+    const quote1 = sampleQuote(1);
+    quote1.minNights = 1;
+    quote1.nightlyRate = 120;
+    quote1.cleaningFee = 0;
+    quote1.days = { ...days };
+    const quote2 = sampleQuote(2);
+    quote2.minNights = 1;
+    quote2.nightlyRate = 120;
+    quote2.cleaningFee = 0;
+    quote2.days = { ...days };
+    group.availabilityMap.set({ 1: quote1, 2: quote2 });
+
+    group.selectCell(1, parseDateKey('2026-12-10'));
+    expect(toDateKey(group.getCabinSelection(1)!.departure)).toBe('2026-12-11');
+
+    channel.channelPayload.set(channelPayload());
+    channel.setDates(parseDateKey('2026-12-10'), parseDateKey('2026-12-11'));
+    channel.selectedProductIds.set([BOOKINGMOOD_PRODUCT_IDS[1]]);
+
+    expect(syncGroupFromChannelBooking(channel, group)).toBe(true);
+    expect(toDateKey(group.getCabinSelection(1)!.arrival)).toBe('2026-12-10');
+    expect(toDateKey(group.getCabinSelection(1)!.departure)).toBe('2026-12-11');
+
+    group.selectCell(2, parseDateKey('2026-12-10'));
+    group.selectCell(1, parseDateKey('2026-12-08'));
+
+    const cabin1 = group.getCabinSelection(1);
+    expect(toDateKey(cabin1!.arrival)).toBe('2026-12-08');
+    expect(toDateKey(cabin1!.departure)).toBe('2026-12-11');
+    expect(group.cartItems().find((item) => item.cabin.id === 1)?.nights).toBe(3);
+    expect(group.cartItems().find((item) => item.cabin.id === 1)?.totalPrice).toBe(360);
+    expect(formatDateRangeLabel(cabin1!.arrival, cabin1!.departure)).toBe(
+      'Dec 8 – Dec 11 (3 nights)',
+    );
   });
 });
