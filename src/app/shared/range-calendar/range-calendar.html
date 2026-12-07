@@ -1,0 +1,145 @@
+<div
+  class="rr-rcal"
+  [class.rr-rcal--one]="months() === 1"
+  [class.rr-rcal--ro]="readOnly()"
+  [class.rr-rcal--loading]="state() === 'loading'"
+  [class.rr-rcal--error]="state() === 'error'"
+>
+  @if (readOnly()) {
+    <p class="rr-rcal__ro">{{ readOnlyMessage() }}</p>
+  }
+
+  @if (activeNotice(); as message) {
+    <div class="rr-rcal__note" role="alert">
+      <svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+        <path d="M9 1.8 16.6 15.5H1.4z" />
+        <path d="M9 7v4M9 12.8v.4" />
+      </svg>
+      <p>{{ message }}</p>
+    </div>
+  }
+
+  @if (state() === 'loading') {
+    <p class="rr-visually-hidden" role="status">Loading availability…</p>
+  }
+
+  <div class="rr-rcal__months" [style.--rr-rcal-n]="months()">
+    @for (view of monthViews(); track view.key; let index = $index; let last = $last) {
+      <div class="rr-rcal__month">
+        <div class="rr-rcal__mh">
+          @if (index === 0) {
+            <button
+              type="button"
+              class="rr-rcal__nav rr-rcal__nav--prev"
+              aria-label="Previous month"
+              [disabled]="!canGoPrev()"
+              (click)="shift(-1)"
+            >
+              <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
+                <path d="M10 3 5 8l5 5" />
+              </svg>
+            </button>
+          }
+          <h3 class="rr-rcal__mt" [class.rr-rcal__mt--dim]="state() !== 'ready'" [id]="uid + '-m' + index">
+            {{ view.label }}
+          </h3>
+          @if (last) {
+            <button
+              type="button"
+              class="rr-rcal__nav rr-rcal__nav--next"
+              aria-label="Next month"
+              [disabled]="state() !== 'ready'"
+              (click)="shift(1)"
+            >
+              <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
+                <path d="m6 3 5 5-5 5" />
+              </svg>
+            </button>
+          }
+        </div>
+
+        @if (state() !== 'error') {
+          <div
+            class="rr-rcal__grid"
+            role="grid"
+            [attr.aria-labelledby]="uid + '-m' + index"
+            [attr.aria-busy]="state() === 'loading' ? 'true' : null"
+            [attr.aria-readonly]="readOnly() ? 'true' : null"
+            (mouseleave)="onHover(null)"
+          >
+            <div class="rr-rcal__row rr-rcal__wd" role="row">
+              @for (weekday of weekdays; track weekday.short) {
+                <span role="columnheader" [attr.aria-label]="weekday.long">{{ weekday.short }}</span>
+              }
+            </div>
+            @for (week of view.weeks; track $index) {
+              <div class="rr-rcal__row" role="row">
+                @for (cell of week; track $index) {
+                  @if (!cell) {
+                    <span class="rr-rcal__d rr-rcal__d--blank" role="gridcell"></span>
+                  } @else if (state() === 'loading') {
+                    <span class="rr-rcal__d rr-rcal__d--skeleton" role="gridcell" [attr.aria-label]="cell.ariaLabel"></span>
+                  } @else if (!isFocusable(cell)) {
+                    <span
+                      role="gridcell"
+                      [class]="dayClass(cell)"
+                      [attr.aria-label]="cell.ariaLabel"
+                      [attr.aria-selected]="isSelectedCell(cell) ? 'true' : null"
+                      [attr.data-date]="cell.key"
+                    >
+                      <span class="rr-rcal__n">{{ cell.day }}</span>
+                      @if (cell.sub && cell.kind !== 'past') {
+                        <span class="rr-rcal__s" aria-hidden="true">{{ cell.sub }}</span>
+                      }
+                      @if (cell.minNights > 1 && cell.kind !== 'past' && cell.kind !== 'unavailable') {
+                        <span class="rr-rcal__k" aria-hidden="true">{{ cell.minNights }}+</span>
+                      }
+                    </span>
+                  } @else {
+                    <span role="gridcell" class="rr-rcal__dc" [attr.aria-selected]="isSelectedCell(cell) ? 'true' : 'false'">
+                      <button
+                        type="button"
+                        [class]="dayClass(cell)"
+                        [attr.data-date]="cell.key"
+                        [attr.aria-label]="cell.ariaLabel"
+                        [attr.aria-disabled]="cell.selectable ? null : 'true'"
+                        [attr.aria-current]="cell.today ? 'date' : null"
+                        [tabIndex]="tabStopKey() === cell.key ? 0 : -1"
+                        (click)="pick(cell)"
+                        (keydown)="onKeydown($event, cell)"
+                        (mouseenter)="onHover(cell)"
+                        (focus)="onFocus(cell)"
+                      >
+                        <span class="rr-rcal__n" aria-hidden="true">{{ cell.day }}</span>
+                        @if (cell.sub) {
+                          <span class="rr-rcal__s" aria-hidden="true">{{ cell.sub }}</span>
+                        }
+                        @if (cell.minNights > 1 && (cell.kind === 'available' || cell.kind === 'in-stay')) {
+                          <span class="rr-rcal__k" aria-hidden="true">{{ cell.minNights }}+</span>
+                        }
+                      </button>
+                    </span>
+                  }
+                }
+              </div>
+            }
+          </div>
+        }
+      </div>
+    }
+  </div>
+
+  @if (state() === 'error') {
+    <div class="rr-rcal__err" role="alert">
+      <svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+        <path d="M9 1.8 16.6 15.5H1.4z" />
+        <path d="M9 7v4M9 12.8v.4" />
+      </svg>
+      <div>
+        <strong>Couldn’t load availability.</strong>
+        <p>Check your connection and try again.</p>
+      </div>
+      <button type="button" class="rr-rcal-btn rr-rcal-btn--ghost" (click)="retry.emit()">Retry</button>
+    </div>
+  }
+</div>

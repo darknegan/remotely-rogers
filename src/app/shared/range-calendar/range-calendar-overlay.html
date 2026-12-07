@@ -1,0 +1,128 @@
+@if (open()) {
+  @if (isSheet()) {
+    <div class="rr-rcal-scrim" aria-hidden="true" (click)="close()"></div>
+  }
+  <div
+    #panel
+    [class]="isSheet() ? 'rr-rcal-pop rr-rcal-pop--sheet' : 'rr-rcal-pop rr-rcal-pop--' + placement()"
+    role="dialog"
+    [attr.aria-modal]="isSheet() ? 'true' : null"
+    [attr.aria-labelledby]="isSheet() ? 'rr-rcal-sheet-title' : null"
+    [attr.aria-label]="isSheet() ? null : 'Choose dates'"
+  >
+    <div class="rr-rcal-pop__scroll">
+      @if (isSheet()) {
+        <div class="rr-rcal-pop__sheet-head">
+          <h2 id="rr-rcal-sheet-title">{{ sheetTitle() }}</h2>
+          <button type="button" class="rr-rcal-pop__x" aria-label="Close calendar" (click)="close()">
+            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
+              <path d="m3.5 3.5 9 9M12.5 3.5l-9 9" />
+            </svg>
+          </button>
+        </div>
+      }
+      <div class="rr-rcal-pop__top">
+        <p class="rr-rcal-pop__live" aria-live="polite">{{ liveText() }}</p>
+        @if (!isSheet()) {
+          <button type="button" class="rr-rcal-pop__x" aria-label="Close calendar" (click)="close()">
+            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
+              <path d="m3.5 3.5 9 9M12.5 3.5l-9 9" />
+            </svg>
+          </button>
+        }
+      </div>
+
+      @if (isSheet()) {
+        <div class="rr-rcal-pop__tiles">
+          <div class="rr-rcal-pop__tile" [class.rr-rcal-pop__tile--active]="activeField() === 'check-in'">
+            <span class="rr-rcal-pop__tile-l">Check-in</span>
+            <strong>{{ checkInTile() }}</strong>
+            <span class="rr-rcal-pop__tile-h">{{ checkInHint() }}</span>
+          </div>
+          <div class="rr-rcal-pop__tile" [class.rr-rcal-pop__tile--active]="activeField() === 'check-out'">
+            <span class="rr-rcal-pop__tile-l">Checkout</span>
+            <strong>{{ checkOutTile() }}</strong>
+            <span class="rr-rcal-pop__tile-h">{{ checkOutHint() }}</span>
+          </div>
+        </div>
+      }
+
+      <app-range-calendar
+        [checkIn]="draft().checkIn"
+        [checkOut]="draft().checkOut"
+        [(month)]="month"
+        [months]="monthCount()"
+        [days]="days()"
+        [minDate]="minDate()"
+        [today]="today()"
+        [minNights]="minNights()"
+        [state]="state()"
+        [readOnly]="readOnly()"
+        [readOnlyMessage]="readOnlyMessage()"
+        [notice]="notice()"
+        [currency]="currency()"
+        [prices]="prices()"
+        (rangeChange)="onRangeChange($event)"
+        (retry)="retry.emit()"
+        (escape)="close()"
+      />
+
+      @if (isSheet()) {
+        <ul class="rr-rcal-legend rr-rcal-legend--two" aria-label="Legend">
+          <ng-container *ngTemplateOutlet="legend" />
+        </ul>
+      }
+
+      @if (!isSheet()) {
+        <div class="rr-rcal-pop__foot">
+          <ng-container *ngTemplateOutlet="summary" />
+          <ul class="rr-rcal-legend" aria-label="Legend">
+            <ng-container *ngTemplateOutlet="legend" />
+          </ul>
+          <ng-container *ngTemplateOutlet="actions" />
+        </div>
+      }
+    </div>
+
+    @if (isSheet()) {
+      <div class="rr-rcal-pop__foot rr-rcal-pop__foot--sheet">
+        <ng-container *ngTemplateOutlet="summary" />
+        <ng-container *ngTemplateOutlet="actions" />
+      </div>
+    }
+  </div>
+}
+
+<ng-template #summary>
+  <div class="rr-rcal-pop__sum">
+    <strong>{{ summaryTitle() }}</strong>
+    <span>{{ summaryDetail() }}</span>
+  </div>
+</ng-template>
+
+<ng-template #actions>
+  <div class="rr-rcal-pop__act">
+    <button
+      type="button"
+      class="rr-rcal-btn rr-rcal-btn--text"
+      [disabled]="readOnly() || (!draft().checkIn && !draft().checkOut)"
+      (click)="clear()"
+    >
+      Clear dates
+    </button>
+    <button type="button" class="rr-rcal-btn rr-rcal-btn--primary" [disabled]="!canApply()" (click)="confirm()">
+      {{ applyLabel() }}
+    </button>
+  </div>
+</ng-template>
+
+<ng-template #legend>
+  <li><i class="rr-rcal-sw rr-rcal-sw--available" aria-hidden="true"></i> Available</li>
+  <li><i class="rr-rcal-sw rr-rcal-sw--endpoint" aria-hidden="true"></i> Check-in / out</li>
+  <li><i class="rr-rcal-sw rr-rcal-sw--stay" aria-hidden="true"></i> Your stay</li>
+  <li><i class="rr-rcal-sw rr-rcal-sw--unavailable" aria-hidden="true"></i> Unavailable</li>
+  <li><i class="rr-rcal-sw rr-rcal-sw--past" aria-hidden="true"></i> Past</li>
+  @if (calendarHasMinStay()) {
+    <li><i class="rr-rcal-sw rr-rcal-sw--min" aria-hidden="true">2+</i> Night minimum</li>
+  }
+</ng-template>

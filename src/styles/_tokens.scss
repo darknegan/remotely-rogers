@@ -42,6 +42,11 @@
   --rr-focus-ring: 0 0 0 3px rgba(176, 138, 74, 0.22);
   --rr-shadow-ruled: 0 14px 36px rgba(62, 44, 34, 0.1);
   --rr-header-h: 78px;
+
+  /* DES-5 calendar: unavailable chip, hatch and the stay band. */
+  --rr-unav: #e4daca;
+  --rr-stay: #e6d3ae;
+  --rr-hatch: repeating-linear-gradient(135deg, rgba(62, 44, 34, 0.3) 0 1.5px, transparent 1.5px 6px);
 }
 
 @media (max-width: 900px) {
