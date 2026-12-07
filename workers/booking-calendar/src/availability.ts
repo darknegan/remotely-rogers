@@ -25,7 +25,11 @@ import {
 import { mapPublicProducts } from './public-product-dto';
 import { assertAdultsAllowed } from './guest-adults';
 import { BOOKINGMOOD_MIN_STAY_FLOOR } from './product-min-stay';
-import { enforceMinimumStayForQuoteWhenVerified, minNightsForCabinAtCheckIn } from './min-stay';
+import {
+  enforceMinimumStayForQuoteWhenVerified,
+  minNightsByArrivalForCabin,
+  minNightsForCabinAtCheckIn,
+} from './min-stay';
 import { HttpError } from './bookingmood-client';
 
 export interface AvailabilityRequest {
@@ -126,6 +130,27 @@ export async function buildAvailabilityResponse(
     }
   }
 
+  // Minimum stay for a check-in on each night, so a stay that starts later in the window is not
+  // held to the rule for the first arrival.
+  const minNightsByArrival = new Map<number, Map<string, number>>();
+  await Promise.all(
+    products.map(async (cabin) => {
+      if (!cabin.productId) {
+        return;
+      }
+      minNightsByArrival.set(
+        cabin.cabinId,
+        await minNightsByArrivalForCabin(
+          client,
+          env,
+          cabin.cabinId,
+          nights.map((night) => toDateKey(night)),
+          minNightsByCabin.get(cabin.cabinId) ?? BOOKINGMOOD_MIN_STAY_FLOOR,
+        ),
+      );
+    }),
+  );
+
   const cabinsWithoutPrice: Array<{ cabinId: number; productId: string }> = [];
   let searchUnmatchedStayAvailableCount = 0;
 
@@ -174,7 +199,7 @@ export async function buildAvailabilityResponse(
       const key = toDateKey(night);
       enrichedDayRates[key] = {
         price: enrichedDayRates[key]?.price ?? nightlyRate,
-        minStay: cabinMinNights,
+        minStay: minNightsByArrival.get(cabin.cabinId)?.get(key) ?? cabinMinNights,
       };
     }
 
