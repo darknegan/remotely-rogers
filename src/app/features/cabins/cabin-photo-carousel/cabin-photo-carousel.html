@@ -1,0 +1,59 @@
+<div
+  class="rr-car"
+  role="region"
+  aria-roledescription="carousel"
+  [attr.aria-label]="label()"
+  tabindex="0"
+  (keydown)="onKeydown($event)"
+  (touchstart)="onTouchStart($event)"
+  (touchend)="onTouchEnd($event)"
+>
+  <div class="rr-car__track" [style.transform]="offset()">
+    @for (photo of photos(); track photo.src; let i = $index) {
+      <div
+        class="rr-car__slide"
+        role="group"
+        aria-roledescription="slide"
+        [attr.aria-label]="i + 1 + ' of ' + count() + ': ' + photo.alt"
+        [attr.aria-hidden]="i === index() ? null : 'true'"
+        [attr.inert]="i === index() ? null : ''"
+      >
+        @if (link(); as target) {
+          <a [routerLink]="target" [tabIndex]="i === index() ? 0 : -1">
+            <img [src]="photo.src" [alt]="photo.alt" [attr.loading]="eager() && i === 0 ? 'eager' : 'lazy'" decoding="async" />
+          </a>
+        } @else {
+          <img [src]="photo.src" [alt]="photo.alt" [attr.loading]="eager() && i === 0 ? 'eager' : 'lazy'" decoding="async" />
+        }
+      </div>
+    }
+  </div>
+
+  @if (tag() || available()) {
+    <div class="rr-car__tags">
+      @if (tag(); as text) {
+        <span class="rr-car__tag">{{ text }}</span>
+      }
+      @if (available()) {
+        <span class="rr-car__tag rr-car__tag--ok">Available</span>
+      }
+    </div>
+  }
+
+  @if (count() > 1) {
+    <button type="button" class="rr-car__btn rr-car__btn--prev" aria-label="Previous photo" (click)="go(-1)">
+      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M10 3 5 8l5 5" /></svg>
+    </button>
+    <button type="button" class="rr-car__btn rr-car__btn--next" aria-label="Next photo" (click)="go(1)">
+      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="m6 3 5 5-5 5" /></svg>
+    </button>
+    <div class="rr-car__ind">
+      <span class="rr-car__dots" aria-hidden="true">
+        @for (photo of photos(); track photo.src; let i = $index) {
+          <i [class.rr-car__dot--on]="i === index()"></i>
+        }
+      </span>
+      <span aria-live="polite">{{ index() + 1 }} / {{ count() }}</span>
+    </div>
+  }
+</div>

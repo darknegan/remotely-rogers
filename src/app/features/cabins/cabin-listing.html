@@ -1,59 +1,67 @@
-<div class="rr-cabins-v2">
-  <header class="rr-cabins-v2__hero">
-    <img src="/media/cabins/10.jpg" alt="The A-frames on the hill" class="rr-cabins-v2__hero-img" />
-    <div class="rr-cabins-v2__hero-shade" aria-hidden="true"></div>
-    <div class="rr-cabins-v2__hero-copy">
-      <h1>Book Your Stay</h1>
-      <p class="rr-cabins-v2__hero-meta">
-        <span>Six cabins</span>
-        <span class="rr-cabins-v2__dot" aria-hidden="true"></span>
-        <span>One property</span>
-        <span class="rr-cabins-v2__dot" aria-hidden="true"></span>
-        <span>70 private acres</span>
-      </p>
+<div class="rr-cl">
+  <header class="rr-cl-hero">
+    <img
+      src="/media/cabins/10.jpg"
+      alt="The A-frames on the hill"
+      class="rr-cl-hero__img"
+      fetchpriority="high"
+    />
+    <div class="rr-cl-hero__copy">
+      <p class="rr-cl-eyebrow rr-cl-eyebrow--light">Rogers, Arkansas · 70 private acres</p>
+      <h1>Six A-frames, one hill.</h1>
+      <p class="rr-cl-hero__lede">Each faces the trees through a full wall of glass — so the seasons are the view.</p>
     </div>
   </header>
 
-  <form class="rr-cabins-v2__bar" (ngSubmit)="updateAvailability()">
-    <label class="rr-cabins-v2__bar-cell">
-      <span class="rr-cabins-v2__bar-label">Check-in · 3:00 PM</span>
-      <p-datepicker
-        [ngModel]="search.checkIn()"
-        (ngModelChange)="search.setCheckIn($event)"
-        name="checkIn"
-        [minDate]="search.minDate"
-        dateFormat="M d, yy"
-        [showIcon]="false"
-        appendTo="body"
-        inputId="cabins-check-in"
+  <div class="rr-cl-wrap">
+    <form class="rr-cl-search" (ngSubmit)="updateAvailability()" aria-label="Search availability">
+      <button
+        type="button"
+        class="rr-cl-field"
+        [class.rr-cl-field--active]="activeCalendarField() === 'check-in'"
+        aria-haspopup="dialog"
+        data-rcal-trigger
+        [attr.aria-expanded]="calendarOpen() && activeCalendarField() === 'check-in'"
+        (click)="openCalendar('check-in')"
       >
-        <ng-template pTemplate="inputicon"></ng-template>
-      </p-datepicker>
-      <span class="rr-cabins-v2__bar-value">{{ formatBarDate(search.checkIn()) }}</span>
-    </label>
-    <label class="rr-cabins-v2__bar-cell">
-      <span class="rr-cabins-v2__bar-label">Check-out · 11:00 AM</span>
-      <p-datepicker
-        [ngModel]="search.checkOut()"
-        (ngModelChange)="search.setCheckOut($event)"
-        name="checkOut"
-        [minDate]="search.checkIn() ?? search.minDate"
-        dateFormat="M d, yy"
-        [showIcon]="false"
-        appendTo="body"
-        inputId="cabins-check-out"
-      >
-        <ng-template pTemplate="inputicon"></ng-template>
-      </p-datepicker>
-      <span class="rr-cabins-v2__bar-value">{{ formatBarDate(search.checkOut()) }}</span>
-    </label>
-    <div class="rr-cabins-v2__bar-cell rr-cabins-v2__bar-cell--guests">
-      <button type="button" class="rr-cabins-v2__guest-trigger" (click)="guests.toggle($event)">
-        <span>
-          <span class="rr-cabins-v2__bar-label">Guests</span>
-          <span class="rr-cabins-v2__bar-value">{{ guestSummary() }}</span>
+        <span class="rr-cl-field__label">Check-in <em>· 3:00 PM</em></span>
+        <span class="rr-cl-field__value" [class.rr-cl-field__value--empty]="!shownCheckIn()">
+          @if (shownCheckIn(); as date) {
+            <span class="rr-cl-field__wd">{{ barWeekday(date) }}, </span>{{ barDate(date) }}
+          } @else {
+            Add date
+          }
         </span>
-        <span class="rr-cabins-v2__chevron" aria-hidden="true">▾</span>
+      </button>
+      <button
+        type="button"
+        class="rr-cl-field"
+        [class.rr-cl-field--active]="activeCalendarField() === 'check-out'"
+        aria-haspopup="dialog"
+        data-rcal-trigger
+        [attr.aria-expanded]="calendarOpen() && activeCalendarField() === 'check-out'"
+        (click)="openCalendar('check-out')"
+      >
+        <span class="rr-cl-field__label">Check-out <em>· 11:00 AM</em></span>
+        <span class="rr-cl-field__value" [class.rr-cl-field__value--empty]="!shownCheckOut()">
+          @if (shownCheckOut(); as date) {
+            <span class="rr-cl-field__wd">{{ barWeekday(date) }}, </span>{{ barDate(date) }}
+          } @else {
+            Add date
+          }
+        </span>
+      </button>
+      <button
+        type="button"
+        class="rr-cl-field rr-cl-field--guests"
+        aria-haspopup="dialog"
+        (click)="openGuests(guests, $event)"
+      >
+        <span class="rr-cl-field__label">Guests</span>
+        <span class="rr-cl-field__value">{{ guestSummary() }}</span>
+        <svg class="rr-cl-field__chev" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
+          <path d="m4 6 4 4 4-4" />
+        </svg>
       </button>
       <p-popover #guests>
         <div class="rr-guest-pop">
@@ -109,161 +117,235 @@
           <p-button type="button" label="Reset" [text]="true" (onClick)="search.resetGuests()" />
         </div>
       </p-popover>
-    </div>
-    <button
-      type="submit"
-      class="rr-cabins-v2__bar-submit"
-      [disabled]="!search.canSearch() || store.loading()"
-    >
-      Update availability
-    </button>
-    @if (search.checkIn() && search.checkOut() && search.dateError(); as error) {
-      <p class="rr-cabins-v2__bar-error">{{ error }}</p>
-    }
-  </form>
+      <button type="submit" class="rr-cl-btn rr-cl-btn--primary rr-cl-search__submit" [disabled]="!search.canSearch() || store.loading()">
+        Update availability
+      </button>
 
-  @if (store.showEmptyState()) {
-    <section class="rr-cabins-v2__empty">
+      <app-range-calendar-overlay
+        [(open)]="calendarOpen"
+        [field]="calendarField()"
+        [checkIn]="search.checkIn()"
+        [checkOut]="search.checkOut()"
+        [days]="pickerDays()"
+        [minDate]="search.minDate"
+        prices="hidden"
+        placement="below-start"
+        (draftChange)="onDraftChange($event)"
+        (apply)="applyDates($event)"
+      />
+    </form>
+    <p class="rr-cl-search__help">Up to 4 guests per cabin. One pet, arranged first.</p>
+    @if (search.checkIn() && search.checkOut() && search.dateError(); as error) {
+      <p class="rr-cl-search__error" role="alert">{{ error }}</p>
+    }
+
+    <dl class="rr-cl-facts">
+      <div class="rr-cl-fact"><dt>Private acres</dt><dd>70</dd></div>
+      <div class="rr-cl-fact"><dt>A-frame cabins</dt><dd>6</dd></div>
+      <div class="rr-cl-fact"><dt>Guests per cabin</dt><dd>4</dd></div>
+      <div class="rr-cl-fact"><dt>Pet welcome, arranged first</dt><dd>1</dd></div>
+    </dl>
+
+    <section class="rr-cl-ask" aria-labelledby="rr-cl-ask-title">
       <div>
-        <p class="rr-kicker">No availability</p>
+        <p class="rr-cl-eyebrow">Planning your stay</p>
+        <h2 id="rr-cl-ask-title">Want to see what’s open — or book more than one cabin?</h2>
+      </div>
+      <div class="rr-cl-ask__opts">
+        <div class="rr-cl-ask__opt">
+          <h3>View availability</h3>
+          <p>Choose your dates and guests in the search above and we’ll show which cabins are open for your stay.</p>
+        </div>
+        <div class="rr-cl-ask__opt">
+          <h3>Book multiple cabins</h3>
+          <p>Traveling with friends or extended family? Book multiple cabins to have separate spaces while enjoying time together.</p>
+        </div>
+      </div>
+      <div class="rr-cl-ask__act">
+        <a class="rr-cl-btn rr-cl-btn--primary" href="#group" data-scroll-to-group (click)="scrollToGroup($event)">
+          View availability &amp; book multiple cabins
+          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M8 2v11M3.5 8.5 8 13l4.5-4.5" /></svg>
+        </a>
+        <span class="rr-cl-ask__note">Pick a start date, click nights on each cabin’s row, pay for all of them in one checkout.</span>
+      </div>
+    </section>
+
+    @if (store.showEmptyState()) {
+      <section class="rr-cl-empty">
+        <p class="rr-cl-eyebrow">No availability</p>
         <h2>Try different dates</h2>
-        <p class="rr-lede">
+        <p>
           None of the cabins are open for that stay. Shift your dates, clear filters, or browse open nights on the
           multi-cabin calendar below.
         </p>
-        <div class="rr-cabins-v2__empty-actions">
-          <button type="button" class="rr-btn" (click)="store.resetDates()">Try different dates</button>
-          <a class="rr-btn rr-btn--ghost" href="#group">View multi-cabin calendar</a>
+        <div class="rr-cl-empty__actions">
+          <button type="button" class="rr-cl-btn rr-cl-btn--primary" (click)="store.resetDates()">Try different dates</button>
+          <a class="rr-cl-btn rr-cl-btn--ghost" href="#group" (click)="scrollToGroup($event)">View multi-cabin calendar</a>
+        </div>
+      </section>
+    } @else {
+      <div class="rr-cl-toolbar">
+        <div class="rr-cl-toolbar__l">
+          <p class="rr-cl-eyebrow">{{ toolbarEyebrow() }}</p>
+          <p class="rr-cl-toolbar__count" aria-live="polite">
+            {{ store.availableCount() }} of {{ store.totalCabins }} cabins available
+          </p>
+        </div>
+        <div class="rr-cl-toolbar__r">
+          <label class="rr-cl-sort">
+            <span class="rr-cl-sort__label">Sort</span>
+            <select name="sort" [value]="store.sort()" (change)="setSort($any($event.target).value)">
+              @for (option of sortOptions; track option.value) {
+                <option [value]="option.value" [selected]="store.sort() === option.value">{{ option.label }}</option>
+              }
+            </select>
+            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="m4 6 4 4 4-4" /></svg>
+          </label>
+          <button type="button" class="rr-cl-btn rr-cl-btn--text" (click)="store.filtersOpen.set(true)">More filters</button>
         </div>
       </div>
-    </section>
-  } @else {
-    <section class="rr-cabins-v2__results-head">
-      <div>
-        <p class="rr-cabins-v2__results-kicker">{{ resultsEyebrow() }}</p>
-        <h2 class="rr-cabins-v2__results-title">{{ resultsTitle() }}</h2>
-      </div>
-      <div class="rr-cabins-v2__results-tools">
-        <span class="rr-cabins-v2__count">
-          <strong>{{ store.availableCount() }}</strong>
-          of {{ store.totalCabins }} cabins available
-        </span>
-        <label class="rr-cabins-v2__sort">
-          <span class="rr-cabins-v2__sort-label">Price:</span>
-          <p-select
-            [options]="sortOptions"
-            optionLabel="label"
-            optionValue="value"
-            [ngModel]="store.sort()"
-            (ngModelChange)="store.sort.set($event)"
-            name="sort"
-          />
-        </label>
-        <button type="button" class="rr-cabins-v2__filters" (click)="store.filtersOpen.set(true)">
-          More filters
-        </button>
-      </div>
-    </section>
 
-    <section class="rr-cabins-v2__grid" aria-label="Available cabins">
-      @for (row of store.availableRows(); track row.cabin.slug) {
-        <article class="rr-cabins-v2__card">
-          <a class="rr-cabins-v2__card-media" [routerLink]="['/cabins', row.cabin.slug]">
-            <img [src]="row.cabin.imageUrl" [alt]="row.cabin.name" />
-            @if (showAvailabilityBadge()) {
-              <span class="rr-cabins-v2__badge">Available</span>
-            }
-          </a>
-          <div class="rr-cabins-v2__card-body">
-            <a class="rr-cabins-v2__card-title" [routerLink]="['/cabins', row.cabin.slug]">{{ row.cabin.name }}</a>
-            <p class="rr-cabins-v2__card-meta">
-              <span>{{ row.cabin.guests }} guests</span>
-              <span aria-hidden="true">·</span>
-              <span>{{ row.cabin.bedrooms }} bedrooms</span>
-              <span aria-hidden="true">·</span>
-              <span>{{ row.cabin.beds }} beds</span>
-              <span aria-hidden="true">·</span>
-              <span>{{ row.cabin.baths }} bath</span>
-            </p>
-            <div class="rr-cabins-v2__card-foot">
-              <div>
-                <p class="rr-cabins-v2__price">
-                  from <strong>${{ nightlyFrom(row) | number: '1.0-0' }}</strong> / night
-                </p>
-                @if (stayTotal(row); as total) {
-                  <p class="rr-cabins-v2__total">${{ total | number: '1.0-0' }} total for {{ store.nightCount() }} nights</p>
+      <section class="rr-cl-rows" aria-label="Cabins">
+        @for (row of rows(); track row.cabin.slug; let i = $index) {
+          <article
+            class="rr-cl-row"
+            [class.rr-cl-row--rev]="i % 2 === 1"
+            [class.rr-cl-row--panel]="i % 3 === 0"
+            [attr.aria-labelledby]="'rr-cl-row-' + row.cabin.id"
+          >
+            <app-cabin-photo-carousel
+              class="rr-cl-row__media"
+              [photos]="photos(row.cabin)"
+              [label]="row.cabin.name + ' photos'"
+              [link]="['/cabins', row.cabin.slug]"
+              [tag]="'Cabin ' + cabinNumber(row.cabin) + ' of ' + totalLabel"
+              [available]="searched()"
+              [eager]="i === 0"
+            />
+            <div class="rr-cl-row__body">
+              <p class="rr-cl-eyebrow">Cabin {{ cabinNumber(row.cabin) }}</p>
+              <h3 [id]="'rr-cl-row-' + row.cabin.id">
+                <a [routerLink]="['/cabins', row.cabin.slug]" [queryParams]="cabinQuery()">{{ row.cabin.name }}</a>
+              </h3>
+              <p class="rr-cl-row__facts">
+                {{ row.cabin.guests }} guests · {{ row.cabin.bedrooms }} bedrooms · {{ row.cabin.beds }} beds ·
+                {{ row.cabin.baths }} bath
+              </p>
+              <ul class="rr-cl-chips" aria-label="Amenities">
+                @for (chip of chips(row.cabin); track chip.key) {
+                  <li class="rr-cl-chip">
+                    <svg viewBox="0 0 16 16" aria-hidden="true">
+                      @switch (chip.key) {
+                        @case ('wifi') {
+                          <path d="M2 6.5a9 9 0 0 1 12 0M4.3 9a5.6 5.6 0 0 1 7.4 0M6.6 11.4a2.2 2.2 0 0 1 2.8 0" /><circle cx="8" cy="13.4" r=".6" />
+                        }
+                        @case ('fireplace') {
+                          <path d="M8 14c2.4 0 4-1.6 4-3.8C12 7.4 9.4 6 8.8 2.5 6.8 4 4 6.6 4 10.2 4 12.4 5.6 14 8 14Z" />
+                        }
+                        @case ('workspace') {
+                          <path d="M3 4.5h10v6.5H3zM1.5 13h13" />
+                        }
+                        @case ('parking') {
+                          <path d="M3 2.5h10v11H3zM6.5 11V5h2.3a1.8 1.8 0 0 1 0 3.6H6.5" />
+                        }
+                        @default {
+                          <path d="M5 7.5a1.3 1.3 0 1 0 0-2.6 1.3 1.3 0 0 0 0 2.6ZM11 7.5a1.3 1.3 0 1 0 0-2.6 1.3 1.3 0 0 0 0 2.6ZM8 5.4a1.3 1.3 0 1 0 0-2.6 1.3 1.3 0 0 0 0 2.6ZM8 8.5c-2 0-3.5 2.6-3.5 3.8 0 .9.8 1.2 1.6 1.2.8 0 1.2-.4 1.9-.4s1.1.4 1.9.4c.8 0 1.6-.3 1.6-1.2 0-1.2-1.5-3.8-3.5-3.8Z" />
+                        }
+                      }
+                    </svg>
+                    {{ chip.label }}
+                  </li>
                 }
+              </ul>
+              <div class="rr-cl-price">
+                <div>
+                  @if (nightlyFrom(row); as rate) {
+                    <span class="rr-cl-price__from">From</span>
+                    <span class="rr-cl-price__amt">${{ rate | number: '1.0-0' }}</span>
+                    <span class="rr-cl-price__unit"> / night</span>
+                  } @else {
+                    <span class="rr-cl-price__unit">Rates shown when you view the cabin</span>
+                  }
+                  @if (stayTotal(row); as total) {
+                    <p class="rr-cl-price__total">${{ total | number: '1.0-0' }} total for {{ nightsLabel(store.nightCount()) }}</p>
+                  }
+                </div>
+                <a class="rr-cl-btn rr-cl-btn--primary" [routerLink]="['/cabins', row.cabin.slug]" [queryParams]="cabinQuery()">
+                  View cabin <span aria-hidden="true">→</span>
+                  <span class="rr-visually-hidden">: {{ row.cabin.name }}</span>
+                </a>
               </div>
-              <a class="rr-cabins-v2__book" [routerLink]="['/cabins', row.cabin.slug]">Book this cabin</a>
             </div>
-          </div>
-        </article>
-      }
-    </section>
-  }
+          </article>
+        }
+      </section>
+    }
 
-  @if (showBookedStrip()) {
-    <aside class="rr-cabins-v2__booked" aria-label="Cabins booked for these nights">
-      <span class="rr-cabins-v2__booked-label">Booked these nights</span>
-      <div class="rr-cabins-v2__booked-list" tabindex="0" aria-label="Booked cabins — scroll horizontally for more">
-        <div class="rr-cabins-v2__booked-track">
+    @if (showBookedStrip()) {
+      <aside class="rr-cl-booked" aria-label="Cabins booked for these nights">
+        <p class="rr-cl-eyebrow">Booked these nights</p>
+        <ul class="rr-cl-booked__list">
           @for (row of bookedRows(); track row.cabin.id) {
-            <a class="rr-cabins-v2__booked-item" [routerLink]="['/cabins', row.cabin.slug]">
-              <img [src]="row.cabin.imageUrl" [alt]="row.cabin.name" width="52" height="40" />
-              <span class="rr-cabins-v2__booked-copy">
-                <span class="rr-cabins-v2__booked-name">{{ row.cabin.name }}</span>
-                <span class="rr-cabins-v2__booked-next">{{ nextOpenLabel(row.cabin.id) }}</span>
-              </span>
-            </a>
+            <li>
+              <a class="rr-cl-booked__item" [routerLink]="['/cabins', row.cabin.slug]">
+                <img [src]="row.cabin.imageUrl" alt="" width="52" height="40" loading="lazy" />
+                <span>
+                  <span class="rr-cl-booked__name">{{ row.cabin.name }}</span>
+                  <span class="rr-cl-booked__next">{{ nextOpenLabel(row.cabin.id) }}</span>
+                </span>
+              </a>
+            </li>
           }
-        </div>
-      </div>
-      <a class="rr-cabins-v2__booked-jump" href="#group">See open nights ↓</a>
-    </aside>
-  }
+        </ul>
+        <a class="rr-cl-booked__jump" href="#group" (click)="scrollToGroup($event)">See open nights ↓</a>
+      </aside>
+    }
+  </div>
 
-  <section id="group" class="rr-cabins-v2__group" aria-label="Multi-cabin booking">
-    <div class="rr-cabins-v2__group-intro">
-      <div class="rr-cabins-v2__group-copy">
-        <p class="rr-cabins-v2__results-kicker">All six cabins · multi-cabin booking</p>
-        <h2 class="rr-cabins-v2__group-title">Book one cabin, or several on one calendar.</h2>
+  <section id="group" class="rr-cl-group" tabindex="-1" aria-labelledby="rr-cl-group-title">
+    <div class="rr-cl-wrap">
+      <div class="rr-cl-group__top">
+        <div>
+          <p class="rr-cl-eyebrow rr-cl-eyebrow--light">Traveling with friends or family?</p>
+          <h2 id="rr-cl-group-title">Book one cabin, or several on one calendar.</h2>
+        </div>
+        <p>Book multiple cabins to have separate spaces while enjoying time together.</p>
       </div>
-      <ol class="rr-cabins-v2__group-steps">
-        <li>
-          <span class="rr-cabins-v2__step-num" aria-hidden="true">1</span>
-          <p>Pick a start date and guests per cabin</p>
-        </li>
-        <li>
-          <span class="rr-cabins-v2__step-num" aria-hidden="true">2</span>
-          <p>Click nights on each cabin's row</p>
-        </li>
-        <li>
-          <span class="rr-cabins-v2__step-num" aria-hidden="true">3</span>
-          <p>Pay for all of them in one checkout</p>
-        </li>
+      <ol class="rr-cl-steps">
+        <li><b aria-hidden="true">1</b> Pick a start date and guests per cabin</li>
+        <li><b aria-hidden="true">2</b> Click nights on each cabin’s row</li>
+        <li><b aria-hidden="true">3</b> Pay for all of them in one checkout</li>
       </ol>
-    </div>
-    <div class="rr-cabins-v2__group-calendar-slot" aria-label="Multi-cabin calendar">
-      <app-group-booking-shell [embeddedInCabins]="true" />
+      <div class="rr-cl-group__calendar" aria-label="Multi-cabin calendar" role="region">
+        <app-group-booking-shell [embeddedInCabins]="true" />
+      </div>
     </div>
   </section>
 
-  <section class="rr-cabins-v2__location">
-    <div class="rr-cabins-v2__location-copy">
-      <p class="rr-cabins-v2__results-kicker">Where you'll be</p>
-      <h2>All six cabins share one hill on Lindy Lane.</h2>
-      <p class="rr-lede">
-        Each cabin has its own entrance and parking. Two friendly free-range GSP dogs live on site.
-      </p>
-      <address class="rr-cabins-v2__address">
+  <section class="rr-cl-wrap rr-cl-loc" aria-labelledby="rr-cl-loc-title">
+    <div class="rr-cl-loc__copy">
+      <p class="rr-cl-eyebrow">Where you’ll be</p>
+      <h2 id="rr-cl-loc-title">All six cabins share one hill on Lindy Lane.</h2>
+      <p class="rr-cl-loc__lede">Each cabin has its own entrance and parking. Two friendly free-range GSP dogs live on site.</p>
+      <address class="rr-cl-loc__addr">
         11611–11601 Lindy Lane<br />
         Rogers, AR 72756<br />
-        <a [href]="mapDirections" target="_blank" rel="noopener noreferrer">Get directions</a>
+        <a [href]="mapDirections" target="_blank" rel="noopener noreferrer">Get directions →</a>
       </address>
     </div>
-    <div class="rr-cabins-v2__location-map">
+    <div class="rr-cl-loc__map">
       <app-map-embed />
     </div>
+  </section>
+
+  <section class="rr-cl-wrap rr-cl-near" aria-labelledby="rr-cl-near-title">
+    <p class="rr-cl-eyebrow" id="rr-cl-near-title">Nearby</p>
+    <ul>
+      <li>Beaver Lake</li>
+      <li>Crystal Bridges</li>
+      <li>Local MTB trails</li>
+    </ul>
+    <p class="rr-cl-near__note">Minutes from Bentonville trails and downtown Rogers.</p>
   </section>
 </div>
 
