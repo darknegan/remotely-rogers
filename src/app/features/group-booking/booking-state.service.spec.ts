@@ -222,6 +222,29 @@ describe('BookingStateService booking write policy', () => {
     expect(service.selectionError()).toContain('Minimum stay');
   });
 
+  it('legacy grid Dec 7 then Dec 8 stays a 1-night stay (second click is check-out)', () => {
+    const quote = sampleQuote(1);
+    quote.minNights = 1;
+    quote.days = {
+      '2026-12-07': 'available',
+      '2026-12-08': 'available',
+    };
+    service.availabilityMap.set({ 1: quote });
+
+    service.selectCell(1, parseDateKey('2026-12-07'));
+    expect(toDateKey(service.getCabinSelection(1)!.departure)).toBe('2026-12-08');
+    expect(service.cartItems()[0].nights).toBe(1);
+
+    service.selectCell(1, parseDateKey('2026-12-08'));
+    const selection = service.getCabinSelection(1);
+    expect(toDateKey(selection!.arrival)).toBe('2026-12-07');
+    expect(toDateKey(selection!.departure)).toBe('2026-12-08');
+    expect(service.cartItems()[0].nights).toBe(1);
+    expect(formatDateRangeLabel(selection!.arrival, selection!.departure)).toBe(
+      'Dec 7 (1 night)',
+    );
+  });
+
   it('legacy grid Dec 7 then Dec 9 completes a 2-night stay', () => {
     const quote = sampleQuote(1);
     quote.minNights = 1;
@@ -235,14 +258,143 @@ describe('BookingStateService booking write policy', () => {
     service.selectCell(1, parseDateKey('2026-12-07'));
     expect(toDateKey(service.getCabinSelection(1)!.departure)).toBe('2026-12-08');
 
-    service.selectCell(1, parseDateKey('2026-12-08'));
+    service.selectCell(1, parseDateKey('2026-12-09'));
     const selection = service.getCabinSelection(1);
     expect(selection).toBeDefined();
     expect(toDateKey(selection!.arrival)).toBe('2026-12-07');
     expect(toDateKey(selection!.departure)).toBe('2026-12-09');
+    expect(service.cartItems()[0].nights).toBe(2);
     expect(formatDateRangeLabel(selection!.arrival, selection!.departure)).toBe(
       'Dec 7 – Dec 9 (2 nights)',
     );
+  });
+
+  it('prices a 4-calendar-day selection (check-in D, check-out D+3) as 3 nights', () => {
+    const quote = sampleQuote(1);
+    quote.minNights = 1;
+    quote.nightlyRate = 120;
+    quote.cleaningFee = 0;
+    quote.days = {
+      '2026-12-10': 'available',
+      '2026-12-11': 'available',
+      '2026-12-12': 'available',
+      '2026-12-13': 'available',
+    };
+    service.availabilityMap.set({ 1: quote });
+
+    service.selectCell(1, parseDateKey('2026-12-10'));
+    service.selectCell(1, parseDateKey('2026-12-13'));
+
+    const selection = service.getCabinSelection(1);
+    expect(toDateKey(selection!.arrival)).toBe('2026-12-10');
+    expect(toDateKey(selection!.departure)).toBe('2026-12-13');
+    expect(service.cartItems()[0].nights).toBe(3);
+    expect(service.cartItems()[0].totalPrice).toBe(360);
+    expect(formatDateRangeLabel(selection!.arrival, selection!.departure)).toBe(
+      'Dec 10 – Dec 13 (3 nights)',
+    );
+  });
+
+  it('prices a backward 4-calendar-day selection (Dec 13 then Dec 10) as 3 nights', () => {
+    const quote = sampleQuote(1);
+    quote.minNights = 1;
+    quote.nightlyRate = 120;
+    quote.cleaningFee = 0;
+    quote.days = {
+      '2026-12-10': 'available',
+      '2026-12-11': 'available',
+      '2026-12-12': 'available',
+      '2026-12-13': 'available',
+    };
+    service.availabilityMap.set({ 1: quote });
+
+    service.selectCell(1, parseDateKey('2026-12-13'));
+    expect(toDateKey(service.getCabinSelection(1)!.arrival)).toBe('2026-12-13');
+    expect(toDateKey(service.getCabinSelection(1)!.departure)).toBe('2026-12-14');
+
+    service.selectCell(1, parseDateKey('2026-12-10'));
+
+    const selection = service.getCabinSelection(1);
+    expect(toDateKey(selection!.arrival)).toBe('2026-12-10');
+    expect(toDateKey(selection!.departure)).toBe('2026-12-13');
+    expect(service.cartItems()[0].nights).toBe(3);
+    expect(service.cartItems()[0].totalPrice).toBe(360);
+    expect(formatDateRangeLabel(selection!.arrival, selection!.departure)).toBe(
+      'Dec 10 – Dec 13 (3 nights)',
+    );
+  });
+
+  it('extends a completed stay by one night when the next check-out day is clicked', () => {
+    const quote = sampleQuote(1);
+    quote.minNights = 1;
+    quote.nightlyRate = 120;
+    quote.cleaningFee = 0;
+    quote.days = {
+      '2026-12-10': 'available',
+      '2026-12-11': 'available',
+      '2026-12-12': 'available',
+      '2026-12-13': 'available',
+      '2026-12-14': 'available',
+    };
+    service.availabilityMap.set({ 1: quote });
+
+    service.selectCell(1, parseDateKey('2026-12-10'));
+    service.selectCell(1, parseDateKey('2026-12-13'));
+    expect(toDateKey(service.getCabinSelection(1)!.departure)).toBe('2026-12-13');
+    expect(service.cartItems()[0].nights).toBe(3);
+
+    service.selectCell(1, parseDateKey('2026-12-14'));
+
+    const selection = service.getCabinSelection(1);
+    expect(toDateKey(selection!.arrival)).toBe('2026-12-10');
+    expect(toDateKey(selection!.departure)).toBe('2026-12-14');
+    expect(service.cartItems()[0].nights).toBe(4);
+    expect(service.cartItems()[0].totalPrice).toBe(480);
+    expect(formatDateRangeLabel(selection!.arrival, selection!.departure)).toBe(
+      'Dec 10 – Dec 14 (4 nights)',
+    );
+  });
+
+  it('keeps a backward two-click on cabin 1 after a first click on cabin 2', () => {
+    const days: CabinAvailability['days'] = {
+      '2026-12-10': 'available',
+      '2026-12-11': 'available',
+      '2026-12-12': 'available',
+      '2026-12-13': 'available',
+    };
+    const quote1 = sampleQuote(1);
+    quote1.minNights = 1;
+    quote1.nightlyRate = 120;
+    quote1.cleaningFee = 0;
+    quote1.days = { ...days };
+    const quote2 = sampleQuote(2);
+    quote2.minNights = 1;
+    quote2.nightlyRate = 120;
+    quote2.cleaningFee = 0;
+    quote2.days = { ...days };
+    service.availabilityMap.set({ 1: quote1, 2: quote2 });
+
+    service.selectCell(1, parseDateKey('2026-12-13'));
+    service.selectCell(2, parseDateKey('2026-12-13'));
+    expect(toDateKey(service.getCabinSelection(2)!.arrival)).toBe('2026-12-13');
+    expect(toDateKey(service.getCabinSelection(2)!.departure)).toBe('2026-12-14');
+
+    service.selectCell(1, parseDateKey('2026-12-10'));
+
+    const cabin1 = service.getCabinSelection(1);
+    expect(toDateKey(cabin1!.arrival)).toBe('2026-12-10');
+    expect(toDateKey(cabin1!.departure)).toBe('2026-12-13');
+    const item1 = service.cartItems().find((item) => item.cabin.id === 1);
+    expect(item1?.nights).toBe(3);
+    expect(item1?.totalPrice).toBe(360);
+    expect(formatDateRangeLabel(cabin1!.arrival, cabin1!.departure)).toBe(
+      'Dec 10 – Dec 13 (3 nights)',
+    );
+
+    const cabin2 = service.getCabinSelection(2);
+    expect(toDateKey(cabin2!.arrival)).toBe('2026-12-13');
+    expect(toDateKey(cabin2!.departure)).toBe('2026-12-14');
+    expect(service.cartItems().find((item) => item.cabin.id === 2)?.nights).toBe(1);
   });
 
   it('drops hydrated cart lines shorter than the minimum stay', () => {
