@@ -309,14 +309,25 @@ describe('CabinListing (DES-5 editorial page)', () => {
   });
 
   describe('unpriced stays', () => {
-    it('never shows "From $0 / night": a 0 quote falls back to the catalog rate', () => {
+    it('never shows "From $0 / night": after a search a 0 quote shows the no-rate copy, not the catalog price', () => {
       unpricedCabin = 2;
       search(3);
       const text = root.querySelector('.rr-cl-results, main, .rr-cl')!.textContent ?? '';
       expect(text).not.toMatch(/\$0\b/);
       const row = [...root.querySelectorAll('.rr-cl-row')].find((r) => r.textContent?.includes('Dogwood Den'))!;
-      expect(row.querySelector('.rr-cl-price__amt')?.textContent).toMatch(/\$[1-9]\d+/);
+      expect(row.querySelector('.rr-cl-price__amt')).toBeNull();
+      expect(row.querySelector('.rr-cl-price__from')).toBeNull();
+      expect(row.textContent).toContain('Rates shown when you view the cabin');
       expect(row.querySelector('.rr-cl-price__total')).toBeNull();
+      // The other cabins still show their live quote.
+      const priced = [...root.querySelectorAll('.rr-cl-row')].filter((r) => r.querySelector('.rr-cl-price__amt'));
+      expect(priced.length).toBe(rowNames().length - 1);
+    });
+
+    it('before a search, an unpriced cabin falls back to the catalog "From" rate', () => {
+      const row = [...root.querySelectorAll('.rr-cl-row')].find((r) => r.textContent?.includes('Dogwood Den'))!;
+      expect(row.querySelector('.rr-cl-price__from')?.textContent).toContain('From');
+      expect(row.querySelector('.rr-cl-price__amt')?.textContent).toMatch(/\$[1-9]\d+/);
     });
 
     it('treats 0 / missing / NaN as unpriced when there is no catalog rate either', () => {
@@ -327,6 +338,17 @@ describe('CabinListing (DES-5 editorial page)', () => {
       expect(cmp.nightlyFrom(row(Number.NaN, 0))).toBeNull();
       expect(cmp.nightlyFrom(row(undefined, 0))).toBeNull();
       expect(cmp.nightlyFrom(row(0, 132))).toBe(132);
+      expect(cmp.nightlyFrom(row(150, 132))).toBe(150);
+    });
+
+    it('after a search an unusable live quote is null even when the catalog has a rate', () => {
+      search(3);
+      const cmp = fixture.componentInstance;
+      const row = (quoteRate: number | undefined, catalog: number) =>
+        ({ cabin: { nightlyFrom: catalog }, quote: quoteRate === undefined ? null : { nightlyRate: quoteRate } }) as never;
+      expect(cmp.nightlyFrom(row(0, 132))).toBeNull();
+      expect(cmp.nightlyFrom(row(Number.NaN, 132))).toBeNull();
+      expect(cmp.nightlyFrom(row(undefined, 132))).toBeNull();
       expect(cmp.nightlyFrom(row(150, 132))).toBe(150);
     });
 

@@ -64,12 +64,51 @@ export function resolveOpener(doc: Document, tracker: OpenerTracker | null): HTM
   return active instanceof HTMLElement && active !== doc.body ? active : null;
 }
 
-/** Locks page scroll (works on iOS Safari). Returns a function that unlocks and restores the offset. */
+interface ScrollLock {
+  count: number;
+  unlock: () => void;
+}
+
+/** One scroll lock per document: overlapping modals share it (see `lockBodyScroll`). */
+const scrollLocks = new WeakMap<Document, ScrollLock>();
+
+/**
+ * Locks page scroll (works on iOS Safari). Returns a function that releases this caller's lock.
+ *
+ * Locks are reference-counted per document: when modals overlap (a dialog opened over the date
+ * sheet, or the other way round) the body is locked once, and only the last release restores
+ * the previous body styles and the scroll offset, whatever order they are released in. Each
+ * returned function is safe to call more than once.
+ */
 export function lockBodyScroll(doc: Document): () => void {
   const body = doc.body;
   if (!body) {
     return () => undefined;
   }
+  let lock = scrollLocks.get(doc);
+  if (!lock) {
+    lock = { count: 0, unlock: applyBodyScrollLock(doc, body) };
+    scrollLocks.set(doc, lock);
+  }
+  lock.count++;
+  const held = lock;
+  let released = false;
+  return () => {
+    if (released) {
+      return;
+    }
+    released = true;
+    held.count--;
+    if (held.count === 0) {
+      held.unlock();
+      if (scrollLocks.get(doc) === held) {
+        scrollLocks.delete(doc);
+      }
+    }
+  };
+}
+
+function applyBodyScrollLock(doc: Document, body: HTMLElement): () => void {
   const view = doc.defaultView;
   const scrolling = doc.scrollingElement ?? doc.documentElement;
   const scrollY = view?.scrollY ?? scrolling?.scrollTop ?? 0;
@@ -87,12 +126,7 @@ export function lockBodyScroll(doc: Document): () => void {
   body.style.left = '0';
   body.style.right = '0';
   body.style.width = '100%';
-  let released = false;
   return () => {
-    if (released) {
-      return;
-    }
-    released = true;
     body.style.overflow = saved.overflow;
     body.style.position = saved.position;
     body.style.top = saved.top;
@@ -103,19 +137,27 @@ export function lockBodyScroll(doc: Document): () => void {
   };
 }
 
-interface InertSnapshot {
-  el: HTMLElement;
+interface InertState {
+  /** How many open modals currently hold this element inert. */
+  holders: number;
   hadInertAttr: boolean;
   hadInertProp: boolean;
   ariaHidden: string | null;
 }
 
+/** Original state of every element currently held inert, shared by overlapping modals. */
+const inertStates = new WeakMap<HTMLElement, InertState>();
+
 /**
  * Marks every sibling of `modal` and of its ancestors (up to `body`) inert and `aria-hidden`.
- * Returns a function that restores the previous state.
+ * Returns a function that releases this caller's hold.
+ *
+ * Holds are reference-counted per element: an element stays inert until every modal that made it
+ * inert has been released (in any order), and only then gets its original `inert` / `aria-hidden`
+ * back. Each returned function is safe to call more than once.
  */
 export function setBackgroundInert(doc: Document, modal: HTMLElement): () => void {
-  const snapshots: InertSnapshot[] = [];
+  const held: HTMLElement[] = [];
   let node: HTMLElement | null = modal;
   while (node && node !== doc.body && node !== doc.documentElement) {
     const parent: HTMLElement | null = node.parentElement;
@@ -130,17 +172,23 @@ export function setBackgroundInert(doc: Document, modal: HTMLElement): () => voi
       if (tag === 'SCRIPT' || tag === 'STYLE' || tag === 'LINK') {
         continue;
       }
-      snapshots.push({
-        el: child,
-        hadInertAttr: child.hasAttribute('inert'),
-        hadInertProp: 'inert' in child && Boolean((child as HTMLElement & { inert?: boolean }).inert),
-        ariaHidden: child.getAttribute('aria-hidden'),
-      });
-      child.setAttribute('inert', '');
-      if ('inert' in child) {
-        (child as HTMLElement & { inert: boolean }).inert = true;
+      let state = inertStates.get(child);
+      if (!state) {
+        state = {
+          holders: 0,
+          hadInertAttr: child.hasAttribute('inert'),
+          hadInertProp: 'inert' in child && Boolean((child as HTMLElement & { inert?: boolean }).inert),
+          ariaHidden: child.getAttribute('aria-hidden'),
+        };
+        inertStates.set(child, state);
+        child.setAttribute('inert', '');
+        if ('inert' in child) {
+          (child as HTMLElement & { inert: boolean }).inert = true;
+        }
+        child.setAttribute('aria-hidden', 'true');
       }
-      child.setAttribute('aria-hidden', 'true');
+      state.holders++;
+      held.push(child);
     }
     node = parent;
   }
@@ -150,17 +198,26 @@ export function setBackgroundInert(doc: Document, modal: HTMLElement): () => voi
       return;
     }
     released = true;
-    for (const snap of snapshots) {
-      if (!snap.hadInertAttr) {
-        snap.el.removeAttribute('inert');
+    for (const el of held) {
+      const state = inertStates.get(el);
+      if (!state) {
+        continue;
       }
-      if ('inert' in snap.el) {
-        (snap.el as HTMLElement & { inert: boolean }).inert = snap.hadInertProp;
+      state.holders--;
+      if (state.holders > 0) {
+        continue;
       }
-      if (snap.ariaHidden === null) {
-        snap.el.removeAttribute('aria-hidden');
+      inertStates.delete(el);
+      if (!state.hadInertAttr) {
+        el.removeAttribute('inert');
+      }
+      if ('inert' in el) {
+        (el as HTMLElement & { inert: boolean }).inert = state.hadInertProp;
+      }
+      if (state.ariaHidden === null) {
+        el.removeAttribute('aria-hidden');
       } else {
-        snap.el.setAttribute('aria-hidden', snap.ariaHidden);
+        el.setAttribute('aria-hidden', state.ariaHidden);
       }
     }
   };

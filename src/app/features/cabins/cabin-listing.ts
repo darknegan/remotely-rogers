@@ -276,18 +276,6 @@ export class CabinListing {
     return this.booking.nextOpenLabels()[cabinId] ?? 'Finding open nights…';
   }
 
-  formatBarDate(value: Date | null): string {
-    if (!value) {
-      return 'Add date';
-    }
-    return new Intl.DateTimeFormat('en-US', {
-      weekday: 'short',
-      month: 'short',
-      day: 'numeric',
-      year: 'numeric',
-    }).format(value);
-  }
-
   /** "Mon" and "Dec 14, 2026" separately, so narrow screens can drop the weekday instead of truncating. */
   barWeekday(value: Date): string {
     return new Intl.DateTimeFormat('en-US', { weekday: 'short' }).format(value);
@@ -342,11 +330,16 @@ export class CabinListing {
   /**
    * Nightly rate to show and sort by: the live quote, else the catalog "from" price. The worker
    * returns 0 when it cannot price a stay, so 0 / missing / non-finite count as unpriced (null).
+   * After a dated search a failed live quote is never papered over with the catalog price, which
+   * may not hold for those nights: the row shows "Rates shown when you view the cabin" instead.
    */
   nightlyFrom(row: CabinAvailabilityRow): number | null {
     const quoted = row.quote?.nightlyRate;
     if (isUsablePrice(quoted)) {
       return quoted;
+    }
+    if (this.searched()) {
+      return null;
     }
     const catalog = row.cabin.nightlyFrom;
     return isUsablePrice(catalog) ? catalog : null;

@@ -663,7 +663,8 @@ button.rr-rcal__d--check-out:focus-visible {
   flex: 1;
   min-height: 0;
   overflow: auto;
-  padding: 0 16px 18px;
+  // Extra room under the legend so its last row ("Past") scrolls clear of the sticky Apply bar.
+  padding: 0 16px 32px;
 }
 
 .rr-rcal-pop__sheet-head {
