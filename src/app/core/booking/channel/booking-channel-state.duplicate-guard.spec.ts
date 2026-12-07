@@ -431,6 +431,8 @@ describe('BookingChannelStateService duplicate-booking guard', () => {
         throw new Error('blocked');
       });
       bookWithoutRedirect({ reference: '260010' });
+      // Payment link creation is stubbed: this spec must never reach the pay endpoint.
+      pay.mockRejectedValue(new BookingmoodChannelError(500, 'http_500', 'x'));
       await state.proceedToPayment();
       await state.proceedToPayment();
       expect(checkout).toHaveBeenCalledTimes(1);

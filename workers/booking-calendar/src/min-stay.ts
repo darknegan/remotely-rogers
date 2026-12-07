@@ -3,7 +3,9 @@ import { BookingWorkerEnv } from './booking-config';
 import { BookingmoodClient, HttpError } from './bookingmood-client';
 import {
   BOOKINGMOOD_MIN_STAY_FLOOR,
+  loadProductPriceCalendarEntries,
   lookupProductMinStayAtCheckIn,
+  minNightsFromCalendarEntries,
   quoteMinStayForProducts,
 } from './product-min-stay';
 import { productIdForCabin } from './booking-config';
@@ -71,6 +73,40 @@ export async function minNightsForCabinAtCheckIn(
     return { minNights: BOOKINGMOOD_MIN_STAY_FLOOR, verified: false };
   }
   return lookupProductMinStayAtCheckIn(client, productId, arrivalKey);
+}
+
+/**
+ * Minimum nights for a check-in on each of the given dates (`YYYY-MM-DD`). A stay that starts on a
+ * later date than the quote's first arrival can fall in another price-calendar season, so each
+ * date gets the rule for its own arrival. Dates fall back to `fallbackMinNights` when the product
+ * calendar cannot be read (the same degrade as {@link minNightsForCabinAtCheckIn}).
+ */
+export async function minNightsByArrivalForCabin(
+  client: BookingmoodClient,
+  env: BookingWorkerEnv,
+  cabinId: number,
+  arrivalKeys: string[],
+  fallbackMinNights: number,
+): Promise<Map<string, number>> {
+  const byArrival = new Map<string, number>();
+  const productId = productIdForCabin(env, cabinId);
+  let entries: Awaited<ReturnType<typeof loadProductPriceCalendarEntries>> = [];
+  if (productId) {
+    try {
+      entries = await loadProductPriceCalendarEntries(client, productId);
+    } catch {
+      entries = [];
+    }
+  }
+  for (const key of arrivalKeys) {
+    byArrival.set(
+      key,
+      entries.length > 0
+        ? minNightsFromCalendarEntries(entries, key, BOOKINGMOOD_MIN_STAY_FLOOR)
+        : fallbackMinNights,
+    );
+  }
+  return byArrival;
 }
 
 /** @deprecated Use enforceMinimumStayForQuoteWhenVerified */

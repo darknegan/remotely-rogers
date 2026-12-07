@@ -368,6 +368,50 @@ describe('buildAvailabilityResponse', () => {
     expect(client.cartValidate).not.toHaveBeenCalled();
   });
 
+  it('reports the minimum stay for each night\'s own arrival, not the first arrival', async () => {
+    const client = {
+      listProducts: vi.fn().mockResolvedValue([
+        {
+          id: PRODUCT,
+          price_calendar_entries: [
+            { min_duration: 2, intervals: '{[2026-07-01,2026-07-03)}' },
+            { min_duration: 4, intervals: '{[2026-07-03,2026-07-10)}' },
+          ],
+        },
+      ]),
+      getAvailability: vi.fn().mockResolvedValue([
+        {
+          product_id: PRODUCT,
+          intervals: [{ start: '2026-07-01', end: '2026-07-06', status: 'available' }],
+        },
+      ]),
+      search: vi.fn().mockResolvedValue([]),
+      listCapacityGroups: vi.fn(),
+      cartValidate: vi.fn(),
+    } as unknown as BookingmoodClient;
+
+    const result = await buildAvailabilityResponse(
+      { arrival: '2026-07-01', departure: '2026-07-06', adults: 2 },
+      client,
+      {
+        ASSETS: {} as Fetcher,
+        BOOKINGMOOD_API_KEY: 'test',
+        BOOKINGMOOD_PRODUCT_MAP: JSON.stringify({ 1: PRODUCT }),
+        BOOKINGMOOD_CAPACITY_GROUP_ID: CAPACITY,
+      },
+      'https://example.com',
+    );
+
+    const cabin = result.cabins.find((c) => c.cabinId === 1)!;
+    // The quote's own minimum is for its arrival (Jul 1) ...
+    expect(cabin.minNights).toBe(2);
+    expect(cabin.dayRates['2026-07-01']?.minStay).toBe(2);
+    expect(cabin.dayRates['2026-07-02']?.minStay).toBe(2);
+    // ... and a check-in in the next season carries that season's rule.
+    expect(cabin.dayRates['2026-07-03']?.minStay).toBe(4);
+    expect(cabin.dayRates['2026-07-05']?.minStay).toBe(4);
+  });
+
   it('falls back to cart-validate when search returns no price', async () => {
     const client = {
       listProducts: listProductsMinStayMock(PRODUCT, CABIN_CONFIG.minNights),

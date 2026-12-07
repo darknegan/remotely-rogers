@@ -2,6 +2,7 @@ import { Injectable, computed, effect, inject, signal } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 import { finalize, take } from 'rxjs';
 
+import { minStayAtArrival } from '../../core/booking/min-stay-at-arrival';
 import { BookingApiService } from '../../core/services/booking-api.service';
 import {
   CabinAvailability,
@@ -79,6 +80,9 @@ export class BookingStateService {
   readonly bookingEnabled = signal<boolean | null>(null);
   readonly bookingStatus = signal<BookingStatusResponse | null>(null);
   readonly nextOpenLabels = signal<Record<number, string>>({});
+  /** Latest `revalidateSavedCart` call; a response for an older one is ignored. */
+  private revalidateRequestId = 0;
+
   /** Set when session cart lines were dropped or corrected after revalidation. */
   readonly savedCartAdjusted = signal(false);
   /** Stay dates from the cabins listing bar (checkout-exclusive). */
@@ -759,9 +763,7 @@ export class BookingStateService {
   }
 
   private minNightsRequiredForCabin(cabinId: number, arrival: Date): number {
-    const quote = this.availabilityMap()[cabinId];
-    const key = toDateKey(arrival);
-    return quote?.minNights ?? quote?.dayRates?.[key]?.minStay ?? 1;
+    return minStayAtArrival(this.availabilityMap()[cabinId], arrival);
   }
 
   private isRangeAvailable(cabinId: number, arrival: Date, departure: Date): boolean {
@@ -803,6 +805,10 @@ export class BookingStateService {
 
   /** Drop or fix session cart lines that no longer match availability, guests, or min-stay. */
   revalidateSavedCart(onComplete?: () => void): void {
+    // A newer call supersedes any response still in flight: that response was computed from the
+    // cart as it was, and applying it later would bring back cabins dropped since.
+    const requestId = ++this.revalidateRequestId;
+    const isStale = () => requestId !== this.revalidateRequestId;
     const selections = this.cabinSelections();
     const cabinIds = Object.keys(selections).map(Number).filter(Number.isFinite);
     if (cabinIds.length === 0) {
@@ -810,22 +816,37 @@ export class BookingStateService {
       return;
     }
 
-    const first = selections[cabinIds[0]!];
-    if (!first) {
+    // Each cabin keeps its own stay. One Worker call covers every stay, and each cabin is
+    // then checked against its own nights, so cabins with different dates or night counts
+    // are validated together instead of being measured against the first cabin's dates.
+    const stays = cabinIds.flatMap((cabinId) => (selections[cabinId] ? [selections[cabinId]!] : []));
+    if (stays.length === 0) {
       onComplete?.();
       return;
     }
+    const windowArrival = stays.reduce(
+      (earliest, stay) => (stay.arrival < earliest ? stay.arrival : earliest),
+      stays[0]!.arrival,
+    );
+    const windowDeparture = stays.reduce(
+      (latest, stay) => (stay.departure > latest ? stay.departure : latest),
+      stays[0]!.departure,
+    );
 
     const initialGuestTotal = this.guestCount();
     this.api
       .fetchAvailability({
-        arrival: toDateKey(first.arrival),
-        departure: toDateKey(first.departure),
+        arrival: toDateKey(windowArrival),
+        departure: toDateKey(windowDeparture),
         adults: Math.max(1, this.guestCount()),
       })
       .pipe(take(1))
       .subscribe({
         next: (response) => {
+          if (isStale()) {
+            onComplete?.();
+            return;
+          }
           this.bookingEnabled.set(response.bookingEnabled ?? null);
           const quotes = Object.fromEntries(response.cabins.map((row) => [row.cabinId, row]));
           this.availabilityMap.set(quotes);
@@ -845,17 +866,19 @@ export class BookingStateService {
             ) {
               continue;
             }
-            if (
-              selection.arrival.getTime() !== first.arrival.getTime() ||
-              selection.departure.getTime() !== first.departure.getTime()
-            ) {
-              continue;
-            }
             if (!this.isRangeAvailable(cabinId, selection.arrival, selection.departure)) {
               continue;
             }
             const quote = quotes[cabinId];
-            if (!quote?.available) {
+            if (!quote) {
+              continue;
+            }
+            // `available` describes the whole requested window. It only speaks for this cabin
+            // when the window is exactly its stay; otherwise the per-night check above decides.
+            const coversWholeWindow =
+              selection.arrival.getTime() === windowArrival.getTime() &&
+              selection.departure.getTime() === windowDeparture.getTime();
+            if (coversWholeWindow && !quote.available) {
               continue;
             }
 
@@ -882,6 +905,10 @@ export class BookingStateService {
           onComplete?.();
         },
         error: () => {
+          if (isStale()) {
+            onComplete?.();
+            return;
+          }
           this.replaceCabinSelections({});
           this.cabinGuestCounts.set({});
           this.guestCount.set(2);
