@@ -6,7 +6,7 @@ import type { BookingmoodClient } from './bookingmood-client';
 
 import { resetCapacityGroupCacheForTests } from './bookingmood-occupancy';
 import { resetGuestCapacityCacheForTests } from './guest-adults';
-import { resetProductMinStayCacheForTests } from './product-min-stay';
+import { PRODUCT_MIN_STAY_SELECT, resetProductMinStayCacheForTests } from './product-min-stay';
 import { listProductsMinStayMock } from './test-min-stay-mocks';
 import { CABIN_CONFIG } from '../../../src/environments/cabin-config';
 
@@ -410,6 +410,131 @@ describe('buildAvailabilityResponse', () => {
     // ... and a check-in in the next season carries that season's rule.
     expect(cabin.dayRates['2026-07-03']?.minStay).toBe(4);
     expect(cabin.dayRates['2026-07-05']?.minStay).toBe(4);
+  });
+
+  it('keeps each night\'s minimum stay when the price comes from the cart-validate fallback', async () => {
+    const client = {
+      listProducts: vi.fn().mockResolvedValue([
+        {
+          id: PRODUCT,
+          price_calendar_entries: [
+            { min_duration: 2, intervals: '{[2026-12-07,2026-12-08)}' },
+            { min_duration: 4, intervals: '{[2026-12-08,2027-01-10)}' },
+          ],
+        },
+      ]),
+      getAvailability: vi.fn().mockResolvedValue([
+        {
+          product_id: PRODUCT,
+          intervals: [{ start: '2026-12-07', end: '2026-12-12', status: 'available' }],
+        },
+      ]),
+      search: vi.fn().mockResolvedValue([]),
+      listCapacityGroups: vi.fn().mockResolvedValue([{ id: CAPACITY }]),
+      cartValidate: vi.fn().mockResolvedValue([
+        {
+          id: 'quote-1',
+          valid: true,
+          availabilityMatch: true,
+          occupancyMatch: true,
+          price: { currency: 'USD', subtotal: 52_800, tax: 0, total: 52_800, deposit: 0 },
+        },
+      ]),
+    } as unknown as BookingmoodClient;
+
+    const result = await buildAvailabilityResponse(
+      { arrival: '2026-12-07', departure: '2026-12-11', adults: 2 },
+      client,
+      {
+        ASSETS: {} as Fetcher,
+        BOOKINGMOOD_API_KEY: 'test',
+        BOOKINGMOOD_PRODUCT_MAP: JSON.stringify({ 1: PRODUCT }),
+        BOOKINGMOOD_CAPACITY_GROUP_ID: CAPACITY,
+      },
+      'https://example.com',
+    );
+
+    const cabin = result.cabins.find((c) => c.cabinId === 1)!;
+    expect(client.cartValidate).toHaveBeenCalled();
+    // Priced by the fallback ...
+    expect(cabin.nightlyRate).toBe(132);
+    expect(cabin.dayRates['2026-12-07']?.price).toBe(132);
+    expect(cabin.dayRates['2026-12-10']?.price).toBe(132);
+    // ... and every night still carries the rule for its own check-in.
+    expect(cabin.dayRates['2026-12-07']?.minStay).toBe(2);
+    expect(cabin.dayRates['2026-12-08']?.minStay).toBe(4);
+    expect(cabin.dayRates['2026-12-10']?.minStay).toBe(4);
+  });
+
+  describe('Bookingmood product reads for minimum stay', () => {
+    const THREE_PRODUCTS = {
+      1: PRODUCT,
+      2: '22222222-2222-4222-8222-222222222222',
+      3: '33333333-3333-4333-8333-333333333333',
+    };
+
+    function clientWith(minStayRead: () => Promise<unknown[]>) {
+      const listProducts = vi.fn(async (select: string) =>
+        select === PRODUCT_MIN_STAY_SELECT ? minStayRead() : [],
+      );
+      const client = {
+        listProducts,
+        getAvailability: vi.fn().mockResolvedValue([]),
+        search: vi.fn().mockResolvedValue([]),
+        listCapacityGroups: vi.fn().mockResolvedValue([{ id: CAPACITY }]),
+        cartValidate: vi.fn().mockResolvedValue([]),
+      } as unknown as BookingmoodClient;
+      const minStayReads = () =>
+        listProducts.mock.calls.filter(([select]) => select === PRODUCT_MIN_STAY_SELECT).length;
+      return { client, minStayReads };
+    }
+
+    const quote = (client: BookingmoodClient) =>
+      buildAvailabilityResponse(
+        { arrival: '2026-07-01', departure: '2026-07-04', adults: 2 },
+        client,
+        {
+          ASSETS: {} as Fetcher,
+          BOOKINGMOOD_API_KEY: 'test',
+          BOOKINGMOOD_PRODUCT_MAP: JSON.stringify(THREE_PRODUCTS),
+          BOOKINGMOOD_CAPACITY_GROUP_ID: CAPACITY,
+        },
+        'https://example.com',
+      );
+
+    it('makes no more reads than before per-night rules when entries are empty (the live state)', async () => {
+      const { client, minStayReads } = clientWith(async () => []);
+
+      await quote(client);
+
+      // Empty entries are not cached (so checkout keeps retrying), which costs two reads per cabin:
+      // the quote-level minimum and the per-cabin rule. Per-night rules must reuse the latter.
+      expect(minStayReads()).toBe(6);
+    });
+
+    it('makes no more reads than before per-night rules when the read fails', async () => {
+      const { client, minStayReads } = clientWith(async () => {
+        throw new Error('429');
+      });
+      vi.spyOn(console, 'error').mockImplementation(() => undefined);
+
+      await quote(client);
+
+      expect(minStayReads()).toBe(6);
+    });
+
+    it('reads each product once when it has entries, however many nights', async () => {
+      const entries = [{ min_duration: 2, intervals: '{[2020-01-01,2032-01-01)}' }];
+      const { client, minStayReads } = clientWith(async () => [
+        { id: PRODUCT, price_calendar_entries: entries },
+        { id: THREE_PRODUCTS[2], price_calendar_entries: entries },
+        { id: THREE_PRODUCTS[3], price_calendar_entries: entries },
+      ]);
+
+      await quote(client);
+
+      expect(minStayReads()).toBe(3);
+    });
   });
 
   it('falls back to cart-validate when search returns no price', async () => {

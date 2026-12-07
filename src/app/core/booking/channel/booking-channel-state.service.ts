@@ -794,8 +794,10 @@ export class BookingChannelStateService {
 
     // Cabins on their own stays are priced by the live cart validate. A quote for the shared range
     // would only narrow each cabin's `days` to that window (false "reserved nights" on the next
-    // toggle) and buy no estimate, so it is not asked for.
-    if (productIds.some((productId) => productId in this.productStays())) {
+    // toggle) and buy no estimate, so it is not asked for. This looks at the stays themselves, not
+    // at the selection: `syncChannelFromGroupBooking` sets the dates before the cabins, so the
+    // selection is still empty on the first sync.
+    if (Object.keys(this.productStays()).length > 0) {
       this.workerQuotesByProduct.set({});
       this.quoteLoading.set(false);
       this.quoteError.set(null);
