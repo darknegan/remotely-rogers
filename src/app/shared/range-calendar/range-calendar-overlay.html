@@ -1,19 +1,29 @@
 @if (open()) {
   @if (isSheet()) {
-    <div class="rr-rcal-scrim" aria-hidden="true" (click)="close()"></div>
+    <!-- Sheet: rendered here, then moved to <body> so no ancestor stacking context (the search form's
+         z-index, the sticky header) can trap it. -->
+    <div #layer class="rr-rcal-layer" (keydown)="onKeydown($event)">
+      <div class="rr-rcal-scrim" aria-hidden="true" (click)="close()"></div>
+      <ng-container *ngTemplateOutlet="dialog" />
+    </div>
+  } @else {
+    <ng-container *ngTemplateOutlet="dialog" />
   }
+}
+
+<ng-template #dialog>
   <div
     #panel
     [class]="isSheet() ? 'rr-rcal-pop rr-rcal-pop--sheet' : 'rr-rcal-pop rr-rcal-pop--' + placement()"
     role="dialog"
     [attr.aria-modal]="isSheet() ? 'true' : null"
-    [attr.aria-labelledby]="isSheet() ? 'rr-rcal-sheet-title' : null"
+    [attr.aria-labelledby]="isSheet() ? titleId : null"
     [attr.aria-label]="isSheet() ? null : 'Choose dates'"
   >
     <div class="rr-rcal-pop__scroll">
       @if (isSheet()) {
         <div class="rr-rcal-pop__sheet-head">
-          <h2 id="rr-rcal-sheet-title">{{ sheetTitle() }}</h2>
+          <h2 [id]="titleId">{{ sheetTitle() }}</h2>
           <button type="button" class="rr-rcal-pop__x" aria-label="Close calendar" (click)="close()">
             <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
               <path d="m3.5 3.5 9 9M12.5 3.5l-9 9" />
@@ -91,7 +101,7 @@
       </div>
     }
   </div>
-}
+</ng-template>
 
 <ng-template #summary>
   <div class="rr-rcal-pop__sum">

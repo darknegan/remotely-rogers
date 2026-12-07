@@ -19,6 +19,13 @@ import {
 } from '@angular/core';
 
 import { nightCount, startOfDay } from '../../core/utils/date-utils';
+import {
+  OpenerTracker,
+  lockBodyScroll,
+  resolveOpener,
+  setBackgroundInert,
+  trackOpener,
+} from '../modal/modal-helpers';
 import { RangeCalendar } from './range-calendar';
 import {
   EMPTY_RANGE,
@@ -40,6 +47,27 @@ export type RangeCalendarField = 'check-in' | 'check-out';
 /** Below this width the picker is a one-month bottom sheet instead of a two-month popover. */
 export const RANGE_CALENDAR_SHEET_QUERY = '(max-width: 820px)';
 
+let nextOverlayId = 0;
+
+/** The draft a picker starts from: `check-out` keeps the check-in and asks for a new check-out. */
+export function initialDraft(
+  checkIn: Date | null,
+  checkOut: Date | null,
+  field: RangeCalendarField,
+): RangeSelection {
+  const start = checkIn ? startOfDay(checkIn) : null;
+  const end = checkOut ? startOfDay(checkOut) : null;
+  return field === 'check-out' && start ? { checkIn: start, checkOut: null } : { checkIn: start, checkOut: end };
+}
+
+/** Which field the next pick fills: check-out once a check-in is chosen, otherwise check-in. */
+export function activeFieldFor(draft: RangeSelection): RangeCalendarField {
+  return draft.checkIn && !draft.checkOut ? 'check-out' : 'check-in';
+}
+
+/** Hosts mark the controls that open (or switch) the picker with this attribute. */
+export const RANGE_CALENDAR_TRIGGER_ATTR = 'data-rcal-trigger';
+
 const FOCUSABLE =
   'button:not([disabled]):not([tabindex="-1"]), [href], input, select, textarea, [tabindex]:not([tabindex="-1"])';
 
@@ -58,6 +86,7 @@ const FOCUSABLE =
   host: {
     class: 'rr-rcal-overlay-host',
     '(keydown)': 'onKeydown($event)',
+    '(focusout)': 'onFocusOut($event)',
   },
 })
 export class RangeCalendarOverlay {
@@ -102,11 +131,20 @@ export class RangeCalendarOverlay {
 
   private readonly calendar = viewChild(RangeCalendar);
   private readonly panel = viewChild<ElementRef<HTMLElement>>('panel');
+  /** Wrapper of the sheet; moved to <body> while the sheet is open. */
+  private readonly layer = viewChild<ElementRef<HTMLElement>>('layer');
+
+  /** Unique per instance, so two pickers on a page never share an id. */
+  readonly titleId = `rr-rcal-sheet-title-${nextOverlayId++}`;
 
   readonly draft = signal<RangeSelection>(EMPTY_RANGE);
   private readonly narrow = signal(false);
   private returnFocus: HTMLElement | null = null;
-  private restoreOverflow: string | null = null;
+  private restoreFocusOnClose = false;
+  private opener: OpenerTracker | null = null;
+  private unlockScroll: (() => void) | null = null;
+  private releaseInert: (() => void) | null = null;
+  private inertFor: HTMLElement | null = null;
 
   readonly isSheet = computed(() => {
     const layout = this.layout();
@@ -176,9 +214,7 @@ export class RangeCalendarOverlay {
 
   readonly calendarHasMinStay = computed(() => this.calendar()?.hasMinStayMarkers() ?? false);
 
-  readonly activeField = computed<RangeCalendarField>(() =>
-    this.draft().checkIn && !this.draft().checkOut ? 'check-out' : 'check-in',
-  );
+  readonly activeField = computed<RangeCalendarField>(() => activeFieldFor(this.draft()));
 
   constructor() {
     if (isPlatformBrowser(this.platformId) && typeof window.matchMedia === 'function') {
@@ -200,12 +236,23 @@ export class RangeCalendarOverlay {
       untracked(() => this.setScrollLock(lock));
     });
 
+    effect(() => {
+      // When the sheet's layer appears: move it to <body>, make the rest of the page inert, focus in.
+      const layer = this.layer()?.nativeElement ?? null;
+      untracked(() => this.mountSheet(layer));
+    });
+
     if (isPlatformBrowser(this.platformId)) {
       const onPointerDown = (event: Event) => this.onDocumentPointerDown(event);
       this.document.addEventListener('pointerdown', onPointerDown, true);
+      // Remember the control that was pressed, so focus can return to it even when the browser
+      // never focused it (iOS Safari).
+      this.opener = trackOpener(this.document, (el) => this.isInside(el));
       this.destroyRef.onDestroy(() => {
         this.document.removeEventListener('pointerdown', onPointerDown, true);
-        this.setScrollLock(false);
+        this.opener?.stop();
+        this.releaseModal();
+        this.layer()?.nativeElement.remove();
       });
     }
   }
@@ -214,11 +261,11 @@ export class RangeCalendarOverlay {
     if (!this.open()) {
       return;
     }
+    this.restoreFocusOnClose = restoreFocus;
     this.open.set(false);
-    if (restoreFocus) {
-      const target = this.returnFocus;
-      target?.focus?.();
-    }
+    // Un-inert and unlock first: an inert opener cannot take focus.
+    this.releaseModal();
+    this.restoreFocus();
     this.closed.emit();
   }
 
@@ -255,37 +302,103 @@ export class RangeCalendarOverlay {
     }
   }
 
+  /** The non-modal popover closes when focus moves out of it (except to a picker trigger). */
+  onFocusOut(event: FocusEvent): void {
+    if (!this.open() || this.isSheet()) {
+      return;
+    }
+    const next = event.relatedTarget;
+    if (!(next instanceof HTMLElement) || this.isInside(next)) {
+      return;
+    }
+    if (next.closest(`[${RANGE_CALENDAR_TRIGGER_ATTR}]`)) {
+      return;
+    }
+    this.close(false);
+  }
+
   private onOpened(): void {
     if (isPlatformBrowser(this.platformId)) {
-      const active = this.document.activeElement;
-      this.returnFocus = active instanceof HTMLElement ? active : null;
+      this.returnFocus = resolveOpener(this.document, this.opener);
+      this.restoreFocusOnClose = true;
     }
-    const checkIn = this.checkIn() ? startOfDay(this.checkIn()!) : null;
-    const checkOut = this.checkOut() ? startOfDay(this.checkOut()!) : null;
-    const draft: RangeSelection =
-      this.field() === 'check-out' && checkIn ? { checkIn, checkOut: null } : { checkIn, checkOut };
+    const draft = initialDraft(this.checkIn(), this.checkOut(), this.field());
     this.draft.set(draft);
-    const anchor = checkIn ?? startOfDay(this.minDate());
+    const anchor = draft.checkIn ?? startOfDay(this.minDate());
     this.month.set(monthStart(anchor < this.minDate() ? this.minDate() : anchor));
-    afterNextRender(() => this.calendar()?.focusGrid(), { injector: this.injector });
+    if (!this.isSheet()) {
+      // The sheet focuses itself once it has been moved to <body> (see mountSheet).
+      afterNextRender(() => this.calendar()?.focusGrid(), { injector: this.injector });
+    }
   }
 
   private onClosed(): void {
     this.calendar()?.clearNotices();
+    // Closed by the host (for example after Apply) rather than through close().
+    this.releaseModal();
+    this.restoreFocus();
   }
 
+  private restoreFocus(): void {
+    if (!this.restoreFocusOnClose) {
+      return;
+    }
+    this.restoreFocusOnClose = false;
+    const target = this.returnFocus;
+    this.returnFocus = null;
+    if (target && this.document.contains(target)) {
+      target.focus?.();
+    }
+  }
+
+  private isInside(el: Node): boolean {
+    return (
+      this.host.nativeElement.contains(el) ||
+      Boolean(this.layer()?.nativeElement.contains(el)) ||
+      Boolean(this.panel()?.nativeElement.contains(el))
+    );
+  }
+
+  /** Page scroll lock that also holds on iOS Safari (fixed body plus the saved offset). */
   private setScrollLock(lock: boolean): void {
     if (!isPlatformBrowser(this.platformId)) {
       return;
     }
-    const root = this.document.documentElement;
-    if (lock && this.restoreOverflow === null) {
-      this.restoreOverflow = root.style.overflow;
-      root.style.overflow = 'hidden';
-    } else if (!lock && this.restoreOverflow !== null) {
-      root.style.overflow = this.restoreOverflow;
-      this.restoreOverflow = null;
+    if (lock && !this.unlockScroll) {
+      this.unlockScroll = lockBodyScroll(this.document);
+    } else if (!lock && this.unlockScroll) {
+      this.unlockScroll();
+      this.unlockScroll = null;
     }
+  }
+
+  private releaseModal(): void {
+    this.setScrollLock(false);
+    this.releaseInert?.();
+    this.releaseInert = null;
+    this.inertFor = null;
+  }
+
+  private mountSheet(layer: HTMLElement | null): void {
+    if (!isPlatformBrowser(this.platformId)) {
+      return;
+    }
+    if (!layer) {
+      if (!this.open() || !this.isSheet()) {
+        this.releaseInert?.();
+        this.releaseInert = null;
+        this.inertFor = null;
+      }
+      return;
+    }
+    if (this.inertFor === layer) {
+      return;
+    }
+    this.releaseInert?.();
+    this.document.body.appendChild(layer);
+    this.releaseInert = setBackgroundInert(this.document, layer);
+    this.inertFor = layer;
+    afterNextRender(() => this.calendar()?.focusGrid(), { injector: this.injector });
   }
 
   private onDocumentPointerDown(event: Event): void {
@@ -294,6 +407,9 @@ export class RangeCalendarOverlay {
     }
     const target = event.target;
     if (!(target instanceof Node)) {
+      return;
+    }
+    if (this.isInside(target)) {
       return;
     }
     const anchor = this.host.nativeElement.parentElement ?? this.host.nativeElement;

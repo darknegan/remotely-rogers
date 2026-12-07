@@ -14,6 +14,7 @@ const SWIPE_MIN_PX = 40;
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [RouterLink],
   templateUrl: './cabin-photo-carousel.html',
+  styleUrl: './cabin-photo-carousel.scss',
   host: { class: 'rr-car-host' },
 })
 export class CabinPhotoCarousel {

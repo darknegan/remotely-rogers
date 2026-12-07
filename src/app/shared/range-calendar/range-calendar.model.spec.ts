@@ -7,6 +7,7 @@ import {
   applyDayPick,
   buildMonth,
   checkoutVerdict,
+  isUsablePrice,
   stayTotal,
   windowHasPrices,
 } from './range-calendar.model';
@@ -80,6 +81,17 @@ describe('range calendar selection rules', () => {
     expect(applyDayPick({ checkIn: d(18), checkOut: null }, d(20), decemberDays(), TODAY, 1).kind).toBe('range');
   });
 
+  it('ignores a click on the chosen check-out day instead of restarting check-in', () => {
+    expect(applyDayPick({ checkIn: d(14), checkOut: d(17) }, d(17), decemberDays(), TODAY, 1)).toEqual({
+      kind: 'ignored',
+    });
+    // Any other open day still starts a new range.
+    expect(applyDayPick({ checkIn: d(14), checkOut: d(17) }, d(20), decemberDays(), TODAY, 1)).toEqual({
+      kind: 'range',
+      selection: { checkIn: d(20), checkOut: null },
+    });
+  });
+
   it('ignores past days and unavailable check-ins', () => {
     expect(applyDayPick(EMPTY_RANGE, d(3), decemberDays(), TODAY, 1)).toEqual({ kind: 'ignored' });
     expect(applyDayPick(EMPTY_RANGE, d(11), decemberDays(), TODAY, 1)).toEqual({ kind: 'ignored' });
@@ -94,6 +106,36 @@ describe('range calendar prices', () => {
     const gap = { ...decemberDays(), '2026-12-20': {} };
     expect(windowHasPrices(gap, d(1), 1, TODAY)).toBe(false);
     expect(windowHasPrices({}, d(1), 1, TODAY)).toBe(false);
+  });
+
+  it('treats 0, NaN and negative prices as unpriced', () => {
+    const zero = { ...decemberDays(), '2026-12-20': { price: 0 } };
+    expect(windowHasPrices(zero, d(1), 1, TODAY)).toBe(false);
+    expect(stayTotal(zero, { checkIn: d(19), checkOut: d(21) })).toBeNull();
+    const nan = { ...decemberDays(), '2026-12-15': { price: Number.NaN } };
+    expect(stayTotal(nan, { checkIn: d(14), checkOut: d(17) })).toBeNull();
+    expect(stayTotal({ '2026-12-14': { price: -5 } }, { checkIn: d(14), checkOut: d(15) })).toBeNull();
+    expect(isUsablePrice(0)).toBe(false);
+    expect(isUsablePrice(null)).toBe(false);
+    expect(isUsablePrice(132)).toBe(true);
+  });
+
+  it('never renders a $0 cell', () => {
+    const month = buildMonth(d(1), {
+      days: { ...decemberDays(), '2026-12-20': { price: 0 } },
+      selection: EMPTY_RANGE,
+      minDate: TODAY,
+      today: TODAY,
+      minNights: 1,
+      showPrices: true,
+      readOnly: false,
+      hoverKey: null,
+      invalidKey: null,
+      currency: 'USD',
+    });
+    const cell = month.weeks.flat().find((c) => c?.day === 20)!;
+    expect(cell.price).toBeNull();
+    expect(cell.sub).toBeNull();
   });
 
   it('returns no stay total when a night has no price', () => {

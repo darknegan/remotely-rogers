@@ -58,6 +58,7 @@ describe('CabinListing (DES-5 editorial page)', () => {
   let root: HTMLElement;
   let fetchAvailability: ReturnType<typeof vi.fn>;
   let bookedCabin: number | null;
+  let unpricedCabin: number | null;
   const scrollIntoView = vi.fn();
 
   beforeEach(async () => {
@@ -65,12 +66,17 @@ describe('CabinListing (DES-5 editorial page)', () => {
     scrollIntoView.mockReset();
     Element.prototype.scrollIntoView = scrollIntoView;
     bookedCabin = null;
+    unpricedCabin = null;
     fetchAvailability = vi.fn((request: { arrival: string; departure: string }) => {
       const nights = Math.round(
         (new Date(request.departure).getTime() - new Date(request.arrival).getTime()) / 86_400_000,
       );
       return of({
-        cabins: CABIN_CONFIG.cabins.map((cabin) => quote(cabin.id, nights, cabin.id !== bookedCabin)),
+        cabins: CABIN_CONFIG.cabins.map((cabin) => {
+          const q = quote(cabin.id, nights, cabin.id !== bookedCabin);
+          // The worker answers 0 when it cannot price a stay.
+          return cabin.id === unpricedCabin ? { ...q, nightlyRate: 0, totalPrice: 0 } : q;
+        }),
         bookingEnabled: false,
       });
     });
@@ -230,6 +236,125 @@ describe('CabinListing (DES-5 editorial page)', () => {
     );
     expect(root.querySelector('[role="dialog"]')).toBeNull();
     expect(root.querySelector('.rr-cl-price__total')?.textContent).toContain('3 nights');
+  });
+
+  describe('Check-in / Check-out fields while the picker is open', () => {
+    const fields = () => [...root.querySelectorAll<HTMLButtonElement>('.rr-cl-field[data-rcal-trigger]')];
+    const text = (el: Element) => el.textContent?.replace(/\s+/g, ' ').trim() ?? '';
+    const key = (offset: number) => toDateKey(addDays(startOfDay(new Date()), offset));
+    const dayBtn = (offset: number) =>
+      root.querySelector<HTMLButtonElement>(`button[data-date="${key(offset)}"]`)!;
+
+    it('fill live from the draft and the outline moves from Check-in to Check-out', () => {
+      const [checkIn, checkOut] = fields();
+      expect(text(checkIn)).toContain('Add date');
+      checkIn.click();
+      fixture.detectChanges();
+      expect(checkIn.getAttribute('aria-expanded')).toBe('true');
+      expect(checkIn.classList).toContain('rr-cl-field--active');
+      expect(checkOut.classList).not.toContain('rr-cl-field--active');
+
+      dayBtn(10).click();
+      fixture.detectChanges();
+      const from = addDays(startOfDay(new Date()), 10);
+      expect(text(checkIn)).not.toContain('Add date');
+      expect(text(checkIn)).toContain(String(from.getDate()));
+      expect(text(checkOut)).toContain('Add date');
+      expect(checkIn.classList).not.toContain('rr-cl-field--active');
+      expect(checkOut.classList).toContain('rr-cl-field--active');
+      expect(checkOut.getAttribute('aria-expanded')).toBe('true');
+      expect(checkIn.getAttribute('aria-expanded')).toBe('false');
+
+      dayBtn(13).click();
+      fixture.detectChanges();
+      const to = addDays(startOfDay(new Date()), 13);
+      expect(text(checkOut)).not.toContain('Add date');
+      expect(text(checkOut)).toContain(String(to.getDate()));
+      // Nothing committed yet.
+      expect(TestBed.inject(SearchState).checkIn()).toBeNull();
+    });
+
+    it('revert to the committed dates when the picker is dismissed without Apply', () => {
+      const [checkIn] = fields();
+      checkIn.click();
+      fixture.detectChanges();
+      dayBtn(10).click();
+      fixture.detectChanges();
+      root
+        .querySelector('[role="dialog"]')!
+        .dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+      fixture.detectChanges();
+      expect(root.querySelector('[role="dialog"]')).toBeNull();
+      expect(text(checkIn)).toContain('Add date');
+      expect(checkIn.classList).not.toContain('rr-cl-field--active');
+    });
+
+    it('opening Guests closes the date picker', () => {
+      fields()[0].click();
+      fixture.detectChanges();
+      expect(root.querySelector('[role="dialog"]')).not.toBeNull();
+      root.querySelector<HTMLButtonElement>('.rr-cl-field--guests')!.click();
+      fixture.detectChanges();
+      expect(root.querySelector('app-range-calendar-overlay [role="dialog"]')).toBeNull();
+    });
+
+    it('drops the weekday into its own span so narrow screens can hide it', () => {
+      const [checkIn] = fields();
+      checkIn.click();
+      fixture.detectChanges();
+      dayBtn(10).click();
+      fixture.detectChanges();
+      expect(checkIn.querySelector('.rr-cl-field__wd')?.textContent).toMatch(/^[A-Z][a-z]{2}, $/);
+    });
+  });
+
+  describe('unpriced stays', () => {
+    it('never shows "From $0 / night": a 0 quote falls back to the catalog rate', () => {
+      unpricedCabin = 2;
+      search(3);
+      const text = root.querySelector('.rr-cl-results, main, .rr-cl')!.textContent ?? '';
+      expect(text).not.toMatch(/\$0\b/);
+      const row = [...root.querySelectorAll('.rr-cl-row')].find((r) => r.textContent?.includes('Dogwood Den'))!;
+      expect(row.querySelector('.rr-cl-price__amt')?.textContent).toMatch(/\$[1-9]\d+/);
+      expect(row.querySelector('.rr-cl-price__total')).toBeNull();
+    });
+
+    it('treats 0 / missing / NaN as unpriced when there is no catalog rate either', () => {
+      const cmp = fixture.componentInstance;
+      const row = (quoteRate: number | undefined, catalog: number) =>
+        ({ cabin: { nightlyFrom: catalog }, quote: quoteRate === undefined ? null : { nightlyRate: quoteRate } }) as never;
+      expect(cmp.nightlyFrom(row(0, 0))).toBeNull();
+      expect(cmp.nightlyFrom(row(Number.NaN, 0))).toBeNull();
+      expect(cmp.nightlyFrom(row(undefined, 0))).toBeNull();
+      expect(cmp.nightlyFrom(row(0, 132))).toBe(132);
+      expect(cmp.nightlyFrom(row(150, 132))).toBe(150);
+    });
+
+    it('sorts unpriced cabins last in both directions and says so instead of "$0"', () => {
+      search(3);
+      const cmp = fixture.componentInstance;
+      const original = cmp.nightlyFrom.bind(cmp);
+      vi.spyOn(cmp, 'nightlyFrom').mockImplementation((row) =>
+        row.cabin.name.includes('Dogwood Den') ? null : original(row),
+      );
+      cmp.setSort('asc');
+      cmp.store.sort.set('desc');
+      fixture.detectChanges();
+      expect(rowNames().at(-1)).toContain('Dogwood Den');
+      cmp.store.sort.set('asc');
+      fixture.detectChanges();
+      expect(rowNames().at(-1)).toContain('Dogwood Den');
+      const row = [...root.querySelectorAll('.rr-cl-row')].find((r) => r.textContent?.includes('Dogwood Den'))!;
+      expect(row.querySelector('.rr-cl-price__amt')).toBeNull();
+      expect(row.textContent).toContain('Rates shown when you view the cabin');
+    });
+  });
+
+  it('says "1 night", not "1 nights", in the stay total', () => {
+    search(1);
+    const total = root.querySelector('.rr-cl-price__total')?.textContent ?? '';
+    expect(total).toContain('total for 1 night');
+    expect(total).not.toContain('1 nights');
   });
 });
 

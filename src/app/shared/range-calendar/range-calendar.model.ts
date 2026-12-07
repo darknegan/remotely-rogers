@@ -124,6 +124,11 @@ export function formatRangeWeekday(date: Date): string {
   return SHORT_WEEKDAY_DATE.format(date);
 }
 
+/** A usable nightly price: finite and above zero (the worker returns 0 when it cannot price). */
+export function isUsablePrice(price: number | null | undefined): price is number {
+  return typeof price === 'number' && Number.isFinite(price) && price > 0;
+}
+
 export function nightsLabel(nights: number): string {
   return nights === 1 ? '1 night' : `${nights} nights`;
 }
@@ -205,6 +210,11 @@ export function applyDayPick(
   }
   const { checkIn, checkOut } = selection;
 
+  // The chosen check-out day is rendered aria-disabled; a click on it must not restart check-in.
+  if (checkIn && checkOut && sameDay(day, startOfDay(checkOut))) {
+    return { kind: 'ignored' };
+  }
+
   if (!checkIn || checkOut) {
     if (!canCheckIn(days, day, minDate)) {
       return { kind: 'ignored' };
@@ -253,7 +263,7 @@ export function windowHasPrices(
     if (data?.status === 'unavailable') {
       continue;
     }
-    if (data?.price == null || !Number.isFinite(data.price)) {
+    if (!isUsablePrice(data?.price)) {
       return false;
     }
     priced++;
@@ -270,7 +280,7 @@ export function stayTotal(days: RangeCalendarDays, selection: RangeSelection): n
   let total = 0;
   for (let cursor = startOfDay(checkIn); cursor < startOfDay(checkOut); cursor = addDays(cursor, 1)) {
     const price = days[toDateKey(cursor)]?.price;
-    if (price == null) {
+    if (!isUsablePrice(price)) {
       return null;
     }
     total += price;
@@ -423,7 +433,7 @@ export function buildMonth(first: Date, ctx: RangeCalendarContext): RangeCalenda
     const key = toDateKey(date);
     const data = ctx.days[key];
     const kind = kindFor(date, ctx);
-    const price = ctx.showPrices && data?.price != null ? data.price : null;
+    const price = ctx.showPrices && isUsablePrice(data?.price) ? data.price : null;
     const minNights = Math.max(1, data?.minNights ?? 1);
     const resolvedKind = kind;
     const base = {

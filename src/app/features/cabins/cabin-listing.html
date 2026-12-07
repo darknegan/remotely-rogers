@@ -18,32 +18,44 @@
       <button
         type="button"
         class="rr-cl-field"
+        [class.rr-cl-field--active]="activeCalendarField() === 'check-in'"
         aria-haspopup="dialog"
-        [attr.aria-expanded]="calendarOpen() && calendarField() === 'check-in'"
+        data-rcal-trigger
+        [attr.aria-expanded]="calendarOpen() && activeCalendarField() === 'check-in'"
         (click)="openCalendar('check-in')"
       >
         <span class="rr-cl-field__label">Check-in <em>· 3:00 PM</em></span>
-        <span class="rr-cl-field__value" [class.rr-cl-field__value--empty]="!search.checkIn()">
-          {{ formatBarDate(search.checkIn()) }}
+        <span class="rr-cl-field__value" [class.rr-cl-field__value--empty]="!shownCheckIn()">
+          @if (shownCheckIn(); as date) {
+            <span class="rr-cl-field__wd">{{ barWeekday(date) }}, </span>{{ barDate(date) }}
+          } @else {
+            Add date
+          }
         </span>
       </button>
       <button
         type="button"
         class="rr-cl-field"
+        [class.rr-cl-field--active]="activeCalendarField() === 'check-out'"
         aria-haspopup="dialog"
-        [attr.aria-expanded]="calendarOpen() && calendarField() === 'check-out'"
+        data-rcal-trigger
+        [attr.aria-expanded]="calendarOpen() && activeCalendarField() === 'check-out'"
         (click)="openCalendar('check-out')"
       >
         <span class="rr-cl-field__label">Check-out <em>· 11:00 AM</em></span>
-        <span class="rr-cl-field__value" [class.rr-cl-field__value--empty]="!search.checkOut()">
-          {{ formatBarDate(search.checkOut()) }}
+        <span class="rr-cl-field__value" [class.rr-cl-field__value--empty]="!shownCheckOut()">
+          @if (shownCheckOut(); as date) {
+            <span class="rr-cl-field__wd">{{ barWeekday(date) }}, </span>{{ barDate(date) }}
+          } @else {
+            Add date
+          }
         </span>
       </button>
       <button
         type="button"
         class="rr-cl-field rr-cl-field--guests"
         aria-haspopup="dialog"
-        (click)="guests.toggle($event)"
+        (click)="openGuests(guests, $event)"
       >
         <span class="rr-cl-field__label">Guests</span>
         <span class="rr-cl-field__value">{{ guestSummary() }}</span>
@@ -118,6 +130,7 @@
         [minDate]="search.minDate"
         prices="hidden"
         placement="below-start"
+        (draftChange)="onDraftChange($event)"
         (apply)="applyDates($event)"
       />
     </form>
@@ -246,11 +259,15 @@
               </ul>
               <div class="rr-cl-price">
                 <div>
-                  <span class="rr-cl-price__from">From</span>
-                  <span class="rr-cl-price__amt">${{ nightlyFrom(row) | number: '1.0-0' }}</span>
-                  <span class="rr-cl-price__unit"> / night</span>
+                  @if (nightlyFrom(row); as rate) {
+                    <span class="rr-cl-price__from">From</span>
+                    <span class="rr-cl-price__amt">${{ rate | number: '1.0-0' }}</span>
+                    <span class="rr-cl-price__unit"> / night</span>
+                  } @else {
+                    <span class="rr-cl-price__unit">Rates shown when you view the cabin</span>
+                  }
                   @if (stayTotal(row); as total) {
-                    <p class="rr-cl-price__total">${{ total | number: '1.0-0' }} total for {{ store.nightCount() }} nights</p>
+                    <p class="rr-cl-price__total">${{ total | number: '1.0-0' }} total for {{ nightsLabel(store.nightCount()) }}</p>
                   }
                 </div>
                 <a class="rr-cl-btn rr-cl-btn--primary" [routerLink]="['/cabins', row.cabin.slug]" [queryParams]="cabinQuery()">

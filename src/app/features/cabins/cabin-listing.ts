@@ -24,10 +24,19 @@ import { SITE_MAP_LINK } from '../../core/content/site-nav';
 import { CabinAvailability, DayStatus } from '../../core/models/booking.models';
 import { toDateKey } from '../../core/utils/date-utils';
 import { MapEmbed } from '../../layout/map-embed/map-embed';
-import { RangeCalendarDays, RangeSelection, nightsLabel } from '../../shared/range-calendar/range-calendar.model';
 import {
+  EMPTY_RANGE,
+  RangeCalendarDays,
+  RangeSelection,
+  isUsablePrice,
+  nightsLabel,
+} from '../../shared/range-calendar/range-calendar.model';
+import {
+  RANGE_CALENDAR_TRIGGER_ATTR,
   RangeCalendarField,
   RangeCalendarOverlay,
+  activeFieldFor,
+  initialDraft,
 } from '../../shared/range-calendar/range-calendar-overlay';
 import { BookingStateService } from '../group-booking/booking-state.service';
 import { GroupBookingShell } from '../group-booking/shell/shell';
@@ -97,6 +106,7 @@ const RANGE_MONTH = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'num
     RangeCalendarOverlay,
   ],
   templateUrl: './cabin-listing.html',
+  styleUrl: './cabin-listing.scss',
 })
 export class CabinListing {
   readonly store = inject(CabinSearchStore);
@@ -133,6 +143,21 @@ export class CabinListing {
   /** Date picker (popover on desktop, bottom sheet on mobile). */
   readonly calendarOpen = signal(false);
   readonly calendarField = signal<RangeCalendarField>('check-in');
+  /** Live draft while the picker is open, so the Check-in / Check-out fields fill as dates are picked. */
+  private readonly calendarDraft = signal<RangeSelection>(EMPTY_RANGE);
+  readonly triggerAttr = RANGE_CALENDAR_TRIGGER_ATTR;
+
+  /** Dates shown in the bar: the draft while the picker is open, otherwise the committed search. */
+  readonly shownCheckIn = computed(() =>
+    this.calendarOpen() ? this.calendarDraft().checkIn : this.search.checkIn(),
+  );
+  readonly shownCheckOut = computed(() =>
+    this.calendarOpen() ? this.calendarDraft().checkOut : this.search.checkOut(),
+  );
+  /** Which bar field is being filled right now (outlined); null while the picker is closed. */
+  readonly activeCalendarField = computed<RangeCalendarField | null>(() =>
+    this.calendarOpen() ? activeFieldFor(this.calendarDraft()) : null,
+  );
 
   readonly pickerDays = computed(() =>
     nightsWithNoOpenCabin(
@@ -167,7 +192,13 @@ export class CabinListing {
   readonly rows = computed(() => {
     const direction = this.store.sort() === 'asc' ? 1 : -1;
     return [...this.store.availableRows()].sort((a, b) => {
-      const diff = (this.nightlyFrom(a) - this.nightlyFrom(b)) * direction;
+      const rateA = this.nightlyFrom(a);
+      const rateB = this.nightlyFrom(b);
+      // Cabins without a usable rate always sort last, whichever direction is chosen.
+      if (rateA === null || rateB === null) {
+        return rateA === rateB ? a.cabin.name.localeCompare(b.cabin.name) : rateA === null ? 1 : -1;
+      }
+      const diff = (rateA - rateB) * direction;
       return diff === 0 ? a.cabin.name.localeCompare(b.cabin.name) : diff;
     });
   });
@@ -257,9 +288,30 @@ export class CabinListing {
     }).format(value);
   }
 
+  /** "Mon" and "Dec 14, 2026" separately, so narrow screens can drop the weekday instead of truncating. */
+  barWeekday(value: Date): string {
+    return new Intl.DateTimeFormat('en-US', { weekday: 'short' }).format(value);
+  }
+
+  barDate(value: Date): string {
+    return new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', year: 'numeric' }).format(value);
+  }
+
   openCalendar(field: RangeCalendarField): void {
     this.calendarField.set(field);
+    if (!this.calendarOpen()) {
+      this.calendarDraft.set(initialDraft(this.search.checkIn(), this.search.checkOut(), field));
+    }
     this.calendarOpen.set(true);
+  }
+
+  onDraftChange(selection: RangeSelection): void {
+    this.calendarDraft.set(selection);
+  }
+
+  openGuests(popover: { toggle(event: Event): void }, event: Event): void {
+    this.calendarOpen.set(false);
+    popover.toggle(event);
   }
 
   applyDates(selection: RangeSelection): void {
@@ -287,16 +339,30 @@ export class CabinListing {
     return CHIP_ORDER.filter((chip) => cabin[chip.key]);
   }
 
-  nightlyFrom(row: CabinAvailabilityRow): number {
-    return row.quote?.nightlyRate ?? row.cabin.nightlyFrom;
+  /**
+   * Nightly rate to show and sort by: the live quote, else the catalog "from" price. The worker
+   * returns 0 when it cannot price a stay, so 0 / missing / non-finite count as unpriced (null).
+   */
+  nightlyFrom(row: CabinAvailabilityRow): number | null {
+    const quoted = row.quote?.nightlyRate;
+    if (isUsablePrice(quoted)) {
+      return quoted;
+    }
+    const catalog = row.cabin.nightlyFrom;
+    return isUsablePrice(catalog) ? catalog : null;
   }
 
-  /** Quoted stay total for searched dates (no estimate before a search). */
+  /** Quoted stay total for searched dates (no estimate before a search, none when unpriced). */
   stayTotal(row: CabinAvailabilityRow): number | null {
     if (!this.searched() || !row.quote) {
       return null;
     }
-    return row.quote.totalPrice;
+    const total = row.quote.totalPrice;
+    return isUsablePrice(total) ? total : null;
+  }
+
+  nightsLabel(nights: number): string {
+    return nightsLabel(nights);
   }
 
   /**

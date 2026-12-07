@@ -1,8 +1,13 @@
 import { Component, signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { RangeCalendarField, RangeCalendarOverlay } from './range-calendar-overlay';
+import {
+  RangeCalendarField,
+  RangeCalendarOverlay,
+  activeFieldFor,
+  initialDraft,
+} from './range-calendar-overlay';
 import { RangeCalendarDays, RangeSelection } from './range-calendar.model';
 
 const d = (day: number, month = 11, year = 2026) => new Date(year, month, day);
@@ -66,6 +71,8 @@ describe('RangeCalendarOverlay', () => {
     [...root.querySelectorAll<HTMLButtonElement>('.rr-rcal-btn--primary')].find((b) => /Apply/.test(b.textContent ?? ''))!;
 
   beforeEach(async () => {
+    // jsdom does not implement scrolling; the scroll lock restores the offset with scrollTo.
+    vi.spyOn(window, 'scrollTo').mockImplementation(() => undefined);
     await TestBed.configureTestingModule({ imports: [OverlayHost] }).compileComponents();
     fixture = TestBed.createComponent(OverlayHost);
     host = fixture.componentInstance;
@@ -75,8 +82,11 @@ describe('RangeCalendarOverlay', () => {
   });
 
   afterEach(() => {
+    vi.restoreAllMocks();
     root.remove();
     document.documentElement.style.overflow = '';
+    document.body.removeAttribute('style');
+    document.querySelectorAll('.rr-rcal-layer').forEach((el) => el.remove());
   });
 
   it('renders nothing while closed', () => {
@@ -156,22 +166,167 @@ describe('RangeCalendarOverlay', () => {
     host.layout.set('sheet');
     host.open.set(true);
     fixture.detectChanges();
-    const dialog = root.querySelector('[role="dialog"]')!;
+    // The sheet is portaled to <body>, so query the document.
+    const dialog = document.querySelector('[role="dialog"]')!;
     expect(dialog.classList).toContain('rr-rcal-pop--sheet');
     expect(dialog.getAttribute('aria-modal')).toBe('true');
-    expect(root.querySelector('#rr-rcal-sheet-title')?.textContent).toContain('Select dates');
-    expect(root.querySelectorAll('[role="grid"]')).toHaveLength(1);
-    expect(root.querySelector('.rr-rcal-scrim')).not.toBeNull();
-    expect(root.querySelectorAll('.rr-rcal-pop__tile')).toHaveLength(2);
-    expect(document.documentElement.style.overflow).toBe('hidden');
+    const titleId = dialog.getAttribute('aria-labelledby')!;
+    expect(document.getElementById(titleId)?.textContent).toContain('Select dates');
+    expect(document.querySelectorAll('[role="grid"]')).toHaveLength(1);
+    expect(document.querySelector('.rr-rcal-scrim')).not.toBeNull();
+    expect(document.querySelectorAll('.rr-rcal-pop__tile')).toHaveLength(2);
+    expect(document.body.style.position).toBe('fixed');
+    expect(document.body.style.overflow).toBe('hidden');
 
-    day('2026-12-14').click();
+    document.querySelector<HTMLButtonElement>('button[data-date="2026-12-14"]')!.click();
     fixture.detectChanges();
-    expect(root.querySelector('.rr-rcal-pop__tile--active')?.textContent).toContain('Checkout');
+    expect(document.querySelector('.rr-rcal-pop__tile--active')?.textContent).toContain('Checkout');
+    // Tiles fill live from the draft.
+    expect(document.querySelectorAll('.rr-rcal-pop__tile strong')[0].textContent).toContain('Dec 14');
+    expect(document.querySelectorAll('.rr-rcal-pop__tile strong')[1].textContent).toContain('Add date');
 
-    (root.querySelector('.rr-rcal-scrim') as HTMLElement).click();
+    (document.querySelector('.rr-rcal-scrim') as HTMLElement).click();
     fixture.detectChanges();
     expect(host.open()).toBe(false);
-    expect(document.documentElement.style.overflow).toBe('');
+    expect(document.body.style.position).toBe('');
+    expect(document.body.style.overflow).toBe('');
+  });
+
+  describe('sheet is a real modal', () => {
+    const sheet = () => document.querySelector<HTMLElement>('.rr-rcal-layer');
+
+    it('is moved to <body> (outside any stacking context) and removed on close', () => {
+      host.layout.set('sheet');
+      host.open.set(true);
+      fixture.detectChanges();
+      const layer = sheet()!;
+      expect(layer.parentElement).toBe(document.body);
+      expect(root.contains(layer)).toBe(false);
+      host.open.set(false);
+      fixture.detectChanges();
+      expect(sheet()).toBeNull();
+    });
+
+    it('makes the rest of the page inert and aria-hidden, and restores it on close', () => {
+      root.setAttribute('aria-hidden', 'false');
+      host.layout.set('sheet');
+      host.open.set(true);
+      fixture.detectChanges();
+      expect(root.hasAttribute('inert')).toBe(true);
+      expect(root.getAttribute('aria-hidden')).toBe('true');
+      expect(sheet()!.hasAttribute('inert')).toBe(false);
+      host.open.set(false);
+      fixture.detectChanges();
+      expect(root.hasAttribute('inert')).toBe(false);
+      expect(root.getAttribute('aria-hidden')).toBe('false');
+    });
+
+    it('returns focus to the pressed opener even when it was never focused (iOS) and body is active', () => {
+      const trigger = root.querySelector<HTMLButtonElement>('#trigger')!;
+      (document.activeElement as HTMLElement | null)?.blur();
+      trigger.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+      host.layout.set('sheet');
+      trigger.click();
+      fixture.detectChanges();
+      expect(document.activeElement).not.toBe(trigger);
+      (document.querySelector('.rr-rcal-pop__x') as HTMLElement).click();
+      fixture.detectChanges();
+      expect(host.open()).toBe(false);
+      expect(document.activeElement).toBe(trigger);
+    });
+
+    it('restores focus, scroll lock and inert when the host closes it (after Apply)', () => {
+      const trigger = root.querySelector<HTMLButtonElement>('#trigger')!;
+      host.layout.set('sheet');
+      trigger.click();
+      fixture.detectChanges();
+      host.open.set(false);
+      fixture.detectChanges();
+      expect(document.body.style.position).toBe('');
+      expect(root.hasAttribute('inert')).toBe(false);
+      expect(document.activeElement).toBe(trigger);
+    });
+
+    it('Escape on the sheet closes it', () => {
+      host.layout.set('sheet');
+      host.open.set(true);
+      fixture.detectChanges();
+      document
+        .querySelector('[role="dialog"]')!
+        .dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+      fixture.detectChanges();
+      expect(host.open()).toBe(false);
+    });
+
+    it('does not leave a layer, inert siblings or a scroll lock behind when destroyed while open', () => {
+      host.layout.set('sheet');
+      host.open.set(true);
+      fixture.detectChanges();
+      fixture.destroy();
+      expect(sheet()).toBeNull();
+      expect(document.body.style.position).toBe('');
+      expect(root.hasAttribute('inert')).toBe(false);
+    });
+  });
+
+  it('gives every sheet a unique title id', () => {
+    const other = TestBed.createComponent(OverlayHost);
+    other.detectChanges();
+    host.layout.set('sheet');
+    host.open.set(true);
+    fixture.detectChanges();
+    other.componentInstance.layout.set('sheet');
+    other.componentInstance.open.set(true);
+    other.detectChanges();
+    const ids = [...document.querySelectorAll('[role="dialog"]')].map((el) => el.getAttribute('aria-labelledby'));
+    expect(ids).toHaveLength(2);
+    expect(new Set(ids).size).toBe(2);
+    other.destroy();
+  });
+
+  describe('desktop popover focus', () => {
+    function focusOut(from: Element, to: Element | null): void {
+      from.dispatchEvent(new FocusEvent('focusout', { bubbles: true, relatedTarget: to }));
+    }
+
+    it('closes when focus leaves it for an element outside', () => {
+      host.open.set(true);
+      fixture.detectChanges();
+      focusOut(day('2026-12-14'), root.querySelector('#outside'));
+      fixture.detectChanges();
+      expect(host.open()).toBe(false);
+    });
+
+    it('stays open for focus moves inside, to a picker trigger, or to nothing', () => {
+      host.open.set(true);
+      fixture.detectChanges();
+      const trigger = root.querySelector<HTMLElement>('#trigger')!;
+      trigger.setAttribute('data-rcal-trigger', '');
+      focusOut(day('2026-12-14'), day('2026-12-15'));
+      focusOut(day('2026-12-14'), trigger);
+      focusOut(day('2026-12-14'), null);
+      fixture.detectChanges();
+      expect(host.open()).toBe(true);
+    });
+  });
+
+  it('a click on the chosen check-out day is ignored, not a new check-in', () => {
+    host.checkIn.set(d(14));
+    host.checkOut.set(d(17));
+    host.open.set(true);
+    fixture.detectChanges();
+    expect(day('2026-12-17').getAttribute('aria-disabled')).toBe('true');
+    day('2026-12-17').click();
+    fixture.detectChanges();
+    expect(day('2026-12-14').classList).toContain('rr-rcal__d--check-in');
+    expect(day('2026-12-17').classList).toContain('rr-rcal__d--check-out');
+  });
+
+  it('draft helpers: the check-out field keeps the check-in; the next pick follows the draft', () => {
+    expect(initialDraft(d(14), d(17), 'check-out')).toEqual({ checkIn: d(14), checkOut: null });
+    expect(initialDraft(d(14), d(17), 'check-in')).toEqual({ checkIn: d(14), checkOut: d(17) });
+    expect(activeFieldFor({ checkIn: null, checkOut: null })).toBe('check-in');
+    expect(activeFieldFor({ checkIn: d(14), checkOut: null })).toBe('check-out');
+    expect(activeFieldFor({ checkIn: d(14), checkOut: d(17) })).toBe('check-in');
   });
 });
