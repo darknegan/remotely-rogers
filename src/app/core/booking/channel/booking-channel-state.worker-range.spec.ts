@@ -8,6 +8,7 @@ import { BookingApiService } from '../../services/booking-api.service';
 import { RESERVED_STAY_RANGE_NOTICE } from './booking-channel-calendar';
 import { BookingChannelStateService } from './booking-channel-state.service';
 import { BOOKINGMOOD_PRODUCT_IDS } from '../bookingmood-products';
+import { stubChannelFetch } from '../../../testing/stub-network';
 
 function workerQuote(cabinId: number, days: Record<string, DayStatus>) {
   return {
@@ -23,6 +24,8 @@ function workerQuote(cabinId: number, days: Record<string, DayStatus>) {
 }
 
 describe('BookingChannelStateService worker dayStatuses', () => {
+  stubChannelFetch();
+
   let state: BookingChannelStateService;
   const fetchAvailability = vi.fn();
 

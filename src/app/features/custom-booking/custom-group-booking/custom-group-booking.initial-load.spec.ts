@@ -12,6 +12,7 @@ import { BookingChannelStateService } from '../../../core/booking/channel/bookin
 import { BookingmoodChannelClient } from '../../../core/booking/channel/bookingmood-channel-client';
 import { BookingStateService } from '../../group-booking/booking-state.service';
 import { blackGumDec2026WorkerQuote } from '../booking-calendar/black-gum-dec-2026.worker-fixture';
+import { stubChannelFetch } from '../../../testing/stub-network';
 import { CustomGroupBooking } from './custom-group-booking';
 
 const CHANNEL_PAYLOAD = {
@@ -22,6 +23,9 @@ const CHANNEL_PAYLOAD = {
 };
 
 describe('CustomGroupBooking initial load', () => {
+  // Anything that slips past the spies below is refused, not left hanging.
+  stubChannelFetch();
+
   let state: BookingChannelStateService;
   let fixture: ComponentFixture<CustomGroupBooking>;
   const originalUseCustom = environment.useCustomBookingComponents;
@@ -62,6 +66,11 @@ describe('CustomGroupBooking initial load', () => {
     });
 
     vi.spyOn(BookingmoodChannelClient.prototype, 'getChannel').mockReturnValue(channelPromise);
+    // The channel's own availability answers at once with no events. The page then waits only on the
+    // channel payload (held above) and the Worker quote (delayed), as the spec intends.
+    const getAvailability = vi
+      .spyOn(BookingmoodChannelClient.prototype, 'getAvailability')
+      .mockResolvedValue([]);
 
     state = TestBed.inject(BookingChannelStateService);
     fixture = TestBed.createComponent(CustomGroupBooking);
@@ -97,5 +106,6 @@ describe('CustomGroupBooking initial load', () => {
 
     expect(fixture.nativeElement.querySelector('.rr-custom-group__skeleton-page')).toBeFalsy();
     expect(fixture.nativeElement.querySelector('app-booking-calendar')).toBeTruthy();
+    expect(getAvailability).toHaveBeenCalled();
   });
 });

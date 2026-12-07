@@ -10,6 +10,7 @@ import { BOOKINGMOOD_PRODUCT_IDS } from '../../../core/booking/bookingmood-produ
 import { blackGumDec2026WorkerQuote } from '../booking-calendar/black-gum-dec-2026.worker-fixture';
 import { BookingStateService } from '../../group-booking/booking-state.service';
 import { CustomGroupBooking } from './custom-group-booking';
+import { stubChannelFetch } from '../../../testing/stub-network';
 
 function dayButton(fixture: ComponentFixture<CustomGroupBooking>, day: number): HTMLButtonElement {
   const match = [...fixture.nativeElement.querySelectorAll('button.rr-cal-day')].find(
@@ -24,6 +25,8 @@ function dayButton(fixture: ComponentFixture<CustomGroupBooking>, day: number): 
 }
 
 describe('CustomGroupBooking DOM (sidebar + calendar)', () => {
+  stubChannelFetch();
+
   let state: BookingChannelStateService;
   let fixture: ComponentFixture<CustomGroupBooking>;
 
