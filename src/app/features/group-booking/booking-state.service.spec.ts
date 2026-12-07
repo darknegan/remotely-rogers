@@ -295,6 +295,66 @@ describe('BookingStateService booking write policy', () => {
     );
   });
 
+  it('prices a backward 4-calendar-day selection (Dec 13 then Dec 10) as 3 nights', () => {
+    const quote = sampleQuote(1);
+    quote.minNights = 1;
+    quote.nightlyRate = 120;
+    quote.cleaningFee = 0;
+    quote.days = {
+      '2026-12-10': 'available',
+      '2026-12-11': 'available',
+      '2026-12-12': 'available',
+      '2026-12-13': 'available',
+    };
+    service.availabilityMap.set({ 1: quote });
+
+    service.selectCell(1, parseDateKey('2026-12-13'));
+    expect(toDateKey(service.getCabinSelection(1)!.arrival)).toBe('2026-12-13');
+    expect(toDateKey(service.getCabinSelection(1)!.departure)).toBe('2026-12-14');
+
+    service.selectCell(1, parseDateKey('2026-12-10'));
+
+    const selection = service.getCabinSelection(1);
+    expect(toDateKey(selection!.arrival)).toBe('2026-12-10');
+    expect(toDateKey(selection!.departure)).toBe('2026-12-13');
+    expect(service.cartItems()[0].nights).toBe(3);
+    expect(service.cartItems()[0].totalPrice).toBe(360);
+    expect(formatDateRangeLabel(selection!.arrival, selection!.departure)).toBe(
+      'Dec 10 – Dec 13 (3 nights)',
+    );
+  });
+
+  it('extends a completed stay by one night when the next check-out day is clicked', () => {
+    const quote = sampleQuote(1);
+    quote.minNights = 1;
+    quote.nightlyRate = 120;
+    quote.cleaningFee = 0;
+    quote.days = {
+      '2026-12-10': 'available',
+      '2026-12-11': 'available',
+      '2026-12-12': 'available',
+      '2026-12-13': 'available',
+      '2026-12-14': 'available',
+    };
+    service.availabilityMap.set({ 1: quote });
+
+    service.selectCell(1, parseDateKey('2026-12-10'));
+    service.selectCell(1, parseDateKey('2026-12-13'));
+    expect(toDateKey(service.getCabinSelection(1)!.departure)).toBe('2026-12-13');
+    expect(service.cartItems()[0].nights).toBe(3);
+
+    service.selectCell(1, parseDateKey('2026-12-14'));
+
+    const selection = service.getCabinSelection(1);
+    expect(toDateKey(selection!.arrival)).toBe('2026-12-10');
+    expect(toDateKey(selection!.departure)).toBe('2026-12-14');
+    expect(service.cartItems()[0].nights).toBe(4);
+    expect(service.cartItems()[0].totalPrice).toBe(480);
+    expect(formatDateRangeLabel(selection!.arrival, selection!.departure)).toBe(
+      'Dec 10 – Dec 14 (4 nights)',
+    );
+  });
+
   it('drops hydrated cart lines shorter than the minimum stay', () => {
     sessionStorage.setItem(
       'rr-group-booking-cart',
