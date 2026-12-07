@@ -4,7 +4,7 @@
   }
   <section class="rr-gallery" [attr.data-count]="tiles().length" aria-label="Cabin photos">
     @for (src of tiles(); track src; let i = $index) {
-      <button type="button" class="rr-gallery__tile" (click)="showPhoto(i)">
+      <button type="button" class="rr-gallery__tile" aria-haspopup="dialog" (click)="showPhoto(i)">
         <img
           [src]="src"
           [alt]="cabin.name + ' photo ' + (i + 1)"

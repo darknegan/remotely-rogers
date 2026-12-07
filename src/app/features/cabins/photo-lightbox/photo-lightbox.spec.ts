@@ -1,8 +1,8 @@
 import { Component, signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { PhotoLightbox } from './photo-lightbox';
+import { PhotoLightbox, resetRecordedLightboxOpener } from './photo-lightbox';
 
 const IMAGES = ['/a.jpg', '/b.jpg', '/c.jpg', '/d.jpg'];
 
@@ -10,6 +10,8 @@ const IMAGES = ['/a.jpg', '/b.jpg', '/c.jpg', '/d.jpg'];
   imports: [PhotoLightbox],
   template: `
     <button id="opener" type="button" (click)="open.set(true)">Open</button>
+    <p id="page-copy">Cabin details</p>
+    <p id="already-hidden" aria-hidden="true">Already hidden</p>
     @if (open()) {
       <app-photo-lightbox
         [images]="images"
@@ -56,6 +58,18 @@ describe('PhotoLightbox', () => {
     opener.focus();
     opener.click();
     fixture.detectChanges();
+  });
+
+  beforeEach(() => {
+    vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
+  });
+
+  afterEach(() => {
+    fixture.destroy();
+    el.remove();
+    document.body.removeAttribute('style');
+    resetRecordedLightboxOpener();
+    vi.restoreAllMocks();
   });
 
   it('opens as a labelled modal dialog with the first photo and a position counter', () => {
@@ -139,10 +153,79 @@ describe('PhotoLightbox', () => {
     expect(dialog()!.contains(document.activeElement)).toBe(true);
   });
 
-  it('keeps the page from scrolling while open and restores it on close', () => {
-    expect(document.body.style.overflow).toBe('hidden');
+  it('locks body scroll with position:fixed and restores the saved scrollY (iOS-safe)', () => {
     press('Escape');
-    expect(document.body.style.overflow).not.toBe('hidden');
+    const scrollTo = vi.spyOn(window, 'scrollTo');
+    Object.defineProperty(window, 'scrollY', { configurable: true, get: () => 240 });
+    el.querySelector<HTMLButtonElement>('#opener')!.click();
+    fixture.detectChanges();
+    expect(document.body.style.overflow).toBe('hidden');
+    expect(document.body.style.position).toBe('fixed');
+    expect(document.body.style.top).toBe('-240px');
+    expect(document.body.style.left).toBe('0px');
+    expect(document.body.style.width).toBe('100%');
+    press('Escape');
+    expect(document.body.style.overflow).toBe('');
+    expect(document.body.style.position).toBe('');
+    expect(document.body.style.top).toBe('');
+    expect(scrollTo).toHaveBeenCalledWith(0, 240);
+    Object.defineProperty(window, 'scrollY', { configurable: true, value: 0 });
+  });
+
+  it('returns focus to the clicked control even when that control was never focused', () => {
+    press('Escape');
+    resetRecordedLightboxOpener();
+    const opener = el.querySelector<HTMLButtonElement>('#opener')!;
+    const other = document.createElement('button');
+    other.id = 'other-focus';
+    other.textContent = 'Other';
+    document.body.appendChild(other);
+    other.focus();
+    expect(document.activeElement).toBe(other);
+    opener.click();
+    fixture.detectChanges();
+    expect(document.activeElement).toBe(el.querySelector('[aria-label="Close photo gallery"]'));
+    el.querySelector<HTMLButtonElement>('[aria-label="Close photo gallery"]')!.click();
+    fixture.detectChanges();
+    expect(document.activeElement).toBe(opener);
+    other.remove();
+  });
+
+  it('falls back to document.activeElement when no click target was recorded', () => {
+    press('Escape');
+    resetRecordedLightboxOpener();
+    const opener = el.querySelector<HTMLButtonElement>('#opener')!;
+    opener.focus();
+    expect(document.activeElement).toBe(opener);
+    fixture.componentInstance.open.set(true);
+    fixture.detectChanges();
+    expect(document.activeElement).toBe(el.querySelector('[aria-label="Close photo gallery"]'));
+    press('Escape');
+    expect(document.activeElement).toBe(opener);
+  });
+
+  it('makes background siblings inert and aria-hidden, then restores them on close', () => {
+    const opener = el.querySelector('#opener')!;
+    const copy = el.querySelector('#page-copy')!;
+    const already = el.querySelector('#already-hidden')!;
+    const lightbox = el.querySelector('app-photo-lightbox')!;
+    expect(opener.getAttribute('inert')).toBe('');
+    expect(opener.getAttribute('aria-hidden')).toBe('true');
+    expect(copy.getAttribute('inert')).toBe('');
+    expect(copy.getAttribute('aria-hidden')).toBe('true');
+    expect(already.getAttribute('inert')).toBe('');
+    expect(already.getAttribute('aria-hidden')).toBe('true');
+    expect(lightbox.hasAttribute('inert')).toBe(false);
+    expect(lightbox.getAttribute('aria-hidden')).not.toBe('true');
+    expect(dialog()?.getAttribute('aria-hidden')).not.toBe('true');
+    expect(document.body.hasAttribute('inert')).toBe(false);
+    press('Escape');
+    expect(opener.hasAttribute('inert')).toBe(false);
+    expect(opener.hasAttribute('aria-hidden')).toBe(false);
+    expect(copy.hasAttribute('inert')).toBe(false);
+    expect(copy.hasAttribute('aria-hidden')).toBe(false);
+    expect(already.hasAttribute('inert')).toBe(false);
+    expect(already.getAttribute('aria-hidden')).toBe('true');
   });
 
   it('lazy-loads thumbnails and hides them from screen readers (buttons carry the label)', () => {

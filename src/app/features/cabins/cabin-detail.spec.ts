@@ -102,6 +102,13 @@ describe('CabinDetail photo header', () => {
     expect(button?.textContent?.trim()).toBe('View all photos');
   });
 
+  it('marks mosaic tiles and "View all photos" as dialog popups', () => {
+    const tiles = el.querySelectorAll<HTMLButtonElement>('.rr-gallery__tile');
+    expect(tiles.length).toBe(4);
+    tiles.forEach((tile) => expect(tile.getAttribute('aria-haspopup')).toBe('dialog'));
+    expect(el.querySelector('.rr-gallery__all')?.getAttribute('aria-haspopup')).toBe('dialog');
+  });
+
   it('opens the lightbox from "View all photos" and from a tile, then closes with Escape and restores focus', () => {
     expect(el.querySelector('app-photo-lightbox')).toBeNull();
     const all = el.querySelector<HTMLButtonElement>('.rr-gallery__all')!;
