@@ -25,7 +25,11 @@ export function stubChannelFetch(): { calls: () => StubbedFetchCall[] } {
       vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
         const url =
           typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
-        calls.push({ method: init?.method ?? 'GET', url });
+        // A `Request` carries its own method; `init.method` overrides it, as fetch does.
+        const method =
+          init?.method ??
+          (typeof Request !== 'undefined' && input instanceof Request ? input.method : 'GET');
+        calls.push({ method, url });
         return new Response(JSON.stringify({ error: 'stubbed in spec' }), { status: 403 });
       }),
     );

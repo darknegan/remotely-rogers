@@ -87,6 +87,70 @@ describe('test network guard', () => {
     expect(guard().take()).toEqual([{ via: 'socket', target: 'guard.invalid' }]);
   });
 
+  describe('raw sockets, every Socket#connect argument shape', () => {
+    type Net = { Socket: new () => { connect: (...a: unknown[]) => unknown; destroy: () => void } };
+    const socket = () => new (builtin<Net>('node:net').Socket)();
+
+    /** Blocked: throws and is recorded. Not blocked: returns a socket, which is closed at once. */
+    const attempt = (...args: unknown[]): 'blocked' | 'passed' => {
+      const s = socket();
+      try {
+        s.connect(...args);
+      } catch (error) {
+        if (String(error).includes('unmocked network call blocked')) {
+          return 'blocked';
+        }
+        throw error;
+      } finally {
+        s.destroy();
+      }
+      return 'passed';
+    };
+
+    it.each([
+      ['(port, host)', [443, '127.0.0.2']],
+      ['(port, host, callback)', [443, '127.0.0.2', () => undefined]],
+      ['({ host, port })', [{ host: '127.0.0.2', port: 443 }]],
+      ['({ hostname, port })', [{ hostname: '127.0.0.2', port: 443 }]],
+      ['normalised array [{ host, port }, callback]', [[{ host: '127.0.0.2', port: 443 }, null]]],
+    ] as const)('blocks %s to 127.0.0.2, which is not 127.0.0.1', (_label, args) => {
+      expect(attempt(...args)).toBe('blocked');
+      expect(guard().take()).toEqual([{ via: 'socket', target: '127.0.0.2' }]);
+    });
+
+    it.each([
+      ['(port)', [443]],
+      ['(port, host)', [443, '127.0.0.1']],
+      ['({ host, port })', [{ host: '127.0.0.1', port: 443 }]],
+      ['(path)', ['/tmp/rr-guard-does-not-exist.sock']],
+    ] as const)('lets %s through for 127.0.0.1 or a pipe', (_label, args) => {
+      expect(attempt(...args)).toBe('passed');
+      expect(guard().take()).toEqual([]);
+    });
+  });
+
+  it('records the method of a Request object, and lets init.method override it', async () => {
+    await expect(
+      fetch(new Request('https://guard.invalid/r?x=1', { method: 'POST' })),
+    ).rejects.toThrow(/blocked/);
+    await expect(
+      fetch(new Request('https://guard.invalid/r2', { method: 'POST' }), { method: 'PUT' }),
+    ).rejects.toThrow(/blocked/);
+
+    expect(guard().take()).toEqual([
+      { via: 'fetch POST', target: 'https://guard.invalid/r' },
+      { via: 'fetch PUT', target: 'https://guard.invalid/r2' },
+    ]);
+  });
+
+  it('includes the port of a { hostname, port } request in what it records', () => {
+    const http = builtin<{ get: (...a: unknown[]) => unknown }>('node:http');
+    expect(() => http.get({ hostname: 'guard.invalid', port: 8080, path: '/p' })).toThrow(
+      /blocked/,
+    );
+    expect(guard().take()).toEqual([{ via: 'http.get', target: '//guard.invalid:8080/p' }]);
+  });
+
   it("blocks undici (the package and node's own fetch share one global dispatcher)", async () => {
     const undici = (await import('undici')) as unknown as {
       request: (url: string) => Promise<unknown>;

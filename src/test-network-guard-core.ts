@@ -82,8 +82,10 @@ function patchEverything(): void {
   // --- fetch ------------------------------------------------------------------------------------
   globalThis.fetch = ((input: RequestInfo | URL, init?: RequestInit) => {
     const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+    // A `Request` carries its own method; `init.method` overrides it, as fetch does.
     const method =
-      init?.method ?? (typeof input === 'object' && 'method' in input ? input.method : 'GET');
+      init?.method ??
+      (typeof Request !== 'undefined' && input instanceof Request ? input.method : 'GET');
     return Promise.reject(refuse(`fetch ${method}`, printable(url)));
   }) as typeof fetch;
 
@@ -130,9 +132,12 @@ function patchEverything(): void {
         protocol?: string;
         hostname?: string;
         host?: string;
+        port?: number | string;
         path?: string;
       };
-      return `${options.protocol ?? ''}//${options.hostname ?? options.host ?? '?'}${printable(options.path ?? '')}`;
+      const host = options.hostname ?? options.host ?? '?';
+      const port = options.port != null && !host.includes(':') ? `:${options.port}` : '';
+      return `${options.protocol ?? ''}//${host}${port}${printable(options.path ?? '')}`;
     }
     return '?';
   }
@@ -157,20 +162,39 @@ function patchEverything(): void {
     const socketProto = net?.Socket?.prototype;
     if (socketProto) {
       const originalConnect = socketProto.connect;
+
+      /**
+       * The host Node will connect to, from any of the `Socket#connect` argument shapes:
+       * `(options[, cb])`, `(port[, host][, cb])`, `(path[, cb])`, and the normalised
+       * `[options, cb]` array that `net.connect` / `net.createConnection` pass down.
+       * `null` means a Unix socket path (no network host).
+       */
+      const connectHost = (rawArgs: unknown[]): string | null => {
+        let args = rawArgs;
+        if (Array.isArray(args[0])) {
+          args = args[0];
+        }
+        const first = args[0];
+        if (first !== null && typeof first === 'object') {
+          const options = first as { host?: string; hostname?: string; path?: string };
+          if (options.path != null && options.host == null && options.hostname == null) {
+            return null;
+          }
+          return options.host ?? options.hostname ?? 'localhost';
+        }
+        if (typeof first === 'string' && Number.isNaN(Number(first))) {
+          return null; // a pipe path (Node: a string that is not a port number)
+        }
+        if (args.length > 1 && typeof args[1] === 'string') {
+          return args[1]; // (port, host[, cb])
+        }
+        return 'localhost'; // (port[, cb])
+      };
+
       socketProto.connect = function (this: unknown, ...args: unknown[]) {
-        // `net.connect` passes its normalised `[options, callback]` as the one argument.
-        const raw = Array.isArray(args[0]) ? args[0][0] : args[0];
-        const first = raw as
-          | { host?: string; port?: number; path?: string }
-          | number
-          | string
-          | undefined;
-        const host =
-          typeof first === 'object' && first !== null
-            ? (first.host ?? (first.path ? 'ipc' : 'localhost'))
-            : 'localhost';
-        if (!['localhost', '127.0.0.1', '::1', 'ipc'].includes(host)) {
-          throw refuse('socket', String(host));
+        const host = connectHost(args);
+        if (host !== null && !['localhost', '127.0.0.1', '::1'].includes(host)) {
+          throw refuse('socket', host);
         }
         return originalConnect.apply(this, args);
       };
