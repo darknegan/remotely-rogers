@@ -61,6 +61,10 @@ export class BookingStateService {
   readonly availabilityMap = signal<Record<number, CabinAvailability>>({});
   readonly cabinSelections = signal<Record<number, CabinSelection>>({});
   readonly pendingSelection = signal<PendingCellSelection | null>(null);
+  /** First-click 1-night placeholders, keyed by cabin id.
+   * Survives a click on another row, which overwrites the global pending slot.
+   */
+  private readonly firstClickPlaceholders = signal<Record<number, Date>>({});
   readonly loading = signal(false);
   readonly error = signal<string | null>(null);
   readonly dateError = signal<string | null>(null);
@@ -419,6 +423,9 @@ export class BookingStateService {
       }
 
       this.applySelection(cabinId, normalized, normalized, { merge: false });
+      if (!this.selectionError()) {
+        this.markFirstClickPlaceholder(cabinId, normalized);
+      }
       this.pendingSelection.set({ cabinId, arrival: normalized });
       return;
     }
@@ -445,6 +452,9 @@ export class BookingStateService {
     }
 
     this.applySelection(cabinId, normalized, normalized, { merge: false });
+    if (!this.selectionError()) {
+      this.markFirstClickPlaceholder(cabinId, normalized);
+    }
     this.pendingSelection.set({ cabinId, arrival: normalized });
   }
 
@@ -458,6 +468,7 @@ export class BookingStateService {
     if (this.pendingSelection()?.cabinId === cabinId) {
       this.pendingSelection.set(null);
     }
+    this.clearFirstClickPlaceholder(cabinId);
   }
 
   isCellSelectable(cabinId: number, date: Date): boolean {
@@ -606,23 +617,46 @@ export class BookingStateService {
   private applyCheckoutRange(cabinId: number, a: Date, b: Date): void {
     const arrival = a <= b ? a : b;
     const checkout = a <= b ? b : a;
+    const wasPlaceholder = this.isFirstClickPlaceholder(cabinId);
     this.applySelection(cabinId, arrival, addDays(checkout, -1), {
-      merge: !this.isFirstClickPlaceholder(cabinId),
+      merge: !wasPlaceholder,
     });
+    if (wasPlaceholder && !this.selectionError()) {
+      this.clearFirstClickPlaceholder(cabinId);
+    }
   }
 
-  /** True when the cabin's current stay is the 1-night row from the first click. */
+  /** True when this cabin still has an unresolved first-click 1-night placeholder. */
   private isFirstClickPlaceholder(cabinId: number): boolean {
     const existing = this.cabinSelections()[cabinId];
-    const pending = this.pendingSelection();
-    if (!existing || !pending || pending.cabinId !== cabinId) {
+    const placeholderArrival = this.firstClickPlaceholders()[cabinId];
+    if (!existing || !placeholderArrival) {
       return false;
     }
 
     return (
-      toDateKey(existing.arrival) === toDateKey(pending.arrival) &&
+      toDateKey(existing.arrival) === toDateKey(placeholderArrival) &&
       toDateKey(existing.departure) === toDateKey(addDays(existing.arrival, 1))
     );
+  }
+
+  private markFirstClickPlaceholder(cabinId: number, arrival: Date): void {
+    this.firstClickPlaceholders.update((current) => ({
+      ...current,
+      [cabinId]: startOfDay(arrival),
+    }));
+  }
+
+  private clearFirstClickPlaceholder(cabinId: number): void {
+    if (!(cabinId in this.firstClickPlaceholders())) {
+      return;
+    }
+
+    this.firstClickPlaceholders.update((current) => {
+      const next = { ...current };
+      delete next[cabinId];
+      return next;
+    });
   }
 
   private applySelection(
