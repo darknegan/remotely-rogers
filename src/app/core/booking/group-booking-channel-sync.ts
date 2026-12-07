@@ -90,6 +90,6 @@ export function syncGroupFromChannelBooking(
   }
   group.cabinGuestCounts.set(guestByCabin);
 
-  group.cabinSelections.set(selections);
+  group.replaceCabinSelections(selections);
   return true;
 }

@@ -150,7 +150,7 @@ describe('CustomCheckoutSummary (combined details + review page, six designed st
     group.bookingEnabled.set(bookingEnabled);
     const arrival = new Date(2026, 11, 7);
     const departure = new Date(2026, 11, 8);
-    group.cabinSelections.set({
+    group.replaceCabinSelections({
       [CABIN_1.id]: { cabinId: CABIN_1.id, arrival, departure },
       [CABIN_2.id]: { cabinId: CABIN_2.id, arrival, departure },
     });

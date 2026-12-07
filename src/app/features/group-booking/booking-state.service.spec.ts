@@ -75,7 +75,7 @@ describe('BookingStateService booking write policy', () => {
     const arrival = parseDateKey('2026-08-01');
     const departure = parseDateKey('2026-08-03');
     service.availabilityMap.set({ 1: sampleQuote(1) });
-    service.cabinSelections.set({
+    service.replaceCabinSelections({
       1: { cabinId: 1, arrival, departure },
     });
   }
@@ -116,7 +116,7 @@ describe('BookingStateService booking write policy', () => {
     quote.nightlyRate = 0;
     quote.days = { '2026-08-01': 'available', '2026-08-02': 'available' };
     service.availabilityMap.set({ 1: quote });
-    service.cabinSelections.set({
+    service.replaceCabinSelections({
       1: {
         cabinId: 1,
         arrival: parseDateKey('2026-08-01'),
@@ -397,6 +397,54 @@ describe('BookingStateService booking write policy', () => {
     expect(service.cartItems().find((item) => item.cabin.id === 2)?.nights).toBe(1);
   });
 
+  it('clears a first-click placeholder when revalidateSavedCart rebuilds the cart', () => {
+    const days: CabinAvailability['days'] = {
+      '2026-12-08': 'available',
+      '2026-12-09': 'available',
+      '2026-12-10': 'available',
+      '2026-12-11': 'available',
+    };
+    const quote1 = sampleQuote(1);
+    quote1.minNights = 1;
+    quote1.nightlyRate = 120;
+    quote1.cleaningFee = 0;
+    quote1.days = { ...days };
+    const quote2 = sampleQuote(2);
+    quote2.minNights = 1;
+    quote2.nightlyRate = 120;
+    quote2.cleaningFee = 0;
+    quote2.days = { ...days };
+    service.availabilityMap.set({ 1: quote1, 2: quote2 });
+
+    service.selectCell(1, parseDateKey('2026-12-10'));
+    expect(toDateKey(service.getCabinSelection(1)!.departure)).toBe('2026-12-11');
+
+    fetchAvailability.mockReturnValue(
+      of({
+        cabins: [quote1, quote2],
+        bookingEnabled: true,
+      }),
+    );
+
+    const done = vi.fn();
+    service.revalidateSavedCart(done);
+    expect(done).toHaveBeenCalled();
+    expect(toDateKey(service.getCabinSelection(1)!.arrival)).toBe('2026-12-10');
+    expect(toDateKey(service.getCabinSelection(1)!.departure)).toBe('2026-12-11');
+
+    service.selectCell(2, parseDateKey('2026-12-10'));
+    service.selectCell(1, parseDateKey('2026-12-08'));
+
+    const cabin1 = service.getCabinSelection(1);
+    expect(toDateKey(cabin1!.arrival)).toBe('2026-12-08');
+    expect(toDateKey(cabin1!.departure)).toBe('2026-12-11');
+    expect(service.cartItems().find((item) => item.cabin.id === 1)?.nights).toBe(3);
+    expect(service.cartItems().find((item) => item.cabin.id === 1)?.totalPrice).toBe(360);
+    expect(formatDateRangeLabel(cabin1!.arrival, cabin1!.departure)).toBe(
+      'Dec 8 – Dec 11 (3 nights)',
+    );
+  });
+
   it('drops hydrated cart lines shorter than the minimum stay', () => {
     sessionStorage.setItem(
       'rr-group-booking-cart',
@@ -434,7 +482,7 @@ describe('BookingStateService booking write policy', () => {
     const start = startOfDay(new Date());
     start.setDate(start.getDate() + 14);
     const departure = addDays(start, 3);
-    service.cabinSelections.set({
+    service.replaceCabinSelections({
       1: { cabinId: 1, arrival: start, departure },
     });
     service.guestCount.set(4);

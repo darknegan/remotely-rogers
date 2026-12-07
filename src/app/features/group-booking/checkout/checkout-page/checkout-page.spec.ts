@@ -66,7 +66,7 @@ describe('CheckoutPage direct URL guard', () => {
   it('opens the Bookingmood widget on the single selected cabin', () => {
     const state = TestBed.inject(BookingStateService);
     state.availabilityMap.set({ 1: sampleQuote(1) });
-    state.cabinSelections.set({
+    state.replaceCabinSelections({
       1: {
         cabinId: 1,
         arrival: parseDateKey('2026-08-01'),
@@ -88,7 +88,7 @@ describe('CheckoutPage direct URL guard', () => {
   it('keeps the shopping cart open when several cabins are selected', () => {
     const state = TestBed.inject(BookingStateService);
     state.availabilityMap.set({ 1: sampleQuote(1), 2: sampleQuote(2) });
-    state.cabinSelections.set({
+    state.replaceCabinSelections({
       1: {
         cabinId: 1,
         arrival: parseDateKey('2026-08-01'),
