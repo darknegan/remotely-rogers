@@ -3,7 +3,11 @@ import { ChangeDetectionStrategy, Component, computed, inject, input, signal } f
 
 import { bookingmoodProductId } from '../../../core/booking/bookingmood-products';
 import { BookingChannelStateService } from '../../../core/booking/channel/booking-channel-state.service';
-import { formatStayDatesLabel } from '../../../core/utils/date-utils';
+import {
+  formatDateRangeLabel,
+  formatShortDate,
+  formatStayDatesLabel,
+} from '../../../core/utils/date-utils';
 import { formatGuestCount } from '../../../core/utils/guest-label';
 import { shortCabinName } from '../../../core/utils/reviews';
 import { BookingStateService } from '../../group-booking/booking-state.service';
@@ -17,6 +21,8 @@ interface StaySummaryCabinRow {
   key: number;
   name: string;
   guestsLabel: string;
+  /** This cabin's own dates; only set when the cabins are not all staying the same nights. */
+  stayLabel: string | null;
   imageUrl: string | null;
   price: string | null;
 }
@@ -42,7 +48,26 @@ export class CheckoutStaySummary {
   readonly variant = input<'desktop' | 'mobile'>('desktop');
   readonly breakdownOpen = signal(false);
 
+  /** True when the cabins in the cart are not all booked for the same check-in and check-out. */
+  readonly staysDiffer = computed(() => {
+    const [first, ...rest] = this.group.cartItems();
+    return (
+      !!first &&
+      rest.some(
+        (item) =>
+          item.selection.arrival.getTime() !== first.selection.arrival.getTime() ||
+          item.selection.departure.getTime() !== first.selection.departure.getTime(),
+      )
+    );
+  });
+
   readonly datesLabel = computed(() => {
+    if (this.staysDiffer()) {
+      const stays = this.group.cartItems().map((item) => item.selection);
+      const start = stays.reduce((a, b) => (b.arrival < a ? b.arrival : a), stays[0].arrival);
+      const end = stays.reduce((a, b) => (b.departure > a ? b.departure : a), stays[0].departure);
+      return `${formatShortDate(start)} – ${formatShortDate(end)} · dates vary by cabin`;
+    }
     const checkIn = this.channel.checkIn();
     const checkOut = this.channel.checkOut();
     if (checkIn && checkOut) {
@@ -86,6 +111,7 @@ export class CheckoutStaySummary {
     const mode = this.priceMode();
     const breakdown = this.channel.checkoutPriceBreakdown();
     const estimates = this.channel.summaryPriceLines();
+    const differ = this.staysDiffer();
     return this.group.cartItems().map((item) => {
       const productId = bookingmoodProductId(item.cabin.id);
       let price: string | null = null;
@@ -100,6 +126,9 @@ export class CheckoutStaySummary {
         key: item.cabin.id,
         name: shortCabinName(item.cabin.name),
         guestsLabel: formatGuestCount(item.guests),
+        stayLabel: differ
+          ? formatDateRangeLabel(item.selection.arrival, item.selection.departure)
+          : null,
         imageUrl: item.cabin.imageUrl ?? null,
         price,
       };

@@ -26,6 +26,9 @@
         }
         <div class="rr-co-sum__cab-text">
           <div class="rr-co-sum__cab-name">{{ row.name }}</div>
+          @if (row.stayLabel) {
+            <div class="rr-co-sum__meta" data-testid="cabin-stay">{{ row.stayLabel }}</div>
+          }
           <div class="rr-co-sum__meta">{{ row.guestsLabel }}</div>
         </div>
         <ng-container

@@ -74,6 +74,12 @@ import {
 
 export type CustomBookingStep = 'dates' | 'guest' | 'payment' | 'status';
 
+/** One cabin's own stay (check-out is exclusive, like the shared range). */
+export interface ProductStay {
+  checkIn: Date;
+  checkOut: Date;
+}
+
 export interface SelectedCabinOccupancy {
   productId: string;
   cabinId: number;
@@ -227,6 +233,12 @@ export class BookingChannelStateService {
 
   readonly checkIn = signal<Date | null>(null);
   readonly checkOut = signal<Date | null>(null);
+  /**
+   * Cabins whose stay differs from the shared `checkIn` / `checkOut`, keyed by product id. Filled
+   * only by `setDates(..., stays)` (the group cart can hold a different stay per cabin) and
+   * emptied whenever shared dates are set without it or cleared. `stayFor` reads it.
+   */
+  readonly productStays = signal<Record<string, ProductStay>>({});
   readonly calendarMonth = signal(startOfDay(new Date()));
   /**
    * Months of Worker availability fetched from `calendarMonth` by `refreshWorkerCalendarWindow`.
@@ -335,6 +347,9 @@ export class BookingChannelStateService {
     const end = this.checkOut();
     if (!start || !end) {
       return null;
+    }
+    if (Object.keys(this.productStays()).length > 0) {
+      return this.perCabinMinStayError();
     }
     const min = this.effectiveMinNights();
     if (nightCount(start, end) < min) {
@@ -654,6 +669,7 @@ export class BookingChannelStateService {
   clearDateSelection(): void {
     this.checkIn.set(null);
     this.checkOut.set(null);
+    this.productStays.set({});
     this.validatedItems.set(null);
     this.cartValidateValid.set(null);
     this.validateError.set(null);
@@ -663,7 +679,19 @@ export class BookingChannelStateService {
     this.quoteError.set(null);
   }
 
-  setDates(checkIn: Date, checkOut: Date): void {
+  /**
+   * Sets the shared range. `stays` gives cabins whose stay differs their own (keyed by product
+   * id); leave it out for the usual one-range-for-everyone booking.
+   */
+  setDates(checkIn: Date, checkOut: Date, stays: Record<string, ProductStay> = {}): void {
+    this.productStays.set(
+      Object.fromEntries(
+        Object.entries(stays).map(([productId, stay]) => [
+          productId,
+          { checkIn: startOfDay(stay.checkIn), checkOut: startOfDay(stay.checkOut) },
+        ]),
+      ),
+    );
     this.checkIn.set(startOfDay(checkIn));
     this.checkOut.set(startOfDay(checkOut));
     this.validatedItems.set(null);
@@ -673,7 +701,7 @@ export class BookingChannelStateService {
     if (this.minStayError()) {
       this.validateError.set(this.minStayError());
     }
-    if (!this.stayRangeAllowed(checkIn, checkOut)) {
+    if (!this.selectedStaysAllowed(checkIn, checkOut)) {
       this.rangeConflictError.set(RESERVED_STAY_RANGE_NOTICE);
     }
     this.refreshWorkerQuotes();
@@ -699,6 +727,46 @@ export class BookingChannelStateService {
     }
     this.setDates(checkIn, normalizedOut);
     return true;
+  }
+
+  /** The stay a cabin is booked for: its own when it has one, otherwise the shared range. */
+  stayFor(productId: string): ProductStay | null {
+    const own = this.productStays()[productId];
+    if (own) {
+      return own;
+    }
+    const checkIn = this.checkIn();
+    const checkOut = this.checkOut();
+    return checkIn && checkOut ? { checkIn, checkOut } : null;
+  }
+
+  private perCabinMinStayError(): string | null {
+    let required = 0;
+    for (const productId of this.selectedProductIds()) {
+      const stay = this.stayFor(productId);
+      if (!stay) {
+        continue;
+      }
+      const min = this.minNightsForProduct(productId, stay.checkIn);
+      if (nightCount(stay.checkIn, stay.checkOut) < min) {
+        required = Math.max(required, min);
+      }
+    }
+    return required > 0 ? `Minimum stay is ${required} nights.` : null;
+  }
+
+  private minNightsForProduct(productId: string, checkIn: Date): number {
+    const cabinId = this.cabinIdForProductId(productId);
+    const quote = cabinId != null ? this.workerQuotesByCabinId()[cabinId] : undefined;
+    let min = 1;
+    if (quote?.minNights != null && quote.minNights > min) {
+      min = quote.minNights;
+    }
+    const fromRate = quote?.dayRates?.[toDateKey(checkIn)]?.minStay;
+    if (fromRate != null && fromRate > min) {
+      min = fromRate;
+    }
+    return min;
   }
 
   refreshWorkerQuotes(): void {
@@ -743,7 +811,10 @@ export class BookingChannelStateService {
               byProduct[productId] = row;
             }
           }
-          this.workerQuotesByProduct.set(byProduct);
+          // The quote above is for the shared range only. Cabins on a different stay get no
+          // estimate rather than another stay's price (the live cart validate prices them).
+          const mixedStays = productIds.some((productId) => productId in this.productStays());
+          this.workerQuotesByProduct.set(mixedStays ? {} : byProduct);
           if (pricingRequest) {
             this.quoteLoading.set(false);
             if (usable.length === 0 && response.cabins.length > 0 && !this.hasValidatedPricing()) {
@@ -898,11 +969,23 @@ export class BookingChannelStateService {
     if (!checkIn || !checkOut) {
       return;
     }
-    if (!this.stayRangeAllowed(checkIn, checkOut)) {
+    const allowed = this.selectedStaysAllowed(checkIn, checkOut);
+    if (!allowed) {
       this.rangeConflictError.set(RESERVED_STAY_RANGE_NOTICE);
     } else {
       this.rangeConflictError.set(null);
     }
+  }
+
+  /** Shared range for everyone, or each cabin against its own stay when some cabins have one. */
+  private selectedStaysAllowed(checkIn: Date, checkOut: Date): boolean {
+    if (Object.keys(this.productStays()).length === 0) {
+      return this.stayRangeAllowed(checkIn, checkOut);
+    }
+    return this.selectedProductIds().every((productId) => {
+      const stay = this.stayFor(productId);
+      return !stay || this.productStayAllowed(productId, stay.checkIn, stay.checkOut);
+    });
   }
 
   private productStayAllowed(
@@ -942,13 +1025,16 @@ export class BookingChannelStateService {
     }
 
     const formValues = this.mapFormValuesForApi();
-    return this.selectedProductIds().map((productId, index) => ({
-      id: `item-${index + 1}`,
-      product_id: productId,
-      interval: { start: toDateKey(checkIn), end: toDateKey(checkOut) },
-      occupancy: this.occupancyForCartItem(productId),
-      form_values: formValues,
-    }));
+    return this.selectedProductIds().map((productId, index) => {
+      const stay = this.stayFor(productId) ?? { checkIn, checkOut };
+      return {
+        id: `item-${index + 1}`,
+        product_id: productId,
+        interval: { start: toDateKey(stay.checkIn), end: toDateKey(stay.checkOut) },
+        occupancy: this.occupancyForCartItem(productId),
+        form_values: formValues,
+      };
+    });
   }
 
   /** Ensures each cart line includes a capacity group (defaults to one guest). */
