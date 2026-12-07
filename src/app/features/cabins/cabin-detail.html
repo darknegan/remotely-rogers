@@ -136,6 +136,11 @@
               <h3>{{ highlight.title }}</h3>
               @if (highlight.description) {
                 <p>{{ highlight.description }}</p>
+              } @else {
+                <div class="rr-cd-tbd" data-placeholder="highlight">
+                  <span class="rr-cd-tbd__tag">Placeholder — needs copy</span>
+                  <p>Highlight copy needed.</p>
+                </div>
               }
             </li>
           }
@@ -178,6 +183,11 @@
           </span>
           @if (cabin.squareFeet) {
             <span>{{ cabin.squareFeet }} sq ft</span>
+          } @else {
+            <span class="rr-cd-tbd rr-cd-tbd--inline" data-placeholder="square-feet">
+              <span class="rr-cd-tbd__tag">Placeholder</span>
+              <span class="rr-cd-tbd__p">Square footage — data needed</span>
+            </span>
           }
         </div>
         <div class="rr-cd-rooms">
@@ -187,6 +197,11 @@
               <h3>{{ room.name }}</h3>
               @if (room.bedType) {
                 <p>{{ room.bedType }}</p>
+              } @else {
+                <div class="rr-cd-tbd" data-placeholder="bed-type">
+                  <span class="rr-cd-tbd__tag">Placeholder — needs data</span>
+                  <p>Bed type — data needed</p>
+                </div>
               }
             </article>
           }

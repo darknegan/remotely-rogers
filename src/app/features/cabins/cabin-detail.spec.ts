@@ -307,23 +307,28 @@ describe('CabinDetail redesign', () => {
     vi.useRealTimers();
   });
 
-  it('hides placeholder content: no stand-in copy, tags or photo reach guests', () => {
-    const text = el.textContent ?? '';
-    expect(text).not.toMatch(/placeholder|data needed|needs copy|needs data|wording pending/i);
-    expect(el.querySelectorAll('[data-placeholder], .rr-cd-tbd, .rr-cd-tbd__tag')).toHaveLength(0);
-    // Highlights keep their titles; rooms keep their names.
-    expect(el.querySelectorAll('.rr-cd-hl li h3').length).toBeGreaterThan(0);
-    expect(el.querySelectorAll('.rr-cd-hl li p')).toHaveLength(0);
-    expect(el.querySelectorAll('.rr-cd-room h3').length).toBeGreaterThan(0);
-    expect(el.querySelectorAll('.rr-cd-room p')).toHaveLength(0);
-    expect(el.querySelector('.rr-cd-rooms-sum')?.textContent).not.toContain('sq ft');
-    // Cancellation: no timeline until the wording is confirmed; the live site sentence only.
-    expect(el.querySelector('.rr-cd-tl')).toBeNull();
-    expect(el.querySelector('[data-cx="site-copy"]')?.textContent).toContain('refund');
-    // Host: name and contact, no stand-in photo or monogram.
+  it('shows placeholder details to guests (Drake approved, 2026-12-07 DM)', () => {
+    expect(el.querySelectorAll('[data-placeholder="highlight"]').length).toBeGreaterThan(0);
+    expect(el.querySelector('[data-placeholder="highlight"]')?.textContent).toContain(
+      'Placeholder — needs copy',
+    );
+    expect(el.querySelector('[data-placeholder="square-feet"]')?.textContent).toContain(
+      'Square footage — data needed',
+    );
+    expect(el.querySelectorAll('[data-placeholder="bed-type"]').length).toBeGreaterThan(0);
+    expect(el.querySelector('[data-placeholder="bed-type"]')?.textContent).toContain(
+      'Bed type — data needed',
+    );
+    const cancellation = el.querySelector('[data-placeholder="cancellation"]');
+    expect(cancellation?.textContent).toContain('wording pending from owner');
+    expect(el.querySelectorAll('.rr-cd-tl li').length).toBe(3);
+    expect(el.querySelector('.rr-cd-cx__src')?.textContent).toContain('100% refund');
     const host = el.querySelector('#host')!;
-    expect(host.querySelector('img, .rr-cd-mono')).toBeNull();
-    expect(host.querySelector('.rr-cd-host--nophoto h3')?.textContent).toBeTruthy();
+    expect(host.querySelector('[data-placeholder="host-photo"]')?.textContent).toContain(
+      'Placeholder — host photo',
+    );
+    expect(host.querySelector('.rr-cd-mono__t')?.textContent?.trim()).toBe('JW');
+    expect(host.querySelector('h3')?.textContent).toBeTruthy();
   });
 
   it('reviews links use the page path (not /#reviews under <base href>) and scroll in place', () => {

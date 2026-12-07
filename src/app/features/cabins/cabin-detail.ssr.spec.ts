@@ -41,21 +41,27 @@ async function renderOnServerPlatform(slug: string): Promise<string> {
 }
 
 describe('CabinDetail server render (prod flags off)', () => {
-  it('contains no placeholder values for any cabin', async () => {
+  it('shows placeholder details to guests on the server render of every cabin', async () => {
+    expect(CABIN_POLICIES.cancellation.placeholder).toBe(true);
+    expect(CABIN_POLICIES.host.photoUrl).toBeNull();
     for (const cabin of CABIN_LISTINGS) {
       const html = await renderOnServerPlatform(cabin.slug);
       expect(html).toContain(cabin.name);
-      expect(html).not.toMatch(/placeholder|data needed|needs copy|needs data|wording pending/i);
-      expect(html).not.toContain('data-placeholder');
-      expect(html).not.toContain('rr-cd-tbd');
-      expect(html).not.toContain('rr-cd-mono');
-      // Cancellation timeline stays hidden until the owner confirms the wording.
-      expect(CABIN_POLICIES.cancellation.placeholder).toBe(true);
-      expect(html).not.toContain('rr-cd-tl');
+      expect(html).toContain('data-placeholder="highlight"');
+      expect(html).toContain('Placeholder — needs copy');
+      expect(html).toContain('Highlight copy needed.');
+      expect(html).toContain('data-placeholder="square-feet"');
+      expect(html).toContain('Square footage — data needed');
+      expect(html).toContain('data-placeholder="bed-type"');
+      expect(html).toContain('Bed type — data needed');
+      expect(html).toContain('data-placeholder="cancellation"');
+      expect(html).toContain('wording pending from owner');
+      expect(html).toContain('rr-cd-tl');
       expect(html).toContain(CABIN_POLICIES.cancellation.sourceCopy);
-      // Host: name, no stand-in photo.
       expect(html).toContain(CABIN_POLICIES.host.name);
-      expect(html).not.toContain('rr-cd-host__photo');
+      expect(html).toContain('data-placeholder="host-photo"');
+      expect(html).toContain('Placeholder — host photo');
+      expect(html).toContain(CABIN_POLICIES.host.initials);
       // Reviews links resolve to this page, not `/#reviews` under `<base href>`.
       expect(html).not.toMatch(/href="#reviews"/);
       if (reviewsForCabin(cabin.slug).length > 0) {

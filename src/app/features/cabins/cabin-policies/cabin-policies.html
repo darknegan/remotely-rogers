@@ -22,23 +22,24 @@
       <p>{{ policies.deposit.text }}</p>
     </article>
   </div>
-  <div class="rr-cd-cx">
+  <div class="rr-cd-cx" [class.rr-cd-cx--placeholder]="policies.cancellation.placeholder">
     <div class="rr-cd-cx__h">
       <h3>Cancellation</h3>
+      @if (policies.cancellation.placeholder) {
+        <span class="rr-cd-tbd__tag" data-placeholder="cancellation">
+          Placeholder — wording pending from owner — mirrors current site copy
+        </span>
+      }
     </div>
-    @if (policies.cancellation.placeholder) {
-      <!-- Timeline hidden until the owner confirms the wording; this is the live site copy. -->
-      <p class="rr-cd-cx__src" data-cx="site-copy">{{ policies.cancellation.sourceCopy }}</p>
-    } @else {
-      <ol class="rr-cd-tl">
-        @for (tier of policies.cancellation.tiers; track tier.when) {
-          <li>
-            <span>{{ tier.when }}</span
-            ><b>{{ tier.refund }}</b>
-          </li>
-        }
-      </ol>
-    }
+    <ol class="rr-cd-tl">
+      @for (tier of policies.cancellation.tiers; track tier.when) {
+        <li>
+          <span>{{ tier.when }}</span
+          ><b>{{ tier.refund }}</b>
+        </li>
+      }
+    </ol>
+    <p class="rr-cd-cx__src">Current site copy: “{{ policies.cancellation.sourceCopy }}”</p>
   </div>
 </section>
 
@@ -47,9 +48,20 @@
     <span class="rr-cd-sec__n">08</span>
     <h2 id="rr-cd-h-host">About the host</h2>
   </div>
-  <div class="rr-cd-host" [class.rr-cd-host--nophoto]="!policies.host.photoUrl">
+  <div class="rr-cd-host">
     @if (policies.host.photoUrl; as photo) {
       <img class="rr-cd-host__photo" [src]="photo" [alt]="policies.host.name" />
+    } @else {
+      <div class="rr-cd-mono" data-placeholder="host-photo">
+        <div
+          class="rr-cd-mono__t"
+          role="img"
+          [attr.aria-label]="'Host photo placeholder, monogram ' + policies.host.initials"
+        >
+          {{ policies.host.initials }}
+        </div>
+        <span class="rr-cd-tbd__tag">Placeholder — host photo</span>
+      </div>
     }
     <div>
       <p class="rr-cd-eyebrow">Your host</p>
