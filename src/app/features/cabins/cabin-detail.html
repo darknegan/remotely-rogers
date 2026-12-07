@@ -2,17 +2,23 @@
   @if (useCustomBooking && reservationsOffPreview) {
     <app-reservations-off-banner />
   }
-  <section class="rr-gallery">
-    <button type="button" (click)="showPhoto(0)">
-      <img [src]="cabin.gallery[0]" [alt]="cabin.name" />
-    </button>
-    <button type="button" (click)="showPhoto(1)">
-      <img [src]="cabin.gallery[1]" [alt]="cabin.name + ' detail'" />
+  <section class="rr-gallery" [attr.data-count]="tiles().length" aria-label="Cabin photos">
+    @for (src of tiles(); track src; let i = $index) {
+      <button type="button" class="rr-gallery__tile" (click)="showPhoto(i)">
+        <img
+          [src]="src"
+          [alt]="cabin.name + ' photo ' + (i + 1)"
+          [attr.loading]="i === 0 ? 'eager' : 'lazy'"
+          [attr.fetchpriority]="i === 0 ? 'high' : null"
+          decoding="async"
+        />
+      </button>
+    }
+    <button type="button" class="rr-gallery__all" aria-haspopup="dialog" (click)="showPhoto(0)">
+      <i class="pi pi-th-large" aria-hidden="true"></i>
+      View all photos
     </button>
   </section>
-  <p class="rr-section" style="padding-bottom: 0">
-    <button type="button" class="rr-btn rr-btn--ghost" (click)="galleryOpen.set(true)">View more pictures</button>
-  </p>
 
   <section class="rr-detail">
     <div class="rr-cabin-copy">
@@ -55,7 +61,7 @@
       <div class="rr-card-grid">
         @for (other of others(); track other.slug) {
           <a class="rr-pick" [routerLink]="['/cabins', other.slug]">
-            <img [src]="other.imageUrl" [alt]="other.name" style="width: 100%; height: 140px; object-fit: cover" />
+            <img [src]="other.imageUrl" [alt]="other.name" loading="lazy" style="width: 100%; height: 140px; object-fit: cover" />
             <h3>{{ other.name }}</h3>
           </a>
         }
@@ -104,19 +110,14 @@
     }
   </p-drawer>
 
-  <p-dialog
-    header="Pictures"
-    [visible]="galleryOpen()"
-    (visibleChange)="galleryOpen.set($event)"
-    [modal]="true"
-    [style]="{ width: 'min(960px, 96vw)' }"
-  >
-    <img [src]="cabin.gallery[galleryIndex()]" [alt]="cabin.name" style="width: 100%; max-height: 70vh; object-fit: cover" />
-    <div style="display: flex; gap: 8px; margin-top: 12px">
-      <button type="button" class="rr-btn rr-btn--ghost" (click)="galleryIndex.set((galleryIndex() + cabin.gallery.length - 1) % cabin.gallery.length)">Previous</button>
-      <button type="button" class="rr-btn rr-btn--ghost" (click)="galleryIndex.set((galleryIndex() + 1) % cabin.gallery.length)">Next</button>
-    </div>
-  </p-dialog>
+  @if (galleryOpen()) {
+    <app-photo-lightbox
+      [images]="cabin.gallery"
+      [title]="cabin.name"
+      [(index)]="galleryIndex"
+      (closed)="galleryOpen.set(false)"
+    />
+  }
 } @else {
   <section class="rr-section">
     <h1>Cabin not found</h1>

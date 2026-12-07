@@ -1,0 +1,74 @@
+<div
+  #root
+  class="rr-lightbox"
+  role="dialog"
+  aria-modal="true"
+  [attr.aria-label]="title() + ' photo gallery'"
+>
+  <header class="rr-lightbox__bar">
+    <div class="rr-lightbox__title">
+      <strong>{{ title() }}</strong>
+      <span aria-live="polite">{{ index() + 1 }} of {{ images().length }}</span>
+    </div>
+    <button
+      #closeBtn
+      type="button"
+      class="rr-lightbox__close"
+      aria-label="Close photo gallery"
+      (click)="closed.emit()"
+    >
+      <i class="pi pi-times" aria-hidden="true"></i>
+      Close
+    </button>
+  </header>
+
+  <div
+    class="rr-lightbox__stage"
+    (touchstart)="onTouchStart($event)"
+    (touchend)="onTouchEnd($event)"
+  >
+    @if (images().length > 1) {
+      <button
+        type="button"
+        class="rr-lightbox__nav rr-lightbox__nav--prev"
+        aria-label="Previous photo"
+        (click)="step(-1)"
+      >
+        <i class="pi pi-chevron-left" aria-hidden="true"></i>
+      </button>
+    }
+    <img
+      class="rr-lightbox__image"
+      [src]="images()[index()]"
+      [alt]="title() + ' photo ' + (index() + 1) + ' of ' + images().length"
+      draggable="false"
+    />
+    @if (images().length > 1) {
+      <button
+        type="button"
+        class="rr-lightbox__nav rr-lightbox__nav--next"
+        aria-label="Next photo"
+        (click)="step(1)"
+      >
+        <i class="pi pi-chevron-right" aria-hidden="true"></i>
+      </button>
+    }
+  </div>
+
+  @if (images().length > 1) {
+    <div class="rr-lightbox__thumbs" role="group" aria-label="Choose a photo">
+      @for (src of images(); track src; let i = $index) {
+        <button
+          type="button"
+          class="rr-lightbox__thumb"
+          [class.is-active]="i === index()"
+          [attr.aria-label]="'Show photo ' + (i + 1) + ' of ' + images().length"
+          [attr.aria-current]="i === index() ? 'true' : null"
+          (click)="index.set(i)"
+        >
+          <img [src]="src" alt="" loading="lazy" decoding="async" />
+        </button>
+      }
+    </div>
+  }
+</div>

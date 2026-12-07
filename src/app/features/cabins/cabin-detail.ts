@@ -3,7 +3,6 @@ import { ChangeDetectionStrategy, Component, computed, effect, inject, signal } 
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { map } from 'rxjs';
-import { Dialog } from 'primeng/dialog';
 import { Drawer } from 'primeng/drawer';
 
 import {
@@ -26,6 +25,7 @@ import { BookingBar } from '../../layout/booking-bar/booking-bar';
 
 const useCustomBookingComponents = environment.useCustomBookingComponents === true;
 import { MapEmbed } from '../../layout/map-embed/map-embed';
+import { PhotoLightbox } from './photo-lightbox/photo-lightbox';
 import { ReviewBand } from '../../shared/review-band/review-band';
 
 @Component({
@@ -34,7 +34,7 @@ import { ReviewBand } from '../../shared/review-band/review-band';
   imports: [
     CurrencyPipe,
     RouterLink,
-    Dialog,
+    PhotoLightbox,
     Drawer,
     BookingBar,
     BookingPanel,
@@ -53,6 +53,8 @@ export class CabinDetail {
 
   readonly cabin = computed(() => cabinBySlug(this.slug()));
   readonly others = computed(() => CABIN_LISTINGS.filter((cabin) => cabin.slug !== this.slug()));
+  /** Mosaic shows at most four photos; "View all photos" opens the full gallery. */
+  readonly tiles = computed(() => this.cabin()?.gallery.slice(0, 4) ?? []);
   readonly galleryOpen = signal(false);
   readonly galleryIndex = signal(0);
   readonly widgetOpen = signal(false);
