@@ -46,7 +46,6 @@ import {
 } from '../../shared/range-calendar/range-calendar-overlay';
 import {
   RangeSelection,
-  formatRangeShort,
   monthStart,
   nightsLabel,
 } from '../../shared/range-calendar/range-calendar.model';
@@ -60,9 +59,25 @@ import {
 } from './cabin-booking/cabin-booking-source';
 import { CabinMore } from './cabin-more/cabin-more';
 import { CabinPolicies } from './cabin-policies/cabin-policies';
-import { CabinSection, CabinSectionNav } from './cabin-section-nav/cabin-section-nav';
+import {
+  CabinSection,
+  CabinSectionNav,
+  scrollToSection,
+} from './cabin-section-nav/cabin-section-nav';
 import { resolveOpener, trackOpener } from '../../shared/modal/modal-helpers';
 import { PhotoLightbox, attachLightboxOpenerCapture } from './photo-lightbox/photo-lightbox';
+
+const RANGE_MONTH = new Intl.DateTimeFormat('en-US', { month: 'short' });
+
+/** Compact stay range for the 375 mobile bar: "Dec 14–17", or "Dec 30 – Jan 2" across months. */
+export function compactRange(checkIn: Date, checkOut: Date): string {
+  const inMonth = RANGE_MONTH.format(checkIn);
+  const sameMonth =
+    checkIn.getFullYear() === checkOut.getFullYear() && checkIn.getMonth() === checkOut.getMonth();
+  return sameMonth
+    ? `${inMonth} ${checkIn.getDate()}–${checkOut.getDate()}`
+    : `${inMonth} ${checkIn.getDate()} – ${RANGE_MONTH.format(checkOut)} ${checkOut.getDate()}`;
+}
 
 const useCustomBookingComponents = environment.useCustomBookingComponents === true;
 
@@ -190,15 +205,20 @@ export class CabinDetail {
       `${SITE_EMAIL_MAILTO}?subject=${encodeURIComponent(this.cabin()?.name ?? 'Remotely Rogers')}`,
   );
 
-  /** Mobile bar line once dates are chosen, e.g. "$396 · 3 nights, Dec 14 → Dec 17". */
+  /** Mobile bar second line once dates are chosen, e.g. "3 nights · Dec 14–17". */
   readonly mobileStay = computed(() => {
     const checkIn = this.booking.checkIn();
     const checkOut = this.booking.checkOut();
     if (!checkIn || !checkOut) {
       return null;
     }
-    return `${nightsLabel(this.booking.nights())}, ${formatRangeShort(checkIn)} → ${formatRangeShort(checkOut)}`;
+    return `${nightsLabel(this.booking.nights())} · ${compactRange(checkIn, checkOut)}`;
   });
+
+  /** Reviews links are `path#reviews` (see `<base href>`) and scroll in place. */
+  goToSection(event: Event, id: string): void {
+    scrollToSection(this.doc, event, id);
+  }
 
   /** Default-site checkout link (kept for the single-cabin booking-entry spec). */
   readonly bookHref = computed(() => cabinCheckoutHref(this.cabin(), this.search));

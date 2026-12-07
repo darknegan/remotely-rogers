@@ -760,7 +760,11 @@ export class BookingChannelStateService {
       });
   }
 
+  /** Bumped per `refreshWorkerCalendarWindow` call so an older, slower response can't win. */
+  private workerWindowRequest = 0;
+
   refreshWorkerCalendarWindow(onSettled?: () => void): void {
+    const request = ++this.workerWindowRequest;
     const month = this.calendarMonth();
     const windowStart = startOfDay(month);
     const windowEnd = new Date(
@@ -779,7 +783,10 @@ export class BookingChannelStateService {
       .pipe(take(1))
       .subscribe({
         next: (response) => {
-          this.storeWorkerCabins(response.cabins.filter((row) => isUsableWorkerRow(row)));
+          // Out-of-order guard: only the latest window may write prices / min-stay.
+          if (request === this.workerWindowRequest) {
+            this.storeWorkerCabins(response.cabins.filter((row) => isUsableWorkerRow(row)));
+          }
           onSettled?.();
         },
         error: () => {

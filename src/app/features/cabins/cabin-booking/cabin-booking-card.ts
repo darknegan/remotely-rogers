@@ -1,4 +1,4 @@
-import { CurrencyPipe, DatePipe, isPlatformBrowser } from '@angular/common';
+import { CurrencyPipe, DOCUMENT, DatePipe, isPlatformBrowser } from '@angular/common';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -30,6 +30,7 @@ import {
   nightsLabel,
 } from '../../../shared/range-calendar/range-calendar.model';
 import { RrIcon } from '../../../shared/rr-icon/rr-icon';
+import { scrollToSection } from '../cabin-section-nav/cabin-section-nav';
 import { CabinBookingSource } from './cabin-booking-source';
 
 let cardIds = 0;
@@ -55,11 +56,14 @@ export class CabinBookingCard {
   readonly rating = input(0);
   readonly reviewCount = input(0);
   readonly compact = input(false);
+  /** Full-path reviews link (`/cabins/slug#reviews`); a bare `#reviews` resolves against `<base href>`. */
+  readonly reviewsHref = input('#reviews');
   readonly editDates = output<RangeCalendarField>();
 
   protected readonly source = inject(CabinBookingSource);
   private readonly browser = isPlatformBrowser(inject(PLATFORM_ID));
   private readonly host = inject(ElementRef<HTMLElement>);
+  private readonly doc = inject(DOCUMENT);
 
   readonly policies = CABIN_POLICIES;
   readonly guestsLabelId = `rr-cd-guests-${++cardIds}`;
@@ -122,6 +126,10 @@ export class CabinBookingCard {
       this.placement.set(this.popoverFitsBelow() ? 'below-end' : 'left');
     }
     this.calendarOpen.set(true);
+  }
+
+  goToReviews(event: Event): void {
+    scrollToSection(this.doc, event, 'reviews');
   }
 
   onDraftChange(selection: RangeSelection): void {

@@ -12,7 +12,7 @@ export interface CabinDescription {
 
 export interface CabinRoom {
   name: string;
-  /** PLACEHOLDER: bed type per room is not known yet. `null` renders a "Bed type — data needed" box. */
+  /** PLACEHOLDER: bed type per room is not known yet. `null` hides the line until Drake supplies it. */
   bedType: string | null;
 }
 
@@ -35,7 +35,7 @@ export interface CabinListing {
   workspace: boolean;
   fireplace: boolean;
   privateEntrance: boolean;
-  /** PLACEHOLDER: square footage is not known yet. `null` renders a "Square footage — data needed" tag. */
+  /** PLACEHOLDER: square footage is not known yet. `null` hides it until Drake supplies it. */
   squareFeet: number | null;
   rooms: CabinRoom[];
   description: CabinDescription;
@@ -263,11 +263,11 @@ export function amenityIcon(item: string): RrIconName {
 export interface CabinHighlight {
   title: string;
   icon: RrIconName;
-  /** PLACEHOLDER: highlight copy is still owed. `null` renders a "Highlight copy needed" box. */
+  /** PLACEHOLDER: highlight copy is still owed. `null` shows the title only until Drake supplies copy. */
   description: string | null;
 }
 
-/** Highlights strip. Titles come from the listing flags; descriptions are placeholders. */
+/** Highlights strip. Titles come from the listing flags; descriptions are hidden until Drake supplies copy. */
 export function cabinHighlights(cabin: CabinListing): CabinHighlight[] {
   const highlights: CabinHighlight[] = [
     { title: 'Wall of glass onto the woods', icon: 'aframe', description: null },
@@ -312,7 +312,7 @@ export interface CabinPolicies {
   payment: PolicyCard;
   deposit: PolicyCard;
   cancellation: {
-    /** PLACEHOLDER: Drake still owes the cancellation wording; the tiers mirror the current site copy. */
+    /** PLACEHOLDER: Drake still owes the cancellation wording; the tiers mirror the current site copy. While `true` the timeline is hidden and only `sourceCopy` (the live site sentence) is shown. */
     placeholder: boolean;
     tiers: CancellationTier[];
     sourceCopy: string;
@@ -321,7 +321,7 @@ export interface CabinPolicies {
     name: string;
     firstName: string;
     initials: string;
-    /** PLACEHOLDER: no host photo yet. `null` renders the "JW" monogram tile. */
+    /** PLACEHOLDER: no host photo yet. `null` shows the host's name and contact without a photo. */
     photoUrl: string | null;
   };
 }

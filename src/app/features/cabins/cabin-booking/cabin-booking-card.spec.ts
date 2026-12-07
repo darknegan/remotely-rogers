@@ -1,6 +1,6 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
-import { of } from 'rxjs';
+import { Observable, of, throwError } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { CABIN_CONFIG } from '../../../../environments/cabin-config';
@@ -15,6 +15,7 @@ import { BookingApiService } from '../../../core/services/booking-api.service';
 import { blackGumDec2026WorkerQuote } from '../../custom-booking/booking-calendar/black-gum-dec-2026.worker-fixture';
 import { CabinBookingCard } from './cabin-booking-card';
 import {
+  AVAILABILITY_UNAVAILABLE_NOTE,
   CabinBookingSource,
   ChannelCabinBookingSource,
   SearchCabinBookingSource,
@@ -262,6 +263,40 @@ describe('CabinBookingCard + channel booking state (custom booking components)',
     );
   });
 
+  it('a refused range keeps the already-committed stay instead of wiping check-out', () => {
+    ui.openFrom('check-in');
+    ui.pick('2026-12-14', '2026-12-16');
+    ui.apply().click();
+    fixture.detectChanges();
+    expect(state.checkOut()?.getDate()).toBe(16);
+
+    vi.spyOn(state, 'stayRangeAllowed').mockReturnValue(false);
+    const begin = vi.spyOn(state, 'beginDateSelection');
+    ui.openFrom('check-in');
+    ui.pick('2026-12-18', '2026-12-20');
+    ui.apply().click();
+    fixture.detectChanges();
+    expect(begin).not.toHaveBeenCalled();
+    expect(state.checkIn()?.getDate()).toBe(14);
+    expect(state.checkOut()?.getDate()).toBe(16);
+    expect(root.querySelector('.rr-cd-book__alert[role="alert"]')?.textContent).toContain(
+      RESERVED_STAY_RANGE_NOTICE,
+    );
+  });
+
+  it('mobile-bar total is only the quoted stay total, never summed window-average day rates', () => {
+    const source = TestBed.inject(CabinBookingSource);
+    state.workerQuotesByCabinId.set({
+      1: { ...blackGumDec2026WorkerQuote(), dayRates: decJanRates(132) },
+    });
+    ui.openFrom('check-in');
+    ui.pick('2026-12-14', '2026-12-16');
+    ui.apply().click();
+    fixture.detectChanges();
+    vi.spyOn(state, 'summaryTotalDollars').mockReturnValue(0);
+    expect(source.stayTotal()).toBeNull();
+  });
+
   it('shows per-night prices only when the cabin quote has day rates for the whole window', () => {
     ui.openFrom('check-in');
     expect(root.querySelectorAll('.rr-rcal__s')).toHaveLength(0);
@@ -282,21 +317,55 @@ describe('CabinBookingCard + channel booking state (custom booking components)',
   });
 });
 
+type AvailabilityRequest = { arrival: string; departure: string; adults: number };
+type AvailabilityReply = {
+  cabins: CabinAvailability[];
+  bookingEnabled: boolean;
+  minStayVerified: boolean;
+};
+
 describe('CabinBookingCard + SearchState (default site)', () => {
   let fixture: ComponentFixture<CabinBookingCard>;
   let root: HTMLElement;
   let search: SearchState;
+  let source: CabinBookingSource;
   let ui: ReturnType<typeof helpers>;
   let fetchAvailability: ReturnType<typeof vi.fn>;
+  /** Window requests (picker) vs exact-stay requests (estimate) answer differently. */
+  let windowReply: () => Observable<AvailabilityReply>;
+  let stayReply: (request: AvailabilityRequest) => Observable<AvailabilityReply>;
+
+  const reply = (cabins: CabinAvailability[]) =>
+    of({ cabins, bookingEnabled: false, minStayVerified: true });
+  const windowQuote = (): CabinAvailability => ({
+    ...blackGumDec2026WorkerQuote(),
+    // A window-averaged price the Worker spreads across nights: never shown as nightly rates.
+    dayRates: decJanRates(132),
+  });
+  const stayQuote = (totalPrice: number): CabinAvailability => ({
+    ...blackGumDec2026WorkerQuote(),
+    nightlyRate: totalPrice / 3,
+    totalPrice,
+    dayRates: {},
+  });
+  const isWindow = (request: AvailabilityRequest) => request.departure.endsWith('-01');
+  const sync = () => {
+    TestBed.tick();
+    fixture.detectChanges();
+  };
+  const applyStay = (from: string, to: string) => {
+    ui.openFrom('check-in');
+    ui.pick(from, to);
+    ui.apply().click();
+    sync();
+  };
 
   beforeEach(async () => {
     vi.useFakeTimers({ toFake: ['Date'], now: new Date(2026, 11, 6, 10) });
-    const quote: CabinAvailability = {
-      ...blackGumDec2026WorkerQuote(),
-      dayRates: decJanRates(132),
-    };
-    fetchAvailability = vi.fn(() =>
-      of({ cabins: [quote], bookingEnabled: false, minStayVerified: true }),
+    windowReply = () => reply([windowQuote()]);
+    stayReply = () => reply([stayQuote(447)]);
+    fetchAvailability = vi.fn((request: AvailabilityRequest) =>
+      isWindow(request) ? windowReply() : stayReply(request),
     );
     await TestBed.configureTestingModule({
       imports: [CabinBookingCard],
@@ -311,9 +380,13 @@ describe('CabinBookingCard + SearchState (default site)', () => {
       ],
     }).compileComponents();
     search = TestBed.inject(SearchState);
-    TestBed.inject(CabinBookingSource).connect(BLACK_GUM);
+    source = TestBed.inject(CabinBookingSource);
+    source.connect(BLACK_GUM);
     fixture = TestBed.createComponent(CabinBookingCard);
     fixture.componentRef.setInput('nightlyFrom', 132);
+    fixture.componentRef.setInput('reviewsHref', `/cabins/${BLACK_GUM.slug}#reviews`);
+    fixture.componentRef.setInput('reviewCount', 12);
+    fixture.componentRef.setInput('rating', 4.9);
     root = fixture.nativeElement;
     document.body.appendChild(root);
     fixture.detectChanges();
@@ -326,27 +399,44 @@ describe('CabinBookingCard + SearchState (default site)', () => {
     vi.restoreAllMocks();
   });
 
-  it('loads a read-only quote for the visible two months only when the picker opens', () => {
+  const windowCalls = () =>
+    fetchAvailability.mock.calls
+      .map(([request]) => request as AvailabilityRequest)
+      .filter(isWindow);
+
+  it('loads a read-only quote from today (not the 1st) only when the picker opens', () => {
     expect(fetchAvailability).not.toHaveBeenCalled();
     ui.openFrom('check-in');
     expect(fetchAvailability).toHaveBeenCalledTimes(1);
     expect(fetchAvailability).toHaveBeenCalledWith(
-      expect.objectContaining({ arrival: '2026-12-01', departure: '2027-02-01' }),
+      expect.objectContaining({ arrival: '2026-12-06', departure: '2027-02-01' }),
     );
-    expect(ui.day('2026-12-14').querySelector('.rr-rcal__s')?.textContent).toContain('$132');
     expect(ui.day('2026-12-25').getAttribute('aria-disabled')).toBe('true');
+    // The window quote's spread-out price is not a nightly rate: no per-night prices.
+    expect(root.querySelectorAll('.rr-rcal__s')).toHaveLength(0);
   });
 
-  it('Apply writes SearchState, shows the estimate and turns Continue into the checkout link', () => {
-    ui.openFrom('check-in');
-    ui.pick('2026-12-14', '2026-12-17');
-    ui.apply().click();
-    fixture.detectChanges();
+  it('future months still load from the 1st of the month', () => {
+    source.showMonth(d(1, 0, 2027));
+    expect(windowCalls().at(-1)).toEqual(
+      expect.objectContaining({ arrival: '2027-01-01', departure: '2027-03-01' }),
+    );
+  });
+
+  it('Apply writes SearchState; the estimate is a quote for exactly those nights', () => {
+    applyStay('2026-12-14', '2026-12-17');
 
     expect(search.checkIn()?.getDate()).toBe(14);
     expect(search.checkOut()?.getDate()).toBe(17);
-    expect(root.textContent).toContain('$132 × 3 nights');
-    expect(root.textContent).toContain('$396');
+    expect(fetchAvailability).toHaveBeenCalledWith(
+      expect.objectContaining({ arrival: '2026-12-14', departure: '2026-12-17' }),
+    );
+    const summary = root.querySelector('.rr-cd-book__sum')!;
+    expect(summary.textContent).toContain('3 nights');
+    expect(summary.textContent).toContain('Estimated total');
+    expect(summary.textContent).toContain('$447');
+    expect(summary.textContent).not.toContain('$396');
+    expect(source.stayTotal()).toBe(447);
     const cta = root.querySelector<HTMLAnchorElement>('a.rr-cd-book__cta')!;
     expect(cta).not.toBeNull();
     const href = cta.getAttribute('href')!;
@@ -355,6 +445,83 @@ describe('CabinBookingCard + SearchState (default site)', () => {
     expect(href).toContain('start=2026-12-14');
     expect(href).toContain('end=2026-12-17');
     expect(href).not.toMatch(/lodgify|stripe|bookingmood\.com\/pay/i);
+  });
+
+  it('hides the estimate when the exact stay cannot be priced, and still links to checkout', () => {
+    stayReply = () => reply([stayQuote(0)]);
+    applyStay('2026-12-14', '2026-12-17');
+    expect(root.querySelector('.rr-cd-book__sum')).toBeNull();
+    expect(root.textContent).not.toContain('Estimated total');
+    expect(source.stayTotal()).toBeNull();
+    expect(root.querySelector('a.rr-cd-book__cta')?.getAttribute('href')).toContain(
+      'start=2026-12-14',
+    );
+  });
+
+  it('hides the estimate when the exact-stay quote request fails', () => {
+    stayReply = () => throwError(() => new Error('429'));
+    applyStay('2026-12-14', '2026-12-17');
+    expect(root.querySelector('.rr-cd-book__sum')).toBeNull();
+    expect(root.querySelector('a.rr-cd-book__cta')).not.toBeNull();
+  });
+
+  for (const [mode, failure] of [
+    ['the availability request errors', () => throwError(() => new Error('network'))],
+    [
+      'every cabin row is unconfigured or errored (e.g. a 429)',
+      () =>
+        reply([
+          { ...windowQuote(), availabilityState: 'error' },
+          { ...windowQuote(), cabinId: 2, availabilityState: 'unconfigured' },
+        ]),
+    ],
+    ['the response has no row for this cabin', () => reply([{ ...windowQuote(), cabinId: 2 }])],
+  ] as const) {
+    it(`never blocks booking when ${mode}: dates stay pickable and Continue works`, () => {
+      windowReply = failure as () => Observable<AvailabilityReply>;
+      ui.openFrom('check-in');
+
+      // Degraded picker: no availability data, every future day selectable, min-stay unknown.
+      expect(source.calendarState()).toBe('ready');
+      expect(source.minNights()).toBe(1);
+      expect(root.querySelector('.rr-rcal__err, [data-state="error"]')).toBeNull();
+      expect(ui.day('2026-12-25').getAttribute('aria-disabled')).not.toBe('true');
+      expect(root.textContent).toContain(AVAILABILITY_UNAVAILABLE_NOTE);
+      expect(root.querySelector('[data-act="book-without-dates"]')?.getAttribute('href')).toBe(
+        `/group-booking/checkout?cabin=${BLACK_GUM.slug}&product_id=${BLACK_GUM_PRODUCT_ID}`,
+      );
+
+      ui.pick('2026-12-23', '2026-12-27');
+      expect(ui.apply().disabled).toBe(false);
+      ui.apply().click();
+      sync();
+      expect(search.checkIn()?.getDate()).toBe(23);
+      expect(search.checkOut()?.getDate()).toBe(27);
+      const cta = root.querySelector<HTMLAnchorElement>('a.rr-cd-book__cta')!;
+      expect(cta.getAttribute('href')).toContain('start=2026-12-23');
+      expect(cta.getAttribute('href')).toContain('end=2026-12-27');
+    });
+  }
+
+  it('reviews link is a full-path fragment that scrolls in place', () => {
+    const target = document.createElement('section');
+    target.id = 'reviews';
+    target.scrollIntoView = vi.fn();
+    document.body.appendChild(target);
+    const link = root.querySelector<HTMLAnchorElement>('a.rr-cd-book__rv')!;
+    expect(link.getAttribute('href')).toBe(`/cabins/${BLACK_GUM.slug}#reviews`);
+    const event = new MouseEvent('click', { bubbles: true, cancelable: true });
+    link.dispatchEvent(event);
+    expect(event.defaultPrevented).toBe(true);
+    expect(target.scrollIntoView).toHaveBeenCalled();
+    target.remove();
+  });
+
+  it('describes checkout neutrally (no Stripe claim on the default site)', () => {
+    expect(root.querySelector('.rr-cd-book__pay')?.textContent).toContain(
+      'pay securely at checkout',
+    );
+    expect(root.textContent).not.toMatch(/stripe/i);
   });
 
   it('guest stepper respects the cabin capacity', () => {

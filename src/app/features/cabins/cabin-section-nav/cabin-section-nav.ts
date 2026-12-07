@@ -26,6 +26,34 @@ function prefersReducedMotion(view: Window | null): boolean {
 }
 
 /**
+ * In-page jump for a `path#id` link (the app sets `<base href>`, so a bare `#id` would resolve to
+ * `/#id`). Smooth-scrolls (instant under reduced motion), moves focus to the section and updates
+ * the fragment. Returns false, leaving the link to navigate normally, when the section isn't here.
+ */
+export function scrollToSection(doc: Document, event: Event, id: string): boolean {
+  const target = doc.getElementById(id);
+  if (!target) {
+    return false;
+  }
+  event.preventDefault();
+  const view = doc.defaultView;
+  target.scrollIntoView({
+    behavior: prefersReducedMotion(view) ? 'auto' : 'smooth',
+    block: 'start',
+  });
+  if (!target.hasAttribute('tabindex')) {
+    target.setAttribute('tabindex', '-1');
+  }
+  target.focus({ preventScroll: true });
+  // Full path: with `<base href="/">` a bare `#id` would rewrite the URL to `/#id`.
+  const here = view?.location;
+  if (here) {
+    view.history?.replaceState?.(view.history.state, '', `${here.pathname}${here.search}#${id}`);
+  }
+  return true;
+}
+
+/**
  * Sticky "On this page" nav. Highlights the section in view (IntersectionObserver) with
  * `aria-current="location"`, and smooth-scrolls to a section on click (instant under reduced
  * motion), landing below the sticky header and the nav itself via each section's scroll-margin.
@@ -83,22 +111,9 @@ export class CabinSectionNav {
   }
 
   go(event: MouseEvent, id: string): void {
-    const target = this.doc.getElementById(id);
-    if (!target) {
-      return;
+    if (scrollToSection(this.doc, event, id)) {
+      this.active.set(id);
     }
-    event.preventDefault();
-    const view = this.doc.defaultView;
-    target.scrollIntoView({
-      behavior: prefersReducedMotion(view) ? 'auto' : 'smooth',
-      block: 'start',
-    });
-    if (!target.hasAttribute('tabindex')) {
-      target.setAttribute('tabindex', '-1');
-    }
-    target.focus({ preventScroll: true });
-    this.active.set(id);
-    view?.history?.replaceState?.(view.history.state, '', `#${id}`);
   }
 
   private observe(): void {

@@ -171,6 +171,28 @@
   color: var(--rr-rust);
 }
 
+.rr-cd-book .rr-cd-book__note {
+  margin-top: 10px;
+  font: 400 15px/1.45 var(--rr-font);
+  color: var(--rr-walnut);
+}
+
+.rr-cd-book__alt {
+  display: block;
+  margin-top: 10px;
+  font: 400 15px/1.4 var(--rr-font);
+  color: var(--rr-walnut);
+  text-align: center;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.rr-cd-book__alt:focus-visible {
+  outline: 2px solid var(--rr-walnut);
+  outline-offset: 2px;
+  box-shadow: var(--rr-focus-ring);
+}
+
 .rr-cd-book__off {
   margin-top: 14px;
   padding: 12px 14px;

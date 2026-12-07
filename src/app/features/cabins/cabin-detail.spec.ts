@@ -10,7 +10,8 @@ import {
   CABIN_DESCRIPTION,
   CABIN_LISTINGS,
 } from '../../core/content/cabin-catalog';
-import { CABIN_SECTIONS, CabinDetail } from './cabin-detail';
+import { reviewsForCabin } from '../content/reviews/reviews.data';
+import { CABIN_SECTIONS, CabinDetail, compactRange } from './cabin-detail';
 
 describe('CabinDetail single-cabin booking entry', () => {
   beforeEach(async () => {
@@ -286,5 +287,66 @@ describe('CabinDetail redesign', () => {
     expect(el.querySelector('.rr-cd-mbar button[data-act="mobile-book"]')?.textContent).toContain(
       'Check availability',
     );
+  });
+
+  it('hides placeholder content: no stand-in copy, tags or photo reach guests', () => {
+    const text = el.textContent ?? '';
+    expect(text).not.toMatch(/placeholder|data needed|needs copy|needs data|wording pending/i);
+    expect(el.querySelectorAll('[data-placeholder], .rr-cd-tbd, .rr-cd-tbd__tag')).toHaveLength(0);
+    // Highlights keep their titles; rooms keep their names.
+    expect(el.querySelectorAll('.rr-cd-hl li h3').length).toBeGreaterThan(0);
+    expect(el.querySelectorAll('.rr-cd-hl li p')).toHaveLength(0);
+    expect(el.querySelectorAll('.rr-cd-room h3').length).toBeGreaterThan(0);
+    expect(el.querySelectorAll('.rr-cd-room p')).toHaveLength(0);
+    expect(el.querySelector('.rr-cd-rooms-sum')?.textContent).not.toContain('sq ft');
+    // Cancellation: no timeline until the wording is confirmed; the live site sentence only.
+    expect(el.querySelector('.rr-cd-tl')).toBeNull();
+    expect(el.querySelector('[data-cx="site-copy"]')?.textContent).toContain('refund');
+    // Host: name and contact, no stand-in photo or monogram.
+    const host = el.querySelector('#host')!;
+    expect(host.querySelector('img, .rr-cd-mono')).toBeNull();
+    expect(host.querySelector('.rr-cd-host--nophoto h3')?.textContent).toBeTruthy();
+  });
+
+  it('reviews links use the page path (not /#reviews under <base href>) and scroll in place', () => {
+    const slug = CABIN_LISTINGS[0]!.slug;
+    expect(reviewsForCabin(slug).length).toBeGreaterThan(0);
+    const links = [...el.querySelectorAll<HTMLAnchorElement>('a[href$="#reviews"]')];
+    expect(links.length).toBeGreaterThanOrEqual(3);
+    for (const link of links) {
+      expect(link.getAttribute('href')).toBe(`/cabins/${slug}#reviews`);
+    }
+    const target = el.querySelector<HTMLElement>('#reviews')!;
+    target.scrollIntoView = vi.fn();
+    const event = new MouseEvent('click', { bubbles: true, cancelable: true });
+    el.querySelector<HTMLAnchorElement>('.rr-cd-chip[href$="#reviews"]')!.dispatchEvent(event);
+    expect(event.defaultPrevented).toBe(true);
+    expect(target.scrollIntoView).toHaveBeenCalled();
+  });
+
+  it('mobile bar with dates: price on line 1, compact "3 nights · Dec 14–17" on line 2', () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date(2026, 11, 6, 10) });
+    const search = TestBed.inject(SearchState);
+    search.setCheckIn(new Date(2026, 11, 14));
+    search.setCheckOut(new Date(2026, 11, 17));
+    fixture.detectChanges();
+    const bar = el.querySelector('.rr-cd-mbar')!;
+    expect(bar.querySelector('[data-mbar="stay"]')?.textContent?.trim()).toBe(
+      '3 nights · Dec 14–17',
+    );
+    expect(bar.querySelector('a[href$="#reviews"]')).toBeNull();
+    expect(bar.querySelector('button[data-act="mobile-book"]')?.textContent).toContain('Continue');
+    vi.useRealTimers();
+  });
+});
+
+describe('compactRange', () => {
+  it('collapses a same-month stay', () => {
+    expect(compactRange(new Date(2026, 11, 14), new Date(2026, 11, 17))).toBe('Dec 14–17');
+  });
+
+  it('spells out both months across a month or year boundary', () => {
+    expect(compactRange(new Date(2026, 11, 30), new Date(2027, 0, 2))).toBe('Dec 30 – Jan 2');
+    expect(compactRange(new Date(2026, 10, 29), new Date(2026, 11, 2))).toBe('Nov 29 – Dec 2');
   });
 });

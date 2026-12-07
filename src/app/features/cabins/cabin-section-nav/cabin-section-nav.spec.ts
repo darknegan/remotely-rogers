@@ -78,6 +78,8 @@ describe('CabinSectionNav', () => {
 
   it('click smooth-scrolls to the section, moves focus there and marks it current', () => {
     mockReducedMotion(false);
+    const before = location.href;
+    window.history.replaceState(null, '', '/cabins/black-gum?adults=2');
     const replace = vi.spyOn(window.history, 'replaceState');
     const click = new MouseEvent('click', { bubbles: true, cancelable: true });
     link('reviews').dispatchEvent(click);
@@ -92,7 +94,15 @@ describe('CabinSectionNav', () => {
     expect(target.getAttribute('tabindex')).toBe('-1');
     expect(link('reviews').getAttribute('aria-current')).toBe('location');
     expect(link('overview').hasAttribute('aria-current')).toBe(false);
-    expect(replace).toHaveBeenCalledWith(window.history.state, '', '#reviews');
+    // Keeps the page path: a bare '#reviews' would become '/#reviews' under <base href="/">.
+    expect(replace).toHaveBeenCalledWith(
+      window.history.state,
+      '',
+      '/cabins/black-gum?adults=2#reviews',
+    );
+    expect(location.pathname).toBe('/cabins/black-gum');
+    replace.mockRestore();
+    window.history.replaceState(null, '', before);
   });
 
   it('jumps without animation under prefers-reduced-motion', () => {

@@ -94,6 +94,7 @@
         [today]="minDate"
         [placement]="placement()"
         layout="popover"
+        [notice]="source.availabilityNote()"
         (draftChange)="onDraftChange($event)"
         (apply)="onApply($event)"
         (retry)="source.retry()"
@@ -102,6 +103,10 @@
   </div>
 
   <p class="rr-cd-book__hint" aria-live="polite">{{ hint() }}</p>
+
+  @if (source.availabilityNote(); as note) {
+    <p class="rr-cd-book__note" data-note="availability">{{ note }}</p>
+  }
 
   @if (source.notice(); as notice) {
     <p class="rr-cd-book__alert" role="alert">{{ notice }}</p>
@@ -143,15 +148,22 @@
     >
       {{ source.ctaLabel() }}
     </button>
+    @if (source.bookWithoutDatesHref(); as bookHref) {
+      <a class="rr-cd-book__alt" data-act="book-without-dates" [attr.href]="bookHref"
+        >Or continue to booking without dates</a
+      >
+    }
   }
 
   <p class="rr-cd-book__pay">
     <app-rr-icon name="lock" />
-    <span>You&apos;ll pay on a secure Stripe page. We never collect card details here.</span>
+    <span
+      >You&apos;ll confirm and pay securely at checkout. We never collect card details here.</span
+    >
   </p>
 
   @if (reviewCount() > 0 && !compact()) {
-    <a class="rr-cd-book__rv" href="#reviews">
+    <a class="rr-cd-book__rv" [attr.href]="reviewsHref()" (click)="goToReviews($event)">
       <app-rr-icon name="star" />
       {{ rating().toFixed(1) }} · {{ reviewCount() }} reviews
     </a>

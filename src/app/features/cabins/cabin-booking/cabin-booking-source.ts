@@ -1,4 +1,14 @@
-import { Injectable, Signal, computed, inject, signal } from '@angular/core';
+import { isPlatformBrowser } from '@angular/common';
+import {
+  Injectable,
+  PLATFORM_ID,
+  Signal,
+  computed,
+  effect,
+  inject,
+  signal,
+  untracked,
+} from '@angular/core';
 import { Router } from '@angular/router';
 import { take } from 'rxjs';
 
@@ -8,6 +18,7 @@ import {
   buildDayKinds,
   overlayWorkerDayStatuses,
 } from '../../../core/booking/channel/booking-channel-calendar';
+import { RESERVED_STAY_RANGE_NOTICE } from '../../../core/booking/channel/booking-channel-calendar';
 import { BookingChannelStateService } from '../../../core/booking/channel/booking-channel-state.service';
 import { CABIN_POLICIES, CabinListing } from '../../../core/content/cabin-catalog';
 import { CabinAvailability, DayStatus } from '../../../core/models/booking.models';
@@ -23,7 +34,7 @@ import {
   checkoutVerdict,
   isUsablePrice,
   monthStart,
-  stayTotal,
+  nightsLabel,
 } from '../../../shared/range-calendar/range-calendar.model';
 
 /** Months the desktop picker shows; data is loaded for this window. */
@@ -74,6 +85,10 @@ export abstract class CabinBookingSource {
   abstract readonly stayTotal: Signal<number | null>;
   /** Estimate lines for the card (search mode). Channel mode renders `app-price-summary`. */
   abstract readonly estimate: Signal<BookingEstimate | null>;
+  /** Shown with the picker when availability couldn't load and dates are unchecked until checkout. */
+  readonly availabilityNote: Signal<string | null> = signal<string | null>(null).asReadonly();
+  /** A booking link that needs no dates (default site), so guests can always reach checkout. */
+  readonly bookWithoutDatesHref: Signal<string | null> = signal<string | null>(null).asReadonly();
 
   readonly nights = computed(() => {
     const checkIn = this.checkIn();
@@ -93,7 +108,10 @@ export abstract class CabinBookingSource {
 }
 
 /** Checkout link for a cabin with the current search (default site). */
-export function cabinCheckoutHref(cabin: CabinListing | undefined, search: SearchState): string {
+export function cabinCheckoutHref(
+  cabin: CabinListing | undefined,
+  search: SearchState | null,
+): string {
   if (!cabin) {
     return '/cabins';
   }
@@ -103,9 +121,9 @@ export function cabinCheckoutHref(cabin: CabinListing | undefined, search: Searc
   if (productId) {
     url.searchParams.set('product_id', productId);
   }
-  const arrival = search.checkIn();
-  const departure = search.checkOut();
-  if (arrival && departure && !search.dateError()) {
+  const arrival = search?.checkIn();
+  const departure = search?.checkOut();
+  if (search && arrival && departure && !search.dateError()) {
     url.searchParams.set('start', toDateKey(arrival));
     url.searchParams.set('end', toDateKey(departure));
     url.searchParams.set('guests', String(search.adults()));
@@ -132,29 +150,6 @@ function workerDayData(
     next.minNights = rate.minStay;
   }
   return next;
-}
-
-function estimateFor(days: RangeCalendarDays, selection: RangeSelection): BookingEstimate | null {
-  const total = stayTotal(days, selection);
-  const { checkIn, checkOut } = selection;
-  if (total == null || !checkIn || !checkOut) {
-    return null;
-  }
-  const nights = nightCount(checkIn, checkOut);
-  const prices = new Set<number>();
-  for (let cursor = startOfDay(checkIn); cursor < checkOut; cursor.setDate(cursor.getDate() + 1)) {
-    const price = days[toDateKey(cursor)]?.price;
-    if (isUsablePrice(price)) {
-      prices.add(price);
-    }
-  }
-  const nightsWord = nights === 1 ? '1 night' : `${nights} nights`;
-  const label = prices.size === 1 ? `$${Math.round([...prices][0]!)} × ${nightsWord}` : nightsWord;
-  return {
-    lines: [{ label, amount: total }],
-    total,
-    note: `Plus a ${CABIN_POLICIES.deposit.figure} security deposit pre-authorization, voided 2 days after departure.`,
-  };
 }
 
 /** Custom booking components on: drives the Bookingmood channel state (test site). */
@@ -243,7 +238,11 @@ export class ChannelCabinBookingSource extends CabinBookingSource {
     return productId ? this.state.maxGuestsForProduct(productId) : 0;
   });
 
-  readonly notice = computed(() => this.state.rangeConflictError() ?? this.state.minStayError());
+  /** Set when a picked range was refused before touching the committed stay. */
+  private readonly refusedNotice = signal<string | null>(null);
+  readonly notice = computed(
+    () => this.refusedNotice() ?? this.state.rangeConflictError() ?? this.state.minStayError(),
+  );
   readonly bookingOff = this.state.reservationsOff;
   readonly ctaLabel = computed(() =>
     this.state.reservationsOff() ? 'Booking unavailable' : 'Continue to your details',
@@ -254,16 +253,16 @@ export class ChannelCabinBookingSource extends CabinBookingSource {
     if (!this.state.pricingReady()) {
       return null;
     }
+    // Only the quoted stay total; day rates are a window average, not real nightly prices.
     const total = this.state.summaryTotalDollars();
-    return total > 0
-      ? total
-      : stayTotal(this.days(), { checkIn: this.checkIn(), checkOut: this.checkOut() });
+    return total > 0 ? total : null;
   });
   readonly estimate = signal<BookingEstimate | null>(null).asReadonly();
 
   connect(cabin: CabinListing): void {
     if (this.cabinId() !== cabin.id) {
       this.workerCache.set({ days: {}, dayRates: {} });
+      this.refusedNotice.set(null);
     }
     this.cabinId.set(cabin.id);
     this.state.calendarWindowMonths.set(CABIN_CALENDAR_MONTHS);
@@ -293,6 +292,12 @@ export class ChannelCabinBookingSource extends CabinBookingSource {
       return false;
     }
     this.rememberWorkerWindow();
+    // Refuse up front so an already-committed stay isn't wiped (beginDateSelection clears it).
+    if (this.state.checkOut() && !this.state.stayRangeAllowed(checkIn, checkOut)) {
+      this.refusedNotice.set(RESERVED_STAY_RANGE_NOTICE);
+      return false;
+    }
+    this.refusedNotice.set(null);
     // Existing two-step flow: first click anchors check-in, second is the exclusive check-out.
     this.state.beginDateSelection(checkIn);
     return this.state.completeStayRange(checkOut);
@@ -325,17 +330,30 @@ export class ChannelCabinBookingSource extends CabinBookingSource {
   }
 }
 
-/** Default site: dates live in `SearchState`; prices come from a read-only availability quote. */
+/** Shown when the default site couldn't load availability; dates still work and checkout re-checks them. */
+export const AVAILABILITY_UNAVAILABLE_NOTE =
+  'Live availability didn’t load. You can still pick dates; they’re confirmed at checkout.';
+
+/**
+ * Default site: dates live in `SearchState`. A read-only `/api/availability` quote for the visible
+ * window marks booked nights; when it fails (error, unconfigured, rate-limited) the picker still
+ * works with no availability data, because checkout re-checks the stay. The estimate is a quote for
+ * the exact selected stay, never a window average.
+ */
 @Injectable()
 export class SearchCabinBookingSource extends CabinBookingSource {
   readonly mode = 'search' as const;
   private readonly search = inject(SearchState);
   private readonly api = inject(BookingApiService);
+  private readonly browser = isPlatformBrowser(inject(PLATFORM_ID));
   private readonly cabin = signal<CabinListing | null>(null);
-  private readonly windowStart = signal(monthStart(new Date()));
+  private readonly windowStart = signal(windowStartFor(new Date()));
   private readonly responses = signal<Record<string, CabinAvailability[]>>({});
   private readonly failed = signal<Record<string, boolean>>({});
   private readonly inFlight = new Set<string>();
+  /** Exact-stay quotes by `cabin|arrival|departure|adults`; `null` total = could not price. */
+  private readonly stayQuotes = signal<Record<string, number | null>>({});
+  private readonly stayInFlight = new Set<string>();
 
   readonly checkIn = this.search.checkIn;
   readonly checkOut = this.search.checkOut;
@@ -348,51 +366,101 @@ export class SearchCabinBookingSource extends CabinBookingSource {
     return cabin && rows ? rows.find((row) => row.cabinId === cabin.id) : undefined;
   });
 
+  /** Availability is unknown for this window (request failed, or no usable row for this cabin). */
+  private readonly degraded = computed(() => {
+    if (this.failed()[this.windowKey()]) {
+      return true;
+    }
+    return Boolean(this.responses()[this.windowKey()]) && !this.quote();
+  });
+
+  /**
+   * Booked / blocked nights only. The Worker's window quote spreads one window-long price evenly
+   * across nights, so its per-night "prices" are not real nightly rates and are not shown.
+   */
   readonly days = computed((): RangeCalendarDays => {
     const quote = this.quote();
     if (!quote) {
       return {};
     }
     const days: Record<string, RangeCalendarDayData> = {};
-    const keys = new Set([...Object.keys(quote.days ?? {}), ...Object.keys(quote.dayRates ?? {})]);
-    for (const key of keys) {
-      const base: RangeCalendarDayData = isBlocked(quote.days?.[key])
-        ? { status: 'unavailable' }
-        : {};
-      days[key] = workerDayData(quote, key, base);
+    for (const [key, status] of Object.entries(quote.days ?? {})) {
+      if (isBlocked(status)) {
+        days[key] = { status: 'unavailable' };
+      }
     }
     return days;
   });
 
   readonly calendarState = computed((): RangeCalendarState => {
-    if (this.failed()[this.windowKey()]) {
-      return 'error';
+    if (this.degraded()) {
+      // No availability data: every future day is selectable (min-stay unknown).
+      return 'ready';
     }
     return this.quote() ? 'ready' : 'loading';
   });
 
-  readonly minNights = computed(() => Math.max(1, this.quote()?.minNights ?? 1));
+  readonly minNights = computed(() =>
+    this.degraded() ? 1 : Math.max(1, this.quote()?.minNights ?? 1),
+  );
   readonly guests = this.search.adults;
   readonly maxGuests = computed(() => this.cabin()?.guests ?? 4);
   readonly notice = signal<string | null>(null).asReadonly();
+  override readonly availabilityNote = computed(() =>
+    this.degraded() ? AVAILABILITY_UNAVAILABLE_NOTE : null,
+  );
   readonly bookingOff = signal(false).asReadonly();
   readonly ctaLabel = signal('Continue to your details').asReadonly();
 
-  private readonly selection = computed(
-    (): RangeSelection => ({ checkIn: this.search.checkIn(), checkOut: this.search.checkOut() }),
-  );
-
   readonly canContinue = computed(() => this.search.canSearch());
   readonly continueHref = computed(() => cabinCheckoutHref(this.cabin() ?? undefined, this.search));
-  readonly estimate = computed(() => estimateFor(this.days(), this.selection()));
+  /** Checkout for this cabin with no dates (what the old "Book now" did); always works. */
+  override readonly bookWithoutDatesHref = computed(() =>
+    cabinCheckoutHref(this.cabin() ?? undefined, null),
+  );
+
+  private readonly stayKey = computed(() => {
+    const cabin = this.cabin();
+    const checkIn = this.search.checkIn();
+    const checkOut = this.search.checkOut();
+    if (!cabin || !checkIn || !checkOut || !this.search.canSearch()) {
+      return null;
+    }
+    return `${cabin.id}|${toDateKey(checkIn)}|${toDateKey(checkOut)}|${Math.max(1, this.search.adults())}`;
+  });
+
+  readonly estimate = computed((): BookingEstimate | null => {
+    const key = this.stayKey();
+    const total = key ? this.stayQuotes()[key] : undefined;
+    const checkIn = this.search.checkIn();
+    const checkOut = this.search.checkOut();
+    if (!isUsablePrice(total) || !checkIn || !checkOut) {
+      return null;
+    }
+    return {
+      lines: [{ label: nightsLabel(nightCount(checkIn, checkOut)), amount: total }],
+      total,
+      note: `Plus a ${CABIN_POLICIES.deposit.figure} security deposit pre-authorization, voided 2 days after departure.`,
+    };
+  });
   readonly stayTotal = computed(() => this.estimate()?.total ?? null);
+
+  constructor() {
+    super();
+    effect(() => {
+      const key = this.stayKey();
+      if (key && this.browser) {
+        untracked(() => this.loadStayQuote(key));
+      }
+    });
+  }
 
   connect(cabin: CabinListing): void {
     this.cabin.set(cabin);
   }
 
   showMonth(month: Date): void {
-    this.windowStart.set(monthStart(month));
+    this.windowStart.set(windowStartFor(month));
     this.load();
   }
 
@@ -433,16 +501,14 @@ export class SearchCabinBookingSource extends CabinBookingSource {
     this.api
       .fetchAvailability({
         arrival: toDateKey(start),
-        departure: toDateKey(addMonths(start, CABIN_CALENDAR_MONTHS)),
+        departure: toDateKey(addMonths(monthStart(start), CABIN_CALENDAR_MONTHS)),
         adults: Math.max(1, this.search.adults()),
       })
       .pipe(take(1))
       .subscribe({
         next: (response) => {
           this.inFlight.delete(key);
-          const usable = response.cabins.filter(
-            (row) => row.availabilityState === undefined || row.availabilityState === 'ok',
-          );
+          const usable = response.cabins.filter(isUsableRow);
           if (usable.length === 0) {
             this.failed.update((current) => ({ ...current, [key]: true }));
             return;
@@ -455,4 +521,38 @@ export class SearchCabinBookingSource extends CabinBookingSource {
         },
       });
   }
+
+  /** Read-only quote for exactly the selected stay; the estimate shows only its usable total. */
+  private loadStayQuote(key: string): void {
+    if (key in this.stayQuotes() || this.stayInFlight.has(key)) {
+      return;
+    }
+    const [cabinId, arrival, departure, adults] = key.split('|');
+    this.stayInFlight.add(key);
+    const settle = (total: number | null) => {
+      this.stayInFlight.delete(key);
+      this.stayQuotes.update((current) => ({ ...current, [key]: total }));
+    };
+    this.api
+      .fetchAvailability({ arrival: arrival!, departure: departure!, adults: Number(adults) })
+      .pipe(take(1))
+      .subscribe({
+        next: (response) => {
+          const row = response.cabins.find((item) => String(item.cabinId) === cabinId);
+          settle(row && isUsableRow(row) && isUsablePrice(row.totalPrice) ? row.totalPrice : null);
+        },
+        error: () => settle(null),
+      });
+  }
+}
+
+function isUsableRow(row: CabinAvailability): boolean {
+  return row.availabilityState === undefined || row.availabilityState === 'ok';
+}
+
+/** First day the picker loads for a month: today when that month is the current one. */
+function windowStartFor(month: Date): Date {
+  const first = monthStart(month);
+  const today = startOfDay(new Date());
+  return first < today ? today : first;
 }
