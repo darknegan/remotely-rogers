@@ -597,12 +597,33 @@ export class BookingStateService {
    * Complete a stay from two cell clicks. The later date is exclusive check-out
    * (not a paid night), matching the single-cabin calendar and Bookingmood
    * `[arrival, departure)` intervals.
+   *
+   * The first click stores a 1-night placeholder. Completing the range must
+   * replace that placeholder (no merge), or a backward second click would keep
+   * the placeholder check-out and overcount nights. Merge stays on after a
+   * finished stay so a later click can extend it.
    */
   private applyCheckoutRange(cabinId: number, a: Date, b: Date): void {
     const arrival = a <= b ? a : b;
     const checkout = a <= b ? b : a;
-    this.applySelection(cabinId, arrival, addDays(checkout, -1));
-   }
+    this.applySelection(cabinId, arrival, addDays(checkout, -1), {
+      merge: !this.isFirstClickPlaceholder(cabinId),
+    });
+  }
+
+  /** True when the cabin's current stay is the 1-night row from the first click. */
+  private isFirstClickPlaceholder(cabinId: number): boolean {
+    const existing = this.cabinSelections()[cabinId];
+    const pending = this.pendingSelection();
+    if (!existing || !pending || pending.cabinId !== cabinId) {
+      return false;
+    }
+
+    return (
+      toDateKey(existing.arrival) === toDateKey(pending.arrival) &&
+      toDateKey(existing.departure) === toDateKey(addDays(existing.arrival, 1))
+    );
+  }
 
   private applySelection(
     cabinId: number,
