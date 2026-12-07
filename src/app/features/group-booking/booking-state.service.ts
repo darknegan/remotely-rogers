@@ -412,9 +412,7 @@ export class BookingStateService {
         const gapDays = Math.abs(differenceInCalendarDays(anchor, normalized));
 
         if (gapDays >= 1 && gapDays <= MAX_AUTO_FILL_GAP_DAYS) {
-          const rangeStart = anchor <= normalized ? anchor : normalized;
-          const rangeEnd = anchor <= normalized ? normalized : anchor;
-          this.applySelection(cabinId, rangeStart, rangeEnd);
+          this.applyCheckoutRange(cabinId, anchor, normalized);
           this.pendingSelection.set({ cabinId, arrival: normalized });
           return;
         }
@@ -431,9 +429,7 @@ export class BookingStateService {
     const gapDays = Math.abs(differenceInCalendarDays(anchor, normalized));
 
     if (gapDays >= 1 && gapDays <= MAX_AUTO_FILL_GAP_DAYS) {
-      const rangeStart = anchor <= normalized ? anchor : normalized;
-      const rangeEnd = anchor <= normalized ? normalized : anchor;
-      this.applySelection(cabinId, rangeStart, rangeEnd);
+      this.applyCheckoutRange(cabinId, anchor, normalized);
       this.pendingSelection.set({ cabinId, arrival: normalized });
       return;
     }
@@ -597,6 +593,17 @@ export class BookingStateService {
     this.checkoutError.set(null);
   }
 
+  /**
+   * Complete a stay from two cell clicks. The later date is exclusive check-out
+   * (not a paid night), matching the single-cabin calendar and Bookingmood
+   * `[arrival, departure)` intervals.
+   */
+  private applyCheckoutRange(cabinId: number, a: Date, b: Date): void {
+    const arrival = a <= b ? a : b;
+    const checkout = a <= b ? b : a;
+    this.applySelection(cabinId, arrival, addDays(checkout, -1));
+   }
+
   private applySelection(
     cabinId: number,
     rangeStart: Date,
@@ -651,14 +658,20 @@ export class BookingStateService {
   ): { arrival: Date; departure: Date } | null {
     const normalized = startOfDay(date);
     const dayBeforeArrival = addDays(selection.arrival, -1);
-    const firstDayAfterStay = selection.departure;
+    const checkout = selection.departure;
+    const dayAfterCheckout = addDays(selection.departure, 1);
 
     if (toDateKey(normalized) === toDateKey(dayBeforeArrival)) {
       return { arrival: normalized, departure: selection.departure };
     }
 
-    if (toDateKey(normalized) === toDateKey(firstDayAfterStay)) {
-      return { arrival: selection.arrival, departure: addDays(normalized, 1) };
+    // Clicking the current check-out day does not add a night.
+    if (toDateKey(normalized) === toDateKey(checkout)) {
+      return { arrival: selection.arrival, departure: selection.departure };
+    }
+
+    if (toDateKey(normalized) === toDateKey(dayAfterCheckout)) {
+      return { arrival: selection.arrival, departure: normalized };
     }
 
     return null;
