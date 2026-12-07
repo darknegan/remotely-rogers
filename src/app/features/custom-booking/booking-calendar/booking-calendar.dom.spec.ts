@@ -9,6 +9,7 @@ import { BOOKINGMOOD_PRODUCT_IDS } from '../../../core/booking/bookingmood-produ
 import { RESERVED_STAY_RANGE_NOTICE } from '../../../core/booking/channel/booking-channel-calendar';
 import { blackGumDec2026WorkerQuote } from './black-gum-dec-2026.worker-fixture';
 import { BookingCalendar } from './booking-calendar';
+import { stubChannelFetch } from '../../../testing/stub-network';
 
 function dayButton(fixture: ComponentFixture<BookingCalendar>, day: number): HTMLButtonElement {
   const match = [...fixture.nativeElement.querySelectorAll('button.rr-cal-day')].find(
@@ -30,6 +31,8 @@ function clickDec10Dec24(fixture: ComponentFixture<BookingCalendar>): void {
 }
 
 describe('BookingCalendar DOM Dec 10 → Dec 24 (Black Gum Worker)', () => {
+  stubChannelFetch();
+
   let state: BookingChannelStateService;
   let fixture: ComponentFixture<BookingCalendar>;
 

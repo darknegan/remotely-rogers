@@ -7,8 +7,11 @@ import { BookingApiService } from '../../services/booking-api.service';
 import { BookingChannelStateService } from './booking-channel-state.service';
 import { BookingmoodChannelError } from './bookingmood-channel-client';
 import { BOOKINGMOOD_PRODUCT_IDS } from '../bookingmood-products';
+import { stubChannelFetch } from '../../../testing/stub-network';
 
 describe('BookingChannelStateService worker quotes', () => {
+  stubChannelFetch();
+
   let state: BookingChannelStateService;
   const fetchAvailability = vi.fn();
 

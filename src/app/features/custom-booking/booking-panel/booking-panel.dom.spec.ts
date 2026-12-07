@@ -10,6 +10,7 @@ import { BOOKINGMOOD_PRODUCT_IDS } from '../../../core/booking/bookingmood-produ
 import { DEV_BOOKINGMOOD_CHANNEL_ID } from '../../../core/booking/channel/bookingmood-channel-allowlist';
 import { blackGumDec2026WorkerQuote } from '../booking-calendar/black-gum-dec-2026.worker-fixture';
 import { BookingPanel } from './booking-panel';
+import { stubChannelFetch } from '../../../testing/stub-network';
 
 const BLACK_GUM_PRODUCT_ID = BOOKINGMOOD_PRODUCT_IDS[1]!;
 
@@ -26,6 +27,8 @@ function dayButton(fixture: ComponentFixture<BookingPanel>, day: number): HTMLBu
 }
 
 describe('BookingPanel DOM (cabin sidebar)', () => {
+  stubChannelFetch();
+
   let state: BookingChannelStateService;
   let fixture: ComponentFixture<BookingPanel>;
 
