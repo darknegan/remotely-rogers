@@ -17,6 +17,7 @@ import {
   startOfDay,
   toDateKey,
 } from '../../utils/date-utils';
+import { minStayAtArrival } from '../min-stay-at-arrival';
 import { buildCartKey } from './booking-channel-cart-key';
 import {
   assertAllowedPaymentUrl,
@@ -319,6 +320,19 @@ export class BookingChannelStateService {
     if (!end) {
       return `${formatShortDate(start)} · Select check-out`;
     }
+    if (Object.keys(this.productStays()).length > 0) {
+      // Cabins are on different stays, so the shared range alone would misstate some of them.
+      const labels = new Set<string>();
+      for (const productId of this.selectedProductIds()) {
+        const stay = this.stayFor(productId);
+        if (stay) {
+          labels.add(formatDateRangeLabel(stay.checkIn, stay.checkOut));
+        }
+      }
+      if (labels.size > 0) {
+        return [...labels].join(' · ');
+      }
+    }
     return formatDateRangeLabel(start, end);
   });
 
@@ -328,16 +342,9 @@ export class BookingChannelStateService {
     if (!start) {
       return fallback;
     }
-    const checkInKey = toDateKey(start);
     let max = fallback;
     for (const quote of Object.values(this.workerQuotesByCabinId())) {
-      if (quote?.minNights != null && quote.minNights > max) {
-        max = quote.minNights;
-      }
-      const fromRate = quote?.dayRates?.[checkInKey]?.minStay;
-      if (fromRate != null && fromRate > max) {
-        max = fromRate;
-      }
+      max = Math.max(max, minStayAtArrival(quote, start));
     }
     return max;
   });
@@ -373,6 +380,20 @@ export class BookingChannelStateService {
     const checkOut = this.checkOut();
     if (checkIn && !checkOut) {
       return 'Select check-out';
+    }
+    if (Object.keys(this.productStays()).length > 0) {
+      const counts = this.selectedProductIds().flatMap((productId) => {
+        const stay = this.stayFor(productId);
+        return stay ? [nightCount(stay.checkIn, stay.checkOut)] : [];
+      });
+      if (counts.length > 0) {
+        const low = Math.min(...counts);
+        const high = Math.max(...counts);
+        if (low !== high) {
+          return `${low}–${high} nights`;
+        }
+        return low === 1 ? '1 night' : `${low} nights`;
+      }
     }
     const nights = this.nights();
     if (nights <= 0) {
@@ -757,16 +778,7 @@ export class BookingChannelStateService {
 
   private minNightsForProduct(productId: string, checkIn: Date): number {
     const cabinId = this.cabinIdForProductId(productId);
-    const quote = cabinId != null ? this.workerQuotesByCabinId()[cabinId] : undefined;
-    let min = 1;
-    if (quote?.minNights != null && quote.minNights > min) {
-      min = quote.minNights;
-    }
-    const fromRate = quote?.dayRates?.[toDateKey(checkIn)]?.minStay;
-    if (fromRate != null && fromRate > min) {
-      min = fromRate;
-    }
-    return min;
+    return minStayAtArrival(cabinId != null ? this.workerQuotesByCabinId()[cabinId] : undefined, checkIn);
   }
 
   refreshWorkerQuotes(): void {
@@ -774,6 +786,16 @@ export class BookingChannelStateService {
     const checkOut = this.checkOut();
     const productIds = this.selectedProductIds();
     if (!checkIn || !checkOut || !this.pricingReady()) {
+      this.workerQuotesByProduct.set({});
+      this.quoteLoading.set(false);
+      this.quoteError.set(null);
+      return;
+    }
+
+    // Cabins on their own stays are priced by the live cart validate. A quote for the shared range
+    // would only narrow each cabin's `days` to that window (false "reserved nights" on the next
+    // toggle) and buy no estimate, so it is not asked for.
+    if (productIds.some((productId) => productId in this.productStays())) {
       this.workerQuotesByProduct.set({});
       this.quoteLoading.set(false);
       this.quoteError.set(null);
@@ -811,10 +833,7 @@ export class BookingChannelStateService {
               byProduct[productId] = row;
             }
           }
-          // The quote above is for the shared range only. Cabins on a different stay get no
-          // estimate rather than another stay's price (the live cart validate prices them).
-          const mixedStays = productIds.some((productId) => productId in this.productStays());
-          this.workerQuotesByProduct.set(mixedStays ? {} : byProduct);
+          this.workerQuotesByProduct.set(byProduct);
           if (pricingRequest) {
             this.quoteLoading.set(false);
             if (usable.length === 0 && response.cabins.length > 0 && !this.hasValidatedPricing()) {
@@ -891,6 +910,7 @@ export class BookingChannelStateService {
     const selected = new Set(this.selectedProductIds());
     if (selected.has(productId)) {
       selected.delete(productId);
+      this.rebaseSharedStay(productId, [...selected]);
     } else {
       selected.add(productId);
       this.seedOccupancy(productId);
@@ -903,6 +923,38 @@ export class BookingChannelStateService {
     if (this.checkIn() && this.checkOut()) {
       this.validateCart();
     }
+  }
+
+  /**
+   * When cabins are on different stays, the shared `checkIn` / `checkOut` is only the stay of the
+   * cabins without their own. Dropping a cabin must not leave the shared range (and the labels
+   * that read it) on that cabin's dates, so it moves to the first remaining cabin's stay, and
+   * overrides that now match it are dropped. No remaining cabin changes its stay.
+   */
+  private rebaseSharedStay(removedProductId: string, remainingIds: string[]): void {
+    const stays = this.productStays();
+    if (Object.keys(stays).length === 0) {
+      return;
+    }
+    const next: Record<string, ProductStay> = {};
+    const first = remainingIds.length > 0 ? this.stayFor(remainingIds[0]!) : null;
+    const shared = first ?? this.stayFor(removedProductId);
+    for (const productId of remainingIds) {
+      const stay = this.stayFor(productId);
+      if (
+        stay &&
+        shared &&
+        (stay.checkIn.getTime() !== shared.checkIn.getTime() ||
+          stay.checkOut.getTime() !== shared.checkOut.getTime())
+      ) {
+        next[productId] = stay;
+      }
+    }
+    if (first) {
+      this.checkIn.set(first.checkIn);
+      this.checkOut.set(first.checkOut);
+    }
+    this.productStays.set(next);
   }
 
   changeOccupancy(productId: string, groupId: string, delta: number): void {

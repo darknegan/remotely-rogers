@@ -2,6 +2,7 @@ import { Injectable, computed, effect, inject, signal } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 import { finalize, take } from 'rxjs';
 
+import { minStayAtArrival } from '../../core/booking/min-stay-at-arrival';
 import { BookingApiService } from '../../core/services/booking-api.service';
 import {
   CabinAvailability,
@@ -79,6 +80,9 @@ export class BookingStateService {
   readonly bookingEnabled = signal<boolean | null>(null);
   readonly bookingStatus = signal<BookingStatusResponse | null>(null);
   readonly nextOpenLabels = signal<Record<number, string>>({});
+  /** Latest `revalidateSavedCart` call; a response for an older one is ignored. */
+  private revalidateRequestId = 0;
+
   /** Set when session cart lines were dropped or corrected after revalidation. */
   readonly savedCartAdjusted = signal(false);
   /** Stay dates from the cabins listing bar (checkout-exclusive). */
@@ -759,9 +763,7 @@ export class BookingStateService {
   }
 
   private minNightsRequiredForCabin(cabinId: number, arrival: Date): number {
-    const quote = this.availabilityMap()[cabinId];
-    const key = toDateKey(arrival);
-    return quote?.minNights ?? quote?.dayRates?.[key]?.minStay ?? 1;
+    return minStayAtArrival(this.availabilityMap()[cabinId], arrival);
   }
 
   private isRangeAvailable(cabinId: number, arrival: Date, departure: Date): boolean {
@@ -803,6 +805,10 @@ export class BookingStateService {
 
   /** Drop or fix session cart lines that no longer match availability, guests, or min-stay. */
   revalidateSavedCart(onComplete?: () => void): void {
+    // A newer call supersedes any response still in flight: that response was computed from the
+    // cart as it was, and applying it later would bring back cabins dropped since.
+    const requestId = ++this.revalidateRequestId;
+    const isStale = () => requestId !== this.revalidateRequestId;
     const selections = this.cabinSelections();
     const cabinIds = Object.keys(selections).map(Number).filter(Number.isFinite);
     if (cabinIds.length === 0) {
@@ -837,6 +843,10 @@ export class BookingStateService {
       .pipe(take(1))
       .subscribe({
         next: (response) => {
+          if (isStale()) {
+            onComplete?.();
+            return;
+          }
           this.bookingEnabled.set(response.bookingEnabled ?? null);
           const quotes = Object.fromEntries(response.cabins.map((row) => [row.cabinId, row]));
           this.availabilityMap.set(quotes);
@@ -895,6 +905,10 @@ export class BookingStateService {
           onComplete?.();
         },
         error: () => {
+          if (isStale()) {
+            onComplete?.();
+            return;
+          }
           this.replaceCabinSelections({});
           this.cabinGuestCounts.set({});
           this.guestCount.set(2);
