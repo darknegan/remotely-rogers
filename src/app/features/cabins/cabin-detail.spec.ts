@@ -1,6 +1,6 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { of } from 'rxjs';
 
 import { CABIN_CONFIG } from '../../../environments/cabin-config';
@@ -107,6 +107,17 @@ describe('CabinDetail photo header', () => {
     expect(tiles.length).toBe(4);
     tiles.forEach((tile) => expect(tile.getAttribute('aria-haspopup')).toBe('dialog'));
     expect(el.querySelector('.rr-gallery__all')?.getAttribute('aria-haspopup')).toBe('dialog');
+  });
+
+  it('removes lightbox opener capture listeners when the cabin page is destroyed', () => {
+    const remove = vi.spyOn(document, 'removeEventListener');
+    fixture.destroy();
+    const handler = remove.mock.calls.find((call) => call[0] === 'click' && call[2] === true)?.[1];
+    expect(handler).toEqual(expect.any(Function));
+    expect(remove).toHaveBeenCalledWith('pointerdown', handler, true);
+    expect(remove).toHaveBeenCalledWith('mousedown', handler, true);
+    expect(remove).toHaveBeenCalledWith('click', handler, true);
+    remove.mockRestore();
   });
 
   it('opens the lightbox from "View all photos" and from a tile, then closes with Escape and restores focus', () => {

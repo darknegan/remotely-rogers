@@ -1,8 +1,13 @@
-import { Component, signal } from '@angular/core';
+import { DOCUMENT } from '@angular/common';
+import { Component, DestroyRef, inject, signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { PhotoLightbox, resetRecordedLightboxOpener } from './photo-lightbox';
+import {
+  PhotoLightbox,
+  attachLightboxOpenerCapture,
+  resetRecordedLightboxOpener,
+} from './photo-lightbox';
 
 const IMAGES = ['/a.jpg', '/b.jpg', '/c.jpg', '/d.jpg'];
 
@@ -23,6 +28,30 @@ const IMAGES = ['/a.jpg', '/b.jpg', '/c.jpg', '/d.jpg'];
   `,
 })
 class Host {
+  readonly images = IMAGES;
+  readonly open = signal(false);
+  readonly index = signal(0);
+
+  constructor() {
+    inject(DestroyRef).onDestroy(attachLightboxOpenerCapture(inject(DOCUMENT)));
+  }
+}
+
+/** Opens the lightbox without attaching document capture listeners. */
+@Component({
+  imports: [PhotoLightbox],
+  template: `
+    @if (open()) {
+      <app-photo-lightbox
+        [images]="images"
+        title="Black Gum Getaway"
+        [(index)]="index"
+        (closed)="open.set(false)"
+      />
+    }
+  `,
+})
+class BareHost {
   readonly images = IMAGES;
   readonly open = signal(false);
   readonly index = signal(0);
@@ -235,5 +264,42 @@ describe('PhotoLightbox', () => {
       expect(img.getAttribute('loading')).toBe('lazy');
       expect(img.getAttribute('alt')).toBe('');
     });
+  });
+
+  it('removes opener capture listeners on destroy so later clicks are not recorded', () => {
+    press('Escape');
+    const remove = vi.spyOn(document, 'removeEventListener');
+    fixture.destroy();
+    const handler = remove.mock.calls.find((call) => call[0] === 'click' && call[2] === true)?.[1];
+    expect(handler).toEqual(expect.any(Function));
+    expect(remove).toHaveBeenCalledWith('pointerdown', handler, true);
+    expect(remove).toHaveBeenCalledWith('mousedown', handler, true);
+    expect(remove).toHaveBeenCalledWith('click', handler, true);
+    remove.mockRestore();
+    resetRecordedLightboxOpener();
+
+    const clicked = document.createElement('button');
+    clicked.id = 'click-after-destroy';
+    document.body.append(clicked);
+    const focused = document.createElement('button');
+    focused.id = 'focus-after-destroy';
+    document.body.append(focused);
+    focused.focus();
+    clicked.click();
+
+    const bare = TestBed.createComponent(BareHost);
+    document.body.appendChild(bare.nativeElement);
+    bare.componentInstance.open.set(true);
+    bare.detectChanges();
+    expect(bare.nativeElement.querySelector('[role="dialog"]')).not.toBeNull();
+    (
+      bare.nativeElement.querySelector('[aria-label="Close photo gallery"]') as HTMLButtonElement
+    ).click();
+    bare.detectChanges();
+    expect(document.activeElement).toBe(focused);
+    bare.destroy();
+    bare.nativeElement.remove();
+    clicked.remove();
+    focused.remove();
   });
 });

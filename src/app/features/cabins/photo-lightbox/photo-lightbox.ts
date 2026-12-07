@@ -37,10 +37,23 @@ function rememberClickTarget(event: Event): void {
   }
 }
 
-if (typeof document !== 'undefined') {
-  document.addEventListener('pointerdown', rememberClickTarget, true);
-  document.addEventListener('mousedown', rememberClickTarget, true);
-  document.addEventListener('click', rememberClickTarget, true);
+const CAPTURE = true;
+
+/**
+ * Records the click/pointer target so the lightbox can return focus even when
+ * Safari/iOS leaves the opener unfocused. Call from the cabin page and remove
+ * the listeners when leaving the route.
+ */
+export function attachLightboxOpenerCapture(doc: Document): () => void {
+  doc.addEventListener('pointerdown', rememberClickTarget, CAPTURE);
+  doc.addEventListener('mousedown', rememberClickTarget, CAPTURE);
+  doc.addEventListener('click', rememberClickTarget, CAPTURE);
+  return () => {
+    doc.removeEventListener('pointerdown', rememberClickTarget, CAPTURE);
+    doc.removeEventListener('mousedown', rememberClickTarget, CAPTURE);
+    doc.removeEventListener('click', rememberClickTarget, CAPTURE);
+    lastClickTarget = null;
+  };
 }
 
 /** Clears the recorded click target. Used by specs that test the activeElement fallback. */

@@ -1,5 +1,13 @@
-import { CurrencyPipe } from '@angular/common';
-import { ChangeDetectionStrategy, Component, computed, effect, inject, signal } from '@angular/core';
+import { CurrencyPipe, DOCUMENT } from '@angular/common';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  DestroyRef,
+  effect,
+  inject,
+  signal,
+} from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { map } from 'rxjs';
@@ -25,7 +33,7 @@ import { BookingBar } from '../../layout/booking-bar/booking-bar';
 
 const useCustomBookingComponents = environment.useCustomBookingComponents === true;
 import { MapEmbed } from '../../layout/map-embed/map-embed';
-import { PhotoLightbox } from './photo-lightbox/photo-lightbox';
+import { PhotoLightbox, attachLightboxOpenerCapture } from './photo-lightbox/photo-lightbox';
 import { ReviewBand } from '../../shared/review-band/review-band';
 
 @Component({
@@ -103,6 +111,7 @@ export class CabinDetail {
   });
 
   constructor() {
+    inject(DestroyRef).onDestroy(attachLightboxOpenerCapture(inject(DOCUMENT)));
     effect(() => {
       const params = this.route.snapshot.queryParamMap;
       this.search.hydrate(params);
