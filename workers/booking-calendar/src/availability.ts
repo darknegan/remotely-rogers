@@ -27,8 +27,7 @@ import { assertAdultsAllowed } from './guest-adults';
 import { BOOKINGMOOD_MIN_STAY_FLOOR } from './product-min-stay';
 import {
   enforceMinimumStayForQuoteWhenVerified,
-  minNightsByArrivalForCabin,
-  minNightsForCabinAtCheckIn,
+  minStayRulesForCabin,
 } from './min-stay';
 import { HttpError } from './bookingmood-client';
 
@@ -81,21 +80,28 @@ export async function buildAvailabilityResponse(
     allowlisted,
   );
 
+  // Minimum stay at the quote's arrival and, so a stay that starts later in the window is not held
+  // to the first arrival's rule, at a check-in on each night. One read of the product's
+  // price-calendar entries serves both.
   const minNightsByCabin = new Map<number, number>();
+  const minNightsByArrival = new Map<number, Map<string, number>>();
+  const nightKeys = nights.map((night) => toDateKey(night));
   let cabinMinStayVerified = true;
   await Promise.all(
     products.map(async (cabin) => {
       if (!cabin.productId) {
         return;
       }
-      const min = await minNightsForCabinAtCheckIn(
+      const rules = await minStayRulesForCabin(
         client,
         env,
         cabin.cabinId,
         request.arrival,
+        nightKeys,
       );
-      minNightsByCabin.set(cabin.cabinId, min.minNights);
-      if (!min.verified) {
+      minNightsByCabin.set(cabin.cabinId, rules.minNights);
+      minNightsByArrival.set(cabin.cabinId, rules.byArrival);
+      if (!rules.verified) {
         cabinMinStayVerified = false;
       }
     }),
@@ -129,27 +135,6 @@ export async function buildAvailabilityResponse(
       });
     }
   }
-
-  // Minimum stay for a check-in on each night, so a stay that starts later in the window is not
-  // held to the rule for the first arrival.
-  const minNightsByArrival = new Map<number, Map<string, number>>();
-  await Promise.all(
-    products.map(async (cabin) => {
-      if (!cabin.productId) {
-        return;
-      }
-      minNightsByArrival.set(
-        cabin.cabinId,
-        await minNightsByArrivalForCabin(
-          client,
-          env,
-          cabin.cabinId,
-          nights.map((night) => toDateKey(night)),
-          minNightsByCabin.get(cabin.cabinId) ?? BOOKINGMOOD_MIN_STAY_FLOOR,
-        ),
-      );
-    }),
-  );
 
   const cabinsWithoutPrice: Array<{ cabinId: number; productId: string }> = [];
   let searchUnmatchedStayAvailableCount = 0;
@@ -249,7 +234,13 @@ export async function buildAvailabilityResponse(
       const priced = applySubtotalCentsPricing(subtotal, request.arrival, request.departure);
       cabin.nightlyRate = priced.nightlyRate;
       cabin.totalPrice = priced.totalPrice;
-      cabin.dayRates = priced.dayRates;
+      // Add the validated price to each night; the nights keep their minimum stay.
+      cabin.dayRates = Object.fromEntries(
+        Object.entries(priced.dayRates).map(([key, rate]) => [
+          key,
+          { ...cabin.dayRates[key], ...rate },
+        ]),
+      );
     }
   }
 

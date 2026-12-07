@@ -74,9 +74,11 @@ describe('syncChannelFromGroupBooking', () => {
   let group: BookingStateService;
   let channel: BookingChannelStateService;
   let fetchStub: ReturnType<typeof stubFetch>;
+  let fetchAvailability: ReturnType<typeof vi.fn>;
 
   beforeEach(() => {
     fetchStub = stubFetch();
+    fetchAvailability = vi.fn(() => of({ cabins: [sampleQuote(1)], bookingEnabled: false }));
     TestBed.configureTestingModule({
       providers: [
         BookingStateService,
@@ -86,7 +88,7 @@ describe('syncChannelFromGroupBooking', () => {
           provide: BookingApiService,
           useValue: {
             getConfig: () => CABIN_CONFIG,
-            fetchAvailability: vi.fn(() => of({ cabins: [sampleQuote(1)], bookingEnabled: false })),
+            fetchAvailability,
             createCheckout: vi.fn(),
             getBookingStatus: vi.fn(),
           },
@@ -168,6 +170,21 @@ describe('syncChannelFromGroupBooking', () => {
         [BOOKINGMOOD_PRODUCT_IDS[1], { start: '2026-12-10', end: '2026-12-14' }],
         [BOOKINGMOOD_PRODUCT_IDS[2], { start: '2026-12-11', end: '2026-12-13' }],
       ]);
+    });
+
+    it('asks the Worker for no shared-range quote on the first sync, which would narrow the other cabin\'s days', () => {
+      seedTwoStays();
+      const wide = (cabinId: number): CabinAvailability => ({
+        ...sampleQuote(cabinId),
+        days: { '2026-12-12': 'available', '2026-12-13': 'available', '2026-12-17': 'available' },
+      });
+      channel.workerQuotesByCabinId.set({ 1: wide(1), 2: wide(2) });
+      fetchAvailability.mockClear();
+
+      expect(syncChannelFromGroupBooking(channel, group)).toBe(true);
+
+      expect(fetchAvailability).not.toHaveBeenCalled();
+      expect(channel.workerQuotesByCabinId()[2]!.days['2026-12-17']).toBe('available');
     });
 
     it('gives the cart key a different value when only one cabin\'s stay changes', () => {
