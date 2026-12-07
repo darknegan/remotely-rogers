@@ -1,13 +1,13 @@
 import { environment } from '../../../../environments/environment';
 
 /**
- * Runtime gate for `POST …/cart/checkout`. Must stay false in every environment file until live booking is approved.
+ * Runtime gate for `POST …/cart/checkout`. Per-environment flag; see docs/bookingmood/PER-ENV-BOOKING-FLAGS.md.
  */
 export function isChannelCheckoutEnabled(): boolean {
   return environment.bookingmoodChannelBookingEnabled === true;
 }
 
-/** Snapshot at module load; specs on main expect this to stay false. */
+/** Snapshot at module load; the default (dev/test) environment keeps it false. */
 export const BOOKINGMOOD_CHANNEL_CHECKOUT_ENABLED = isChannelCheckoutEnabled();
 
 export function assertChannelCheckoutEnabled(): void {

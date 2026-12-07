@@ -27,23 +27,35 @@ and are not wired to `remotelyrogers.com`.
 
 ## Committed matrix
 
-| Environment | `useCustomBookingComponents` | `bookingmoodChannelBookingEnabled` | `BOOKINGMOOD_BOOKING_ENABLED` |
-| --- | --- | --- | --- |
-| Production (`booking-worker`) | `false` | `false` | set on the Worker, not in `wrangler.jsonc` |
-| Test (`booking-test-worker`) | `true` | `true` | `"true"` in `wrangler.booking-test.jsonc` |
-| Site Worker / default prod / dev | `false` | `false` | n/a |
+| Environment | `useCustomBookingComponents` | `bookingmoodChannelBookingEnabled` | `BOOKINGMOOD_BOOKING_ENABLED` | Channel |
+| --- | --- | --- | --- | --- |
+| Production (`booking-worker`) | `true` | `true` | `true`, set on the Worker (secret), not in `wrangler.jsonc` | dev custom channel `b36240bc-…` |
+| Test (`booking-test-worker`) | `true` | `true` | `"true"` in `wrangler.booking-test.jsonc` | dev custom channel `b36240bc-…` |
+| Site Worker / default prod / dev | `false` | `false` | n/a | n/a |
+
+Decision (Dec 7, 2026): production's custom flow uses the dev custom channel `b36240bc-…`, the only channel on the
+build allowlist, and production booking goes live together with the custom components.
 
 The specs in `environment.flags.spec.ts`, `booking-reservations-off.spec.ts` and
-`wrangler-booking-test-bindings.spec.ts` pin this matrix and require the test Angular flag and the test Worker var to
-agree.
+`wrangler-booking-test-bindings.spec.ts` pin this matrix, require the test Angular flag and the test Worker var to
+agree, and require both Worker profiles to use the allowlisted channel rather than the stock embed channel.
 
-## Switching production to the custom flow (deliberate, separate PR)
+### Channel ids
 
-Production needs **both** `useCustomBookingComponents: true` (UI) and a working checkout path. Flipping only
-`bookingmoodChannelBookingEnabled` changes nothing visible. Flipping only `useCustomBookingComponents` replaces the
-stock widget (which can take bookings) with a browse-only preview. Before the production PR:
+- `bookingmoodChannelId` (`b36240bc-…`) is what the custom components validate carts and check out against.
+- `bookingmoodWidgetUrl` (embed `4285e82a-…`) is only used by the stock timeline iframe on `/group-booking/checkout`,
+  which renders only when `useCustomBookingComponents` is `false`. It stays in the production profile as the fallback
+  for rollback to the stock embed. The public channel client refuses `4285e82a-…`.
 
-1. Confirm which Bookingmood channel production should use (the allowlist currently permits only the dev custom
-   channel) and update `ALLOWED`/`environment.booking-worker.ts` accordingly.
-2. Verify the Worker-side prerequisites on `remotely-rogers-booking`.
-3. Update the matrix and specs in the same PR, deploy to test first, then production.
+## Production Worker prerequisites (names only; verify with read-only commands)
+
+`wrangler secret list --name remotely-rogers-booking` must list `BOOKINGMOOD_API_KEY`, `BOOKINGMOOD_BOOKING_ENABLED`,
+`BOOKINGMOOD_CAPACITY_GROUP_ID`, `BOOKINGMOOD_FORM_SERVICES`, `BOOKINGMOOD_PRODUCT_MAP`. `wrangler versions view`
+must show the `BOOKING_STATE` KV and `BOOKING_COORDINATOR` Durable Object bindings. A read-only
+`POST /api/availability` must return `bookingEnabled: true` (the Worker only reports true when the flag, API key, KV,
+Durable Object and a valid capacity group id are all present).
+
+## Switching production back to the stock embed
+
+Set `useCustomBookingComponents` and `bookingmoodChannelBookingEnabled` to `false` in `environment.booking-worker.ts`
+(update the specs), or roll the Worker back to the previous version with `wrangler rollback`.
