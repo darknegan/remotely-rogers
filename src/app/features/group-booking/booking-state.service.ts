@@ -810,17 +810,28 @@ export class BookingStateService {
       return;
     }
 
-    const first = selections[cabinIds[0]!];
-    if (!first) {
+    // Each cabin keeps its own stay. One Worker call covers every stay, and each cabin is
+    // then checked against its own nights, so cabins with different dates or night counts
+    // are validated together instead of being measured against the first cabin's dates.
+    const stays = cabinIds.flatMap((cabinId) => (selections[cabinId] ? [selections[cabinId]!] : []));
+    if (stays.length === 0) {
       onComplete?.();
       return;
     }
+    const windowArrival = stays.reduce(
+      (earliest, stay) => (stay.arrival < earliest ? stay.arrival : earliest),
+      stays[0]!.arrival,
+    );
+    const windowDeparture = stays.reduce(
+      (latest, stay) => (stay.departure > latest ? stay.departure : latest),
+      stays[0]!.departure,
+    );
 
     const initialGuestTotal = this.guestCount();
     this.api
       .fetchAvailability({
-        arrival: toDateKey(first.arrival),
-        departure: toDateKey(first.departure),
+        arrival: toDateKey(windowArrival),
+        departure: toDateKey(windowDeparture),
         adults: Math.max(1, this.guestCount()),
       })
       .pipe(take(1))
@@ -845,17 +856,19 @@ export class BookingStateService {
             ) {
               continue;
             }
-            if (
-              selection.arrival.getTime() !== first.arrival.getTime() ||
-              selection.departure.getTime() !== first.departure.getTime()
-            ) {
-              continue;
-            }
             if (!this.isRangeAvailable(cabinId, selection.arrival, selection.departure)) {
               continue;
             }
             const quote = quotes[cabinId];
-            if (!quote?.available) {
+            if (!quote) {
+              continue;
+            }
+            // `available` describes the whole requested window. It only speaks for this cabin
+            // when the window is exactly its stay; otherwise the per-night check above decides.
+            const coversWholeWindow =
+              selection.arrival.getTime() === windowArrival.getTime() &&
+              selection.departure.getTime() === windowDeparture.getTime();
+            if (coversWholeWindow && !quote.available) {
               continue;
             }
 
