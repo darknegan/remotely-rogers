@@ -115,8 +115,12 @@
                     <h4>{{ checkoutFailedTitle() }}</h4>
                     <p>
                       @if (checkoutErrorParts(); as parts) {
-                        {{ parts.before }}<a [href]="phoneTel">{{ phone }}</a
-                        >{{ parts.after }}
+                        @if (parts.phone) {
+                          {{ parts.before }}<a [href]="phoneTel">{{ phone }}</a
+                          >{{ parts.after }}
+                        } @else {
+                          {{ parts.before }}
+                        }
                       } @else {
                         {{ copy.checkoutFailedBody }} <a [href]="phoneTel">{{ phone }}</a
                         >.

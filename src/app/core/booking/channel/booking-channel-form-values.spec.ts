@@ -44,7 +44,7 @@ describe('buildFormValuesForCart non-string values', () => {
     { id: 'note-id', type: 'text' },
   ];
 
-  it('keeps booleans, numbers and an explicit null instead of dropping them', () => {
+  it('keeps booleans and numbers instead of dropping them, and drops null like main does', () => {
     const mapped = buildFormValuesForCart(extras, {
       'name-id': '  Jordan Ellis ',
       'pet-id': true,
@@ -52,13 +52,15 @@ describe('buildFormValuesForCart non-string values', () => {
       'flag-id': false,
       'note-id': null,
     });
+    // Bookingmood's form_values has no null: it never goes out.
     expect(mapped).toEqual({
       'name-id': 'Jordan Ellis',
       'pet-id': true,
       'count-id': 2,
       'flag-id': false,
-      'note-id': null,
     });
+    expect('note-id' in mapped).toBe(false);
+    expect(JSON.stringify(mapped)).not.toContain('null');
   });
 
   it('keeps zero and false, which are falsy but real values', () => {

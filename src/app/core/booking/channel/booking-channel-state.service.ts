@@ -67,12 +67,14 @@ import {
   buildFormValuesForCart,
   BookingmoodServiceFormValue,
   findCheckboxService,
+  isCheckboxService,
 } from './booking-channel-form-values';
 import {
   buildCheckoutPriceBreakdown,
   CheckoutPriceBreakdown,
 } from './booking-channel-price-breakdown';
 import {
+  BookingmoodCartFormValue,
   BookingmoodCartItemRequest,
   BookingmoodCartValidateItem,
   BookingmoodChannelPayload,
@@ -478,7 +480,28 @@ export class BookingChannelStateService {
     if (!this.hasValidatedPricing()) {
       return null;
     }
-    return buildCheckoutPriceBreakdown(this.selectedProductIds(), this.cartLineItems());
+    return buildCheckoutPriceBreakdown(
+      this.selectedProductIds(),
+      this.cartLineItems(),
+      this.feeServiceIds(),
+    );
+  });
+
+  /** Booking-form services known to be fees: `fee` / `checkbox` services on any product, and the pet id. */
+  private readonly feeServiceIds = computed((): ReadonlySet<string> => {
+    const ids = new Set<string>();
+    for (const product of this.products()) {
+      for (const service of product.services ?? []) {
+        if (service.type === 'fee' || isCheckboxService(service)) {
+          ids.add(service.id);
+        }
+      }
+    }
+    const petId = this.petServiceId();
+    if (petId) {
+      ids.add(petId);
+    }
+    return ids;
   });
 
   readonly summaryTotalDollars = computed(() => {
@@ -620,9 +643,25 @@ export class BookingChannelStateService {
     if (!productId) {
       return;
     }
-    this.selectedProductIds.set([productId]);
+    this.setSelectedProducts([productId]);
     this.seedOccupancy(productId);
     this.revalidateSelectedStayRange();
+  }
+
+  /**
+   * Replaces the cart's cabins. A cabin that leaves the cart forgets its "Bringing a pet?" tick, so
+   * adding it back later starts unticked (the guest never pays a pet fee they did not choose in
+   * this cart).
+   */
+  setSelectedProducts(productIds: string[]): void {
+    this.selectedProductIds.set(productIds);
+    const keep = new Set(productIds);
+    const current = this.petByProduct();
+    if (Object.keys(current).some((id) => !keep.has(id))) {
+      this.petByProduct.set(
+        Object.fromEntries(Object.entries(current).filter(([id]) => keep.has(id))),
+      );
+    }
   }
 
   seedOccupancy(productId: string): void {
@@ -713,6 +752,7 @@ export class BookingChannelStateService {
   }
 
   clearDateSelection(): void {
+    this.petByProduct.set({});
     this.checkIn.set(null);
     this.checkOut.set(null);
     this.productStays.set({});
@@ -942,7 +982,7 @@ export class BookingChannelStateService {
       selected.add(productId);
       this.seedOccupancy(productId);
     }
-    this.selectedProductIds.set([...selected]);
+    this.setSelectedProducts([...selected]);
     this.validatedItems.set(null);
     this.cartValidateValid.set(null);
     this.revalidateSelectedStayRange();
@@ -1121,7 +1161,7 @@ export class BookingChannelStateService {
    * when the guest brings a pet to this cabin and the cabin offers the pet service, else nothing.
    * The cleaning fee is a Bookingmood `fee` service and needs no value from the guest.
    */
-  private extraFormValuesForProduct(productId: string): Record<string, BookingmoodServiceFormValue> {
+  private extraFormValuesForProduct(productId: string): Record<string, BookingmoodCartFormValue> {
     const pet = this.petServiceForProduct(productId);
     if (!pet || !this.petSelected(productId)) {
       return {};
@@ -1156,7 +1196,7 @@ export class BookingChannelStateService {
     this.checkoutError.set(null);
   }
 
-  mapFormValuesForApi(): Record<string, BookingmoodServiceFormValue> {
+  mapFormValuesForApi(): Record<string, BookingmoodCartFormValue> {
     return buildFormValuesForCart(this.formServices(), this.formValues());
   }
 
@@ -1195,6 +1235,15 @@ export class BookingChannelStateService {
 
   /** `validateCart`, resolving once this request's answer (or failure) has been applied. */
   private runCartValidate(): Promise<void> {
+    const run = this.startCartValidate();
+    this.latestValidate = run;
+    return run;
+  }
+
+  /** The most recently started validate, so a caller whose own request was superseded can wait for the newer one. */
+  private latestValidate: Promise<void> = Promise.resolve();
+
+  private startCartValidate(): Promise<void> {
     const items = this.buildCartItems();
     if (items.length === 0) {
       return Promise.resolve();
@@ -1267,7 +1316,18 @@ export class BookingChannelStateService {
   /** See `checkoutPayloadNeedsValidate`: validates the checkout items; true only if checkout may go ahead. */
   private async revalidateCheckoutPayload(cartKey: string): Promise<boolean> {
     const shownTotalCents = this.cartTotalCents();
-    await this.runCartValidate();
+    let run = this.runCartValidate();
+    await run;
+    // Another validate may have superseded ours (its answer is then ignored): wait for the newest.
+    for (let waits = 0; waits < 3 && this.latestValidate !== run; waits++) {
+      run = this.latestValidate;
+      await run;
+    }
+    if (this.validatedCartKey !== cartKey && this.validateError() === null) {
+      // The cart changed while we confirmed it: never book it unseen, and say why checkout stopped.
+      this.checkoutError.set(GUEST_PRICE_CHANGED_MESSAGE);
+      return false;
+    }
     if (
       this.validatedCartKey !== cartKey ||
       this.validateError() !== null ||

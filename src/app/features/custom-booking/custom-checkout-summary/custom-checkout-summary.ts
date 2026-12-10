@@ -20,6 +20,7 @@ import {
   CHECKOUT_NOT_BOOKABLE_TITLE,
   CHECKOUT_PRICE_FAILED_BODY,
   CHECKOUT_PRICE_FAILED_TITLE,
+  GUEST_PRICE_CHANGED_MESSAGE,
   checkoutFailedTitleFor,
 } from '../../../core/booking/channel/booking-channel-guest-messages';
 import { BookingChannelStateService } from '../../../core/booking/channel/booking-channel-state.service';
@@ -97,17 +98,23 @@ export class CustomCheckoutSummary implements OnInit {
    * The checkout error split around the phone number, so the number is always a tel: link. If the
    * message does not mention the number, "Call us at <link>." is appended.
    */
-  protected readonly checkoutErrorParts = computed((): { before: string; after: string } | null => {
-    const text = this.channel.checkoutError();
-    if (!text) {
-      return null;
-    }
-    const at = text.indexOf(SITE_PHONE);
-    if (at === -1) {
-      return { before: `${text} Call us at `, after: '.' };
-    }
-    return { before: text.slice(0, at), after: text.slice(at + SITE_PHONE.length) };
-  });
+  protected readonly checkoutErrorParts = computed(
+    (): { before: string; after: string; phone: boolean } | null => {
+      const text = this.channel.checkoutError();
+      if (!text) {
+        return null;
+      }
+      // "Please review the new total, then press Continue" is not a reason to call.
+      if (text === GUEST_PRICE_CHANGED_MESSAGE) {
+        return { before: text, after: '', phone: false };
+      }
+      const at = text.indexOf(SITE_PHONE);
+      if (at === -1) {
+        return { before: `${text} Call us at `, after: '.', phone: true };
+      }
+      return { before: text.slice(0, at), after: text.slice(at + SITE_PHONE.length), phone: true };
+    },
+  );
 
   protected readonly stayBlockedMessage = computed(
     () => this.channel.rangeConflictError() ?? this.channel.minStayError(),

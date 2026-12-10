@@ -7,23 +7,29 @@ import { of } from 'rxjs';
 import { CABIN_CONFIG } from '../../../../environments/cabin-config';
 import { environment } from '../../../../environments/environment';
 import { BOOKINGMOOD_PRODUCT_IDS } from '../../../core/booking/bookingmood-products';
+import {
+  CHECKOUT_PRICE_CHANGED_TITLE,
+  GUEST_CHECKOUT_START_FAILED_MESSAGE,
+  GUEST_PRICE_CHANGED_MESSAGE,
+} from '../../../core/booking/channel/booking-channel-guest-messages';
 import { BookingChannelStateService } from '../../../core/booking/channel/booking-channel-state.service';
 import { BookingmoodChannelClient } from '../../../core/booking/channel/bookingmood-channel-client';
 import { DEV_BOOKINGMOOD_CHANNEL_ID } from '../../../core/booking/channel/bookingmood-channel-allowlist';
-import {
-  BookingmoodCartItemRequest,
-  BookingmoodCartValidateItem,
-} from '../../../core/booking/channel/bookingmood-channel.types';
+import { BookingmoodCartItemRequest } from '../../../core/booking/channel/bookingmood-channel.types';
 import { BookingApiService } from '../../../core/services/booking-api.service';
+import {
+  MOCK_CLEANING_SERVICE_ID,
+  MOCK_PET_SERVICE_ID,
+  mockValidateWithFees,
+} from '../../../testing/mock-cart-validate-fees';
 import { BookingStateService } from '../../group-booking/booking-state.service';
 import { CustomCheckoutSummary } from './custom-checkout-summary';
 
 const GROUP_ID = 'f8558449-6548-4559-8f5d-31448942969d';
 const CABIN_1 = CABIN_CONFIG.cabins[0]!;
 const CABIN_2 = CABIN_CONFIG.cabins[1]!;
-/** Mock ids: the live Bookingmood cleaning / pet services and tax are not created yet. */
-const PET_ID = 'svc-pet-mock';
-const CLEANING_ID = 'svc-cleaning-mock';
+const PET_ID = MOCK_PET_SERVICE_ID;
+const CLEANING_ID = MOCK_CLEANING_SERVICE_ID;
 const SERVICES = [
   { id: 'svc-name', type: 'name', label: { default: 'Name' } },
   { id: 'svc-email', type: 'email', label: { default: 'Email' } },
@@ -41,50 +47,15 @@ function product(cabinId: number, name: string) {
   };
 }
 
-/** Mocked validate: $140 rent + $75 cleaning per cabin, + $50 with a pet; 9.5% tax in cents. */
+/** Mocked validate: the recorded 2-night rent line + $75 cleaning (+ $50 pet) per cabin; see the helper. */
 function mockValidate(items: BookingmoodCartItemRequest[], withLines = true) {
-  return {
-    cartValid: true,
-    items: items.map((item): BookingmoodCartValidateItem => {
-      const pet = item.form_values[PET_ID] === true;
-      const subtotal = 14000 + 7500 + (pet ? 5000 : 0);
-      const tax = Math.round(subtotal * 0.095);
-      return {
-        id: item.id,
-        valid: true,
-        availabilityMatch: true,
-        occupancyMatch: true,
-        price: {
-          currency: 'USD',
-          deposit: 0,
-          subtotal,
-          tax,
-          total: subtotal + tax,
-          lines: withLines
-            ? [
-                { amount: 14000, fee_type: 'fee', item_type: 'rent', name: { default: 'Rent' } },
-                {
-                  amount: 7500,
-                  item_type: 'service',
-                  name: { default: 'Cleaning fee' },
-                  service_id: CLEANING_ID,
-                },
-                ...(pet
-                  ? [
-                      {
-                        amount: 5000,
-                        item_type: 'service',
-                        name: { default: 'Pet fee' },
-                        service_id: PET_ID,
-                      },
-                    ]
-                  : []),
-              ]
-            : [],
-        },
-      };
-    }),
-  };
+  const answer = mockValidateWithFees(items);
+  if (!withLines) {
+    for (const item of answer.items) {
+      item.price!.lines = [];
+    }
+  }
+  return answer;
 }
 
 function workerCabins() {
@@ -171,7 +142,7 @@ describe('CustomCheckoutSummary cleaning fee, per-cabin pet fee and tax', () => 
     vi.spyOn(group, 'revalidateSavedCart').mockImplementation((done) => done?.());
     group.bookingEnabled.set(true);
     const arrival = new Date(2026, 11, 7);
-    const departure = new Date(2026, 11, 8);
+    const departure = new Date(2026, 11, 9);
     group.replaceCabinSelections({
       [CABIN_1.id]: { cabinId: CABIN_1.id, arrival, departure },
       [CABIN_2.id]: { cabinId: CABIN_2.id, arrival, departure },
@@ -205,14 +176,14 @@ describe('CustomCheckoutSummary cleaning fee, per-cabin pet fee and tax', () => 
     const prices = Array.from(desktopCard(el).querySelectorAll('.rr-co-sum__price')).map((p) =>
       p.textContent?.trim(),
     );
-    expect(prices).toEqual(['$140', '$140']);
-    // 2 × 21500 cents, tax 2 × 2043 cents (as Bookingmood returned it).
+    expect(prices).toEqual(['$264', '$264']);
+    // Two nights per cabin (13200 × 2) + 7500 cleaning = 33900 cents each, tax 2 × 3221 as Bookingmood returned it.
     expect(summaryLines(el)).toEqual([
-      ['Nightly subtotal · 2 cabins', '$280'],
+      ['Nightly subtotal · 2 cabins', '$528'],
       ['Cleaning fee × 2', '$150'],
-      ['Tax', '$40.86'],
+      ['Tax', '$64.42'],
     ]);
-    expect(total(el)).toBe('$470.86');
+    expect(total(el)).toBe('$742.42');
     expect(desktopCard(el).textContent).not.toContain('Taxes & fees');
   });
 
@@ -220,10 +191,10 @@ describe('CustomCheckoutSummary cleaning fee, per-cabin pet fee and tax', () => 
     withLines = false;
     const { el } = await render();
     expect(summaryLines(el)).toEqual([
-      ['Subtotal · 2 cabins', '$430'],
-      ['Taxes & fees', '$40.86'],
+      ['Subtotal · 2 cabins', '$678'],
+      ['Taxes & fees', '$64.42'],
     ]);
-    expect(total(el)).toBe('$470.86');
+    expect(total(el)).toBe('$742.42');
     expect(el.querySelector('[data-testid="fee-line"], [data-testid="tax-line"]')).toBeNull();
   });
 
@@ -259,14 +230,14 @@ describe('CustomCheckoutSummary cleaning fee, per-cabin pet fee and tax', () => 
     await vi.waitFor(() => expect(channel.hasValidatedPricing()).toBe(true));
     fixture.detectChanges();
 
-    // 21500 + 26500 cents; tax 2043 + 2518 cents.
+    // 33900 + 38900 cents; tax 3221 + 3696 cents.
     expect(summaryLines(el)).toEqual([
-      ['Nightly subtotal · 2 cabins', '$280'],
+      ['Nightly subtotal · 2 cabins', '$528'],
       ['Cleaning fee × 2', '$150'],
       ['Pet fee', '$50'],
-      ['Tax', '$45.61'],
+      ['Tax', '$69.17'],
     ]);
-    expect(total(el)).toBe('$525.61');
+    expect(total(el)).toBe('$797.17');
   });
 
   it('submitting sends checkout the same form_values that were validated', async () => {
@@ -301,5 +272,60 @@ describe('CustomCheckoutSummary cleaning fee, per-cabin pet fee and tax', () => 
       [PET_ID]: true,
     });
     expect(checkedOut[1]!.form_values[PET_ID]).toBeUndefined();
+  });
+
+  it('rows always add up: the card sums to its total, in cents', async () => {
+    const { el } = await render();
+    const money = (text: string | undefined) =>
+      Math.round(Number(text!.replace(/[$,]/g, '')) * 100);
+    const rows = summaryLines(el).map(([, value]) => money(value));
+    expect(rows.reduce((sum, cents) => sum + cents, 0)).toBe(money(total(el)));
+  });
+
+  it('falls back, with no fee rows, when Bookingmood returns a line the card does not know (a coupon)', async () => {
+    validateSpy.mockImplementation(
+      async (_channelId: string, items: BookingmoodCartItemRequest[]) => {
+        const answer = mockValidate(items);
+        for (const item of answer.items) {
+          item.price!.lines!.push({
+            amount: -6400,
+            fee_type: 'fee',
+            item_type: 'coupon',
+            name: { default: 'Coupon' },
+            quantity: 1,
+          });
+          item.price!.subtotal -= 6400;
+          item.price!.total -= 6400;
+        }
+        return answer as never;
+      },
+    );
+    const { el } = await render();
+    expect(summaryLines(el).map(([label]) => label)).toEqual([
+      'Subtotal · 2 cabins',
+      'Taxes & fees',
+    ]);
+    expect(desktopCard(el).textContent).not.toContain('Coupon');
+    expect(el.querySelector('[data-testid="fee-line"]')).toBeNull();
+  });
+
+  it('the price-changed notice is not followed by "Call us at"', async () => {
+    const { el, fixture, channel } = await render();
+    channel.checkoutError.set(GUEST_PRICE_CHANGED_MESSAGE);
+    fixture.detectChanges();
+    const callout = el.querySelector('.rr-co-callout--warn') as HTMLElement;
+    expect(callout.querySelector('h4')?.textContent?.trim()).toBe(CHECKOUT_PRICE_CHANGED_TITLE);
+    expect(callout.textContent).toContain(GUEST_PRICE_CHANGED_MESSAGE);
+    expect(callout.textContent).not.toContain('Call us');
+    expect(callout.querySelector('a')).toBeNull();
+  });
+
+  it('other checkout errors still end with the phone number', async () => {
+    const { el, fixture, channel } = await render();
+    channel.checkoutError.set(GUEST_CHECKOUT_START_FAILED_MESSAGE);
+    fixture.detectChanges();
+    const callout = el.querySelector('.rr-co-callout--warn') as HTMLElement;
+    expect(callout.textContent).toContain('Call us at');
+    expect(callout.querySelector('a[href^="tel:"]')).toBeTruthy();
   });
 });

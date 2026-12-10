@@ -5,22 +5,23 @@ import { of } from 'rxjs';
 import { environment } from '../../../../environments/environment';
 import { CABIN_CONFIG } from '../../../../environments/cabin-config';
 import { BookingApiService } from '../../services/booking-api.service';
+import {
+  MOCK_CLEANING_SERVICE_ID,
+  MOCK_PET_SERVICE_ID,
+  mockValidateWithFees,
+} from '../../../testing/mock-cart-validate-fees';
 import { BOOKINGMOOD_PRODUCT_IDS } from '../bookingmood-products';
 import { buildCartKey } from './booking-channel-cart-key';
 import { GUEST_PRICE_CHANGED_MESSAGE } from './booking-channel-guest-messages';
 import { BookingChannelStateService } from './booking-channel-state.service';
 import { BookingmoodChannelClient } from './bookingmood-channel-client';
 import { DEV_BOOKINGMOOD_CHANNEL_ID } from './bookingmood-channel-allowlist';
-import {
-  BookingmoodCartItemRequest,
-  BookingmoodCartValidateItem,
-  BookingmoodFormService,
-} from './bookingmood-channel.types';
+import { BookingmoodCartItemRequest, BookingmoodFormService } from './bookingmood-channel.types';
 
 const GROUP_ID = 'f8558449-6548-4559-8f5d-31448942969d';
 /** Mock service ids: the live Bookingmood services do not exist yet. */
-const PET_ID = 'svc-pet-mock';
-const CLEANING_ID = 'svc-cleaning-mock';
+const PET_ID = MOCK_PET_SERVICE_ID;
+const CLEANING_ID = MOCK_CLEANING_SERVICE_ID;
 const [P1, P2, P3] = [1, 2, 3].map((cabinId) => BOOKINGMOOD_PRODUCT_IDS[cabinId]!);
 
 const CONTACT: BookingmoodFormService[] = [
@@ -37,53 +38,6 @@ function product(id: string, name: string, services: BookingmoodFormService[]) {
   return { id, name: { default: name }, capacity: { [GROUP_ID]: { min: 1, max: 4 } }, services };
 }
 
-/**
- * Mocked `POST …/cart/validate`: $140 rent + $75 cleaning per item, + $50 when the item's
- * form_values carry `[PET_ID]: true`, tax as Bookingmood would return it (9.5%, in cents).
- */
-function mockValidate(items: BookingmoodCartItemRequest[], rentCents = 14000) {
-  return {
-    cartValid: true,
-    items: items.map((item): BookingmoodCartValidateItem => {
-      const withPet = item.form_values[PET_ID] === true;
-      const subtotal = rentCents + 7500 + (withPet ? 5000 : 0);
-      const tax = Math.round(subtotal * 0.095);
-      return {
-        id: item.id,
-        valid: true,
-        availabilityMatch: true,
-        occupancyMatch: true,
-        price: {
-          currency: 'USD',
-          deposit: 0,
-          subtotal,
-          tax,
-          total: subtotal + tax,
-          lines: [
-            { amount: rentCents, fee_type: 'fee', item_type: 'rent', name: { default: 'Rent' } },
-            {
-              amount: 7500,
-              item_type: 'service',
-              name: { default: 'Cleaning fee' },
-              service_id: CLEANING_ID,
-            },
-            ...(withPet
-              ? [
-                  {
-                    amount: 5000,
-                    item_type: 'service',
-                    name: { default: 'Pet fee' },
-                    service_id: PET_ID,
-                  },
-                ]
-              : []),
-          ],
-        },
-      };
-    }),
-  };
-}
-
 describe('BookingChannelStateService optional per-cabin pet fee', () => {
   let state: BookingChannelStateService;
   let validateSpy: ReturnType<typeof vi.spyOn>;
@@ -94,7 +48,7 @@ describe('BookingChannelStateService optional per-cabin pet fee', () => {
     environment.bookingmoodChannelBookingEnabled = true;
     validateSpy = vi
       .spyOn(BookingmoodChannelClient.prototype, 'validateCart')
-      .mockImplementation(async (_channelId, items) => mockValidate(items) as never);
+      .mockImplementation(async (_channelId, items) => mockValidateWithFees(items) as never);
     // Never reaches Bookingmood: checkout stays in flight so the payload can be inspected.
     checkoutSpy = vi
       .spyOn(BookingmoodChannelClient.prototype, 'cartCheckout')
@@ -124,7 +78,7 @@ describe('BookingChannelStateService optional per-cabin pet fee', () => {
         product(P3, 'Hickory Hollow', [...CONTACT, FEES[0]!]),
       ],
     });
-    state.setDates(new Date(2026, 11, 7), new Date(2026, 11, 8));
+    state.setDates(new Date(2026, 11, 7), new Date(2026, 11, 9));
     state.selectedProductIds.set([P1, P2, P3]);
     for (const id of [P1, P2, P3]) {
       state.seedOccupancy(id);
@@ -222,14 +176,14 @@ describe('BookingChannelStateService optional per-cabin pet fee', () => {
       ]);
       const breakdown = state.checkoutPriceBreakdown()!;
       expect(breakdown.itemized).toBe(true);
-      expect(breakdown.subtotalDollars).toBe(420);
+      expect(breakdown.subtotalDollars).toBe(792);
       expect(breakdown.feeLines).toEqual([
         { key: CLEANING_ID, label: 'Cleaning fee', count: 3, dollars: 225 },
         { key: PET_ID, label: 'Pet fee', count: 1, dollars: 50 },
       ]);
-      // Bookingmood's tax per item, summed: 2518 + 2043 + 2043 cents.
-      expect(breakdown.taxDollars).toBe(66.04);
-      expect(breakdown.totalDollars).toBe(761.04);
+      // Two nights each (13200 × 2). Bookingmood's tax per item, summed: 3696 + 3221 + 3221 cents.
+      expect(breakdown.taxDollars).toBe(101.38);
+      expect(breakdown.totalDollars).toBe(1168.38);
     });
 
     it('sends checkout exactly the form_values of the last validate (re-validating once the guest details are in)', async () => {
@@ -277,14 +231,14 @@ describe('BookingChannelStateService optional per-cabin pet fee', () => {
       await vi.waitFor(() => expect(state.hasValidatedPricing()).toBe(true));
       validateSpy.mockImplementation(
         async (_channelId: string, items: BookingmoodCartItemRequest[]) =>
-          mockValidate(items, 15000) as never,
+          mockValidateWithFees(items, 15000) as never,
       );
 
       await state.continueToPayment({ 'svc-name': 'Pat Guest' });
 
       expect(checkoutSpy).not.toHaveBeenCalled();
       expect(state.checkoutError()).toBe(GUEST_PRICE_CHANGED_MESSAGE);
-      expect(state.checkoutPriceBreakdown()!.subtotalDollars).toBe(450);
+      expect(state.checkoutPriceBreakdown()!.subtotalDollars).toBe(900);
       expect(state.checkingOut()).toBe(false);
     });
 
@@ -296,6 +250,109 @@ describe('BookingChannelStateService optional per-cabin pet fee', () => {
 
       expect(checkoutSpy).not.toHaveBeenCalled();
       expect(state.canContinueToPayment()).toBe(false);
+    });
+
+    describe('pre-checkout validate superseded by another validate', () => {
+      function deferredValidates() {
+        const resolvers: (() => void)[] = [];
+        validateSpy.mockImplementation(
+          (_channelId: string, items: BookingmoodCartItemRequest[]) =>
+            new Promise((resolve) => {
+              resolvers.push(() => resolve(mockValidateWithFees(items) as never));
+            }),
+        );
+        return resolvers;
+      }
+
+      it('waits for the newer validate and then checks out when it priced the same items', async () => {
+        state.setPetForProduct(P1, true);
+        await vi.waitFor(() => expect(state.hasValidatedPricing()).toBe(true));
+        const resolvers = deferredValidates();
+
+        void state.continueToPayment({ 'svc-name': 'Pat Guest' });
+        await vi.waitFor(() => expect(resolvers.length).toBe(1));
+        // Something else re-validates the same cart while the pre-checkout validate is in flight.
+        state.validateCart();
+        expect(resolvers.length).toBe(2);
+
+        resolvers[0]!();
+        // Let the superseded answer be dropped: checkout must keep waiting, not stop or go ahead.
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        expect(checkoutSpy).not.toHaveBeenCalled();
+        expect(state.checkoutError()).toBeNull();
+        expect(state.checkingOut()).toBe(true);
+        resolvers[1]!();
+        await vi.waitFor(() => expect(checkoutSpy).toHaveBeenCalledTimes(1));
+        expect(state.checkoutError()).toBeNull();
+      });
+
+      it('says so, and books nothing, when the newer validate priced a different cart', async () => {
+        state.setPetForProduct(P1, true);
+        await vi.waitFor(() => expect(state.hasValidatedPricing()).toBe(true));
+        const resolvers = deferredValidates();
+
+        void state.continueToPayment({ 'svc-name': 'Pat Guest' });
+        await vi.waitFor(() => expect(resolvers.length).toBe(1));
+        state.changeOccupancy(P2, GROUP_ID, 1);
+        expect(resolvers.length).toBe(2);
+        resolvers[0]!();
+        resolvers[1]!();
+
+        await vi.waitFor(() => expect(state.checkoutError()).toBe(GUEST_PRICE_CHANGED_MESSAGE));
+        expect(checkoutSpy).not.toHaveBeenCalled();
+        expect(state.checkingOut()).toBe(false);
+      });
+    });
+
+    describe('the pet tick does not leak across carts', () => {
+      it('a cabin removed from the cart and added back starts unticked', async () => {
+        state.setPetForProduct(P1, true);
+        state.setPetForProduct(P2, true);
+        expect(state.petSelected(P1)).toBe(true);
+
+        state.toggleProductSelection(P1); // remove
+        expect(state.selectedProductIds()).toEqual([P2, P3]);
+        expect(state.petByProduct()).toEqual({ [P2]: true });
+
+        state.toggleProductSelection(P1); // add it back
+        expect(state.petSelected(P1)).toBe(false);
+        expect(state.petSelected(P2)).toBe(true);
+        expect(
+          state.buildCartItems().map((item) => [item.product_id, item.form_values[PET_ID]]),
+        ).toEqual([
+          [P2, true],
+          [P3, undefined],
+          [P1, undefined],
+        ]);
+        await vi.waitFor(() => expect(state.hasValidatedPricing()).toBe(true));
+        expect(
+          lastValidateItems().find((item) => item.product_id === P1)!.form_values[PET_ID],
+        ).toBeUndefined();
+      });
+
+      it('clearing the dates clears every pet tick', () => {
+        state.setPetForProduct(P1, true);
+        state.setPetForProduct(P2, true);
+        state.clearDateSelection();
+        expect(state.petByProduct()).toEqual({});
+        expect(state.petSelected(P1)).toBe(false);
+
+        state.setDates(new Date(2026, 11, 7), new Date(2026, 11, 9));
+        expect(state.buildCartItems().map((item) => item.form_values[PET_ID])).toEqual([
+          undefined,
+          undefined,
+          undefined,
+        ]);
+      });
+
+      it('replacing the cart (single cabin, or a synced cart) drops ticks for cabins that left', () => {
+        state.setPetForProduct(P1, true);
+        state.setPetForProduct(P2, true);
+        state.setSelectedProducts([P2, P3]);
+        expect(state.petByProduct()).toEqual({ [P2]: true });
+        state.setSingleProductForCabin(1);
+        expect(state.petByProduct()).toEqual({});
+      });
     });
   });
 });

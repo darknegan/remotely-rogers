@@ -89,12 +89,14 @@ export interface BookingmoodChannelPayload {
   availability?: BookingmoodProductAvailability[];
 }
 
-/** A cart `form_values` entry: text, address, a checkbox (`boolean`), a number, or an explicit `null`. */
+/**
+ * A cart `form_values` entry as Bookingmood documents it: text, a number, a checkbox (`boolean`) or
+ * an address. There is no `null`: an empty value is left out of `form_values`.
+ */
 export type BookingmoodCartFormValue =
   | string
   | boolean
   | number
-  | null
   | {
       street: string;
       city: string;
@@ -119,7 +121,10 @@ export interface BookingmoodCartPriceLine {
   label?: string;
   quantity?: number;
   type?: string;
-  /** Booking-form service behind a fee line, when Bookingmood reports it. */
+  /**
+   * Booking-form service behind a fee line. UNVERIFIED: only the rent line has been recorded, so
+   * whether (and under which field) a fee line names its service is still to be confirmed live.
+   */
   service_id?: string;
 }
 

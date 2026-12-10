@@ -1,4 +1,4 @@
-import { BookingmoodFormService } from './bookingmood-channel.types';
+import { BookingmoodCartFormValue, BookingmoodFormService } from './bookingmood-channel.types';
 
 /** Shape used in cart `form_values` for `type: address` (per HANDOFF / cart-validate example; channel payload does not enumerate subfields). */
 export interface BookingmoodAddressFormValue {
@@ -9,15 +9,10 @@ export interface BookingmoodAddressFormValue {
 }
 
 /**
- * A value for one booking-form service: text, an address, a checkbox (`boolean`), a number, or an
- * explicit `null` (the service is deliberately left empty).
+ * A value for one booking-form service: text, an address, a checkbox (`boolean`) or a number.
+ * `null` is accepted as "no value" but is never sent (see `buildFormValuesForCart`).
  */
-export type BookingmoodServiceFormValue =
-  | string
-  | boolean
-  | number
-  | null
-  | BookingmoodAddressFormValue;
+export type BookingmoodServiceFormValue = BookingmoodCartFormValue | null;
 
 /** Bookingmood booking-form service type of an opt-in extra such as the pet fee. */
 export const BOOKINGMOOD_CHECKBOX_SERVICE_TYPE = 'checkbox';
@@ -46,25 +41,24 @@ export function findCheckboxService(
 /**
  * Maps the guest's values onto the given services for cart `form_values`, keyed by service id.
  * Strings are trimmed (blank ones dropped), addresses are trimmed per part, checkbox services only
- * take booleans, and booleans, finite numbers and an explicit `null` are kept as they are. Values
- * for services not in `services` are never sent.
+ * take booleans, and booleans and finite numbers are kept as they are. `null` and `undefined` are
+ * dropped, as on main: Bookingmood's `form_values` has no null. Values for services not in
+ * `services` are never sent.
  */
 export function buildFormValuesForCart(
   services: readonly BookingmoodFormService[],
   byServiceId: Record<string, BookingmoodServiceFormValue>,
-): Record<string, BookingmoodServiceFormValue> {
-  const mapped: Record<string, BookingmoodServiceFormValue> = {};
+): Record<string, BookingmoodCartFormValue> {
+  const mapped: Record<string, BookingmoodCartFormValue> = {};
   for (const service of services) {
     if (!Object.prototype.hasOwnProperty.call(byServiceId, service.id)) {
       continue;
     }
     const value = byServiceId[service.id];
-    if (value === undefined) {
+    if (value === undefined || value === null) {
       continue;
     }
-    if (value === null) {
-      mapped[service.id] = null;
-    } else if (isCheckboxService(service)) {
+    if (isCheckboxService(service)) {
       if (typeof value === 'boolean') {
         mapped[service.id] = value;
       }

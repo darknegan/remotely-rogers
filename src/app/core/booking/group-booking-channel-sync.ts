@@ -47,7 +47,7 @@ export function syncChannelFromGroupBooking(
       ownStays[productId].checkOut.getTime() !== departure.getTime(),
   );
   channel.setDates(arrival, departure, staysDiffer ? ownStays : {});
-  channel.selectedProductIds.set(productIds);
+  channel.setSelectedProducts(productIds);
   channel.occupancyByProduct.update((current) => ({ ...current, ...occupancy }));
   return true;
 }
