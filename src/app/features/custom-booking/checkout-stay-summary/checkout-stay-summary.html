@@ -40,12 +40,24 @@
   </ul>
   <div class="rr-co-sum__lines">
     <div class="rr-co-sum__ln">
-      <span>Subtotal · {{ cabinCountLabel() }}</span>
+      <span>{{ subtotalLabel() }}</span>
       <ng-container
         [ngTemplateOutlet]="priceCell"
         [ngTemplateOutletContext]="{ $implicit: subtotal(), width: 48, cls: 'rr-co-sum__v' }"
       />
     </div>
+    @for (fee of feeRows(); track fee.key) {
+      <div class="rr-co-sum__ln" data-testid="fee-line">
+        <span>{{ fee.label }}</span>
+        <span class="rr-co-sum__v">{{ fee.value }}</span>
+      </div>
+    }
+    @if (tax(); as taxValue) {
+      <div class="rr-co-sum__ln" data-testid="tax-line">
+        <span>Tax</span>
+        <span class="rr-co-sum__v">{{ taxValue }}</span>
+      </div>
+    }
     @if (showTaxesRow()) {
       <div class="rr-co-sum__ln">
         <span>Taxes &amp; fees</span>

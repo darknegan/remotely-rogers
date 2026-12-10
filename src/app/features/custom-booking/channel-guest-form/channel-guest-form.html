@@ -62,6 +62,37 @@
     </p>
   </section>
 
+  @if (petRows().length > 0) {
+    <section
+      class="rr-guest__sec rr-guest__pets"
+      aria-labelledby="rr-guest-pets-heading"
+      data-testid="pet-options"
+    >
+      <h3 id="rr-guest-pets-heading">Pets</h3>
+      <ul class="rr-guest__pet-list">
+        @for (row of petRows(); track row.productId) {
+          <li class="rr-guest__pet">
+            <input
+              type="checkbox"
+              [id]="'rr-guest-pet-' + row.productId"
+              [checked]="row.checked"
+              [disabled]="busy()"
+              (change)="togglePet(row.productId, $event)"
+            />
+            <label [for]="'rr-guest-pet-' + row.productId">
+              Bringing a pet?
+              <span class="rr-guest__pet-cabin">{{ row.cabinName }}</span>
+            </label>
+          </li>
+        }
+      </ul>
+      <p class="rr-guest__fnote">
+        A pet fee and its tax are added for each cabin you tick. The total updates once the new
+        price is confirmed.
+      </p>
+    </section>
+  }
+
   <ng-content select="[rrCheckoutNotice]" />
 
   <div class="rr-guest__actions">

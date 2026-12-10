@@ -22,11 +22,17 @@ export interface BookingmoodCapacityGroup {
   type?: string;
 }
 
+/**
+ * One booking-form service on a product. Contact fields use `name` / `email` / `phone` / `address`;
+ * fees are `fee` (charged automatically, no guest input) and opt-in extras are `checkbox`.
+ */
 export interface BookingmoodFormService {
   id: string;
   type: string;
   label?: LocalizedString;
   order?: number;
+  /** Taxes Bookingmood applies to this service's fee line (for example the 9.5% lodging tax). */
+  tax_ids?: string[];
 }
 
 export interface BookingmoodChannelProduct {
@@ -83,8 +89,12 @@ export interface BookingmoodChannelPayload {
   availability?: BookingmoodProductAvailability[];
 }
 
+/** A cart `form_values` entry: text, address, a checkbox (`boolean`), a number, or an explicit `null`. */
 export type BookingmoodCartFormValue =
   | string
+  | boolean
+  | number
+  | null
   | {
       street: string;
       city: string;
@@ -109,6 +119,8 @@ export interface BookingmoodCartPriceLine {
   label?: string;
   quantity?: number;
   type?: string;
+  /** Booking-form service behind a fee line, when Bookingmood reports it. */
+  service_id?: string;
 }
 
 export interface BookingmoodCartValidateItem {

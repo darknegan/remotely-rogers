@@ -73,8 +73,21 @@ export const CHECKOUT_CHECK_FAILED_TITLE = "We couldn't check your earlier booki
  * booking is already paid, or when its status could not be checked, so those two get their own titles.
  * Matches on the generated messages above so the wording stays in one file.
  */
+/** Title for `GUEST_PRICE_CHANGED_MESSAGE`. */
+export const CHECKOUT_PRICE_CHANGED_TITLE = 'Your price was updated';
+
+/**
+ * Shown when the last cart validate before checkout (same items and form values as checkout)
+ * returned a different total than the one on screen: nothing was booked, the new total is shown.
+ */
+export const GUEST_PRICE_CHANGED_MESSAGE =
+  'The price for your stay changed when we confirmed it. Nothing was booked. Please review the new total, then press Continue.';
+
 export function checkoutFailedTitleFor(checkoutError: string | null): string {
   if (checkoutError) {
+    if (checkoutError === GUEST_PRICE_CHANGED_MESSAGE) {
+      return CHECKOUT_PRICE_CHANGED_TITLE;
+    }
     if (checkoutError === guestBookingAlreadyPaidMessage(referenceOf(checkoutError))) {
       return CHECKOUT_ALREADY_PAID_TITLE;
     }

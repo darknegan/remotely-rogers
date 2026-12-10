@@ -29,4 +29,10 @@ describe('per-environment booking flags', () => {
       }
     }
   });
+
+  it('ships the pet fee option hidden everywhere until the live Bookingmood pet service exists', () => {
+    for (const env of [prod, siteWorker, bookingWorker, bookingTestWorker]) {
+      expect(env.bookingmoodPetServiceId).toBe('');
+    }
+  });
 });

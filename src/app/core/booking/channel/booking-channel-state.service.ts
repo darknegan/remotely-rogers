@@ -53,6 +53,7 @@ import {
 import {
   GUEST_CHECKOUT_START_FAILED_MESSAGE,
   GUEST_CHECKOUT_UNCONFIRMED_MESSAGE,
+  GUEST_PRICE_CHANGED_MESSAGE,
   GUEST_PRICING_UNAVAILABLE_MESSAGE,
   guestBookingAlreadyPaidMessage,
   guestBookingCheckFailedMessage,
@@ -62,7 +63,15 @@ import {
 } from './booking-channel-guest-messages';
 import { isCartValidatePricingOk } from './bookingmood-cart-validate';
 import { isChannelCheckoutEnabled } from './bookingmood-channel-checkout-gate';
-import { buildFormValuesForCart, BookingmoodServiceFormValue } from './booking-channel-form-values';
+import {
+  buildFormValuesForCart,
+  BookingmoodServiceFormValue,
+  findCheckboxService,
+} from './booking-channel-form-values';
+import {
+  buildCheckoutPriceBreakdown,
+  CheckoutPriceBreakdown,
+} from './booking-channel-price-breakdown';
 import {
   BookingmoodCartItemRequest,
   BookingmoodCartValidateItem,
@@ -94,13 +103,7 @@ export interface WorkerPriceLine {
   hasPricedQuote: boolean;
 }
 
-/** Validated (cart validate) price breakdown for the checkout summary card, in dollars. */
-export interface CheckoutPriceBreakdown {
-  lines: { productId: string; subtotalDollars: number }[];
-  subtotalDollars: number;
-  taxesAndFeesDollars: number;
-  totalDollars: number;
-}
+export type { CheckoutFeeLine, CheckoutPriceBreakdown } from './booking-channel-price-breakdown';
 
 export interface SummaryPriceLine {
   productId: string;
@@ -250,6 +253,13 @@ export class BookingChannelStateService {
   readonly selectedProductIds = signal<string[]>([]);
   readonly occupancyByProduct = signal<Record<string, Record<string, number>>>({});
   readonly formValues = signal<Record<string, BookingmoodServiceFormValue>>({});
+  /**
+   * Booking-form service id of the optional pet fee (a Bookingmood `checkbox` service). Comes from
+   * the environment; empty keeps the pet option hidden and sends no pet value.
+   */
+  readonly petServiceId = signal<string>(environment.bookingmoodPetServiceId ?? '');
+  /** "Bringing a pet?" per cabin, keyed by product id. Only read for cabins that offer the pet service. */
+  readonly petByProduct = signal<Record<string, boolean>>({});
 
   readonly step = signal<CustomBookingStep>('dates');
   readonly bookingId = signal<string | null>(null);
@@ -468,23 +478,7 @@ export class BookingChannelStateService {
     if (!this.hasValidatedPricing()) {
       return null;
     }
-    const items = this.cartLineItems();
-    let subtotalCents = 0;
-    let totalCents = 0;
-    const lines = this.selectedProductIds().map((productId, index) => {
-      const price = items[index]?.price;
-      const lineTotal = price?.total ?? 0;
-      const lineSubtotal = price?.subtotal && price.subtotal > 0 ? price.subtotal : lineTotal;
-      subtotalCents += lineSubtotal;
-      totalCents += lineTotal;
-      return { productId, subtotalDollars: lineSubtotal / 100 };
-    });
-    return {
-      lines,
-      subtotalDollars: subtotalCents / 100,
-      taxesAndFeesDollars: Math.max(0, totalCents - subtotalCents) / 100,
-      totalDollars: totalCents / 100,
-    };
+    return buildCheckoutPriceBreakdown(this.selectedProductIds(), this.cartLineItems());
   });
 
   readonly summaryTotalDollars = computed(() => {
@@ -532,6 +526,37 @@ export class BookingChannelStateService {
     const product = this.products()[0];
     return product?.services ?? [];
   });
+
+  /** Selected cabins whose product offers the configured pet service, in cart order. */
+  readonly petOptionProductIds = computed(() =>
+    this.selectedProductIds().filter((productId) => this.petServiceForProduct(productId) !== null),
+  );
+
+  /** The configured pet checkbox service on this product, or null (not configured or not linked). */
+  petServiceForProduct(productId: string): BookingmoodFormService | null {
+    const product = this.products().find((p) => p.id === productId);
+    return findCheckboxService(product?.services, this.petServiceId());
+  }
+
+  petSelected(productId: string): boolean {
+    return this.petByProduct()[productId] === true && this.petServiceForProduct(productId) !== null;
+  }
+
+  /** Ticks or clears "Bringing a pet?" for one cabin and re-prices the cart (pet fee and its tax). */
+  setPetForProduct(productId: string, bringingPet: boolean): void {
+    if (this.checkingOut() || this.petServiceForProduct(productId) === null) {
+      return;
+    }
+    if (this.petSelected(productId) === bringingPet) {
+      return;
+    }
+    this.petByProduct.update((current) => ({ ...current, [productId]: bringingPet }));
+    this.validatedItems.set(null);
+    this.cartValidateValid.set(null);
+    if (this.checkIn() && this.checkOut()) {
+      this.validateCart();
+    }
+  }
 
   /** Channel + Worker availability without guest selection highlighting. */
   readonly calendarBlockDayMap = computed(
@@ -1078,7 +1103,7 @@ export class BookingChannelStateService {
       return [];
     }
 
-    const formValues = this.mapFormValuesForApi();
+    const contactValues = this.mapFormValuesForApi();
     return this.selectedProductIds().map((productId, index) => {
       const stay = this.stayFor(productId) ?? { checkIn, checkOut };
       return {
@@ -1086,9 +1111,22 @@ export class BookingChannelStateService {
         product_id: productId,
         interval: { start: toDateKey(stay.checkIn), end: toDateKey(stay.checkOut) },
         occupancy: this.occupancyForCartItem(productId),
-        form_values: formValues,
+        form_values: { ...contactValues, ...this.extraFormValuesForProduct(productId) },
       };
     });
+  }
+
+  /**
+   * Per-cabin booking-form values beyond the shared contact details: `{ [petServiceId]: true }`
+   * when the guest brings a pet to this cabin and the cabin offers the pet service, else nothing.
+   * The cleaning fee is a Bookingmood `fee` service and needs no value from the guest.
+   */
+  private extraFormValuesForProduct(productId: string): Record<string, BookingmoodServiceFormValue> {
+    const pet = this.petServiceForProduct(productId);
+    if (!pet || !this.petSelected(productId)) {
+      return {};
+    }
+    return buildFormValuesForCart([pet], { [pet.id]: true });
   }
 
   /** Ensures each cart line includes a capacity group (defaults to one guest). */
@@ -1145,17 +1183,29 @@ export class BookingChannelStateService {
   /** Latest cart validate wins; older in-flight responses are ignored. */
   private validateRequestId = 0;
 
+  /**
+   * `buildCartKey` of the items (dates, occupancy and every form value) that the last successful
+   * `validateCart` priced, or null when the latest validate failed or none has run.
+   */
+  private validatedCartKey: string | null = null;
+
   validateCart(): void {
+    void this.runCartValidate();
+  }
+
+  /** `validateCart`, resolving once this request's answer (or failure) has been applied. */
+  private runCartValidate(): Promise<void> {
     const items = this.buildCartItems();
     if (items.length === 0) {
-      return;
+      return Promise.resolve();
     }
 
     const requestId = ++this.validateRequestId;
+    const cartKey = buildCartKey(items);
     this.validating.set(true);
     this.validateError.set(null);
 
-    void this.client
+    return this.client
       .validateCart(this.channelId(), items)
       .then((result) => {
         if (requestId !== this.validateRequestId) {
@@ -1164,7 +1214,10 @@ export class BookingChannelStateService {
         this.validatedItems.set(result.items);
         this.cartValidateValid.set(result.cartValid);
         this.validating.set(false);
-        if (!isCartValidatePricingOk(result)) {
+        if (isCartValidatePricingOk(result)) {
+          this.validatedCartKey = cartKey;
+        } else {
+          this.validatedCartKey = null;
           this.validateError.set(GUEST_PRICING_UNAVAILABLE_MESSAGE);
         }
       })
@@ -1177,6 +1230,7 @@ export class BookingChannelStateService {
         this.validateError.set(GUEST_PRICING_UNAVAILABLE_MESSAGE);
         this.validatedItems.set(null);
         this.cartValidateValid.set(null);
+        this.validatedCartKey = null;
       });
   }
 
@@ -1195,6 +1249,38 @@ export class BookingChannelStateService {
     }
     this.formValues.set(formValues);
     await this.proceedToPayment();
+  }
+
+  /**
+   * Checkout must send exactly the items and `form_values` that were validated. The page validates
+   * before the guest has typed their details, so when the checkout items (now carrying the
+   * contact values) differ from the validated ones they are validated once more, here, before
+   * checkout. Checkout goes ahead only when that validate prices these very items with the total
+   * already on screen; a changed total stops with GUEST_PRICE_CHANGED_MESSAGE and shows the new
+   * price. Runs while `checkingOut` is already set, so a second submit cannot slip in. When the
+   * payload already matches (or no validate has priced the cart) checkout starts without a wait.
+   */
+  private checkoutPayloadNeedsValidate(cartKey: string): boolean {
+    return this.validatedCartKey !== null && this.validatedCartKey !== cartKey;
+  }
+
+  /** See `checkoutPayloadNeedsValidate`: validates the checkout items; true only if checkout may go ahead. */
+  private async revalidateCheckoutPayload(cartKey: string): Promise<boolean> {
+    const shownTotalCents = this.cartTotalCents();
+    await this.runCartValidate();
+    if (
+      this.validatedCartKey !== cartKey ||
+      this.validateError() !== null ||
+      !this.hasValidatedPricing() ||
+      !this.pricingReady()
+    ) {
+      return false;
+    }
+    if (this.cartTotalCents() !== shownTotalCents) {
+      this.checkoutError.set(GUEST_PRICE_CHANGED_MESSAGE);
+      return false;
+    }
+    return true;
   }
 
   async proceedToPayment(): Promise<void> {
@@ -1229,6 +1315,13 @@ export class BookingChannelStateService {
       // that we cannot see, so wait out the cooldown instead of POSTing again.
       if (loadUnconfirmedAttempt(this.channelId(), cartKey, this.now())) {
         this.checkoutError.set(GUEST_CHECKOUT_UNCONFIRMED_MESSAGE);
+        this.checkingOut.set(false);
+        return;
+      }
+      if (
+        this.checkoutPayloadNeedsValidate(cartKey) &&
+        !(await this.revalidateCheckoutPayload(cartKey))
+      ) {
         this.checkingOut.set(false);
         return;
       }

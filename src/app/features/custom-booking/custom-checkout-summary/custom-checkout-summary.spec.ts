@@ -383,8 +383,13 @@ describe('CustomCheckoutSummary (combined details + review page, six designed st
     form.dispatchEvent(new Event('submit'));
     form.dispatchEvent(new Event('submit'));
     fixture.detectChanges();
+    expect(stateOf(el)).toBe('handoff');
 
-    expect(cartCheckoutSpy).toHaveBeenCalledTimes(1);
+    // The details were typed after the price was validated, so the exact checkout payload is
+    // validated once more first; checkout follows once that validate confirms the same total.
+    await vi.waitFor(() => expect(cartCheckoutSpy).toHaveBeenCalledTimes(1));
+    fixture.detectChanges();
+    expect(cartCheckoutSpy.mock.calls[0]![1]).toEqual(validateSpy.mock.calls.at(-1)![1]);
     expect(stateOf(el)).toBe('handoff');
     expect(el.querySelector('h1')?.textContent?.trim()).toBe('Heading to payment');
     expect(el.querySelector('.rr-co__eyebrow')?.textContent?.trim()).toBe('Step 4 of 4 · Payment');

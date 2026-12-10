@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   buildFormValuesForCart,
+  findCheckboxService,
   formatFormValueForDisplay,
 } from './booking-channel-form-values';
 import { BookingmoodFormService } from './bookingmood-channel.types';
@@ -34,6 +35,74 @@ describe('buildFormValuesForCart', () => {
   });
 });
 
+describe('buildFormValuesForCart non-string values', () => {
+  const extras: BookingmoodFormService[] = [
+    { id: 'name-id', type: 'name' },
+    { id: 'pet-id', type: 'checkbox', label: { default: 'Bringing a pet?' } },
+    { id: 'count-id', type: 'number' },
+    { id: 'flag-id', type: 'text' },
+    { id: 'note-id', type: 'text' },
+  ];
+
+  it('keeps booleans, numbers and an explicit null instead of dropping them', () => {
+    const mapped = buildFormValuesForCart(extras, {
+      'name-id': '  Jordan Ellis ',
+      'pet-id': true,
+      'count-id': 2,
+      'flag-id': false,
+      'note-id': null,
+    });
+    expect(mapped).toEqual({
+      'name-id': 'Jordan Ellis',
+      'pet-id': true,
+      'count-id': 2,
+      'flag-id': false,
+      'note-id': null,
+    });
+  });
+
+  it('keeps zero and false, which are falsy but real values', () => {
+    const mapped = buildFormValuesForCart(extras, { 'count-id': 0, 'pet-id': false });
+    expect(mapped).toEqual({ 'count-id': 0, 'pet-id': false });
+  });
+
+  it('still drops blank strings, undefined, NaN and values for unknown services', () => {
+    const mapped = buildFormValuesForCart(extras, {
+      'name-id': '   ',
+      'count-id': Number.NaN,
+      'unknown-id': true,
+      ...({ 'note-id': undefined } as unknown as Record<string, string>),
+    });
+    expect(mapped).toEqual({});
+  });
+
+  it('only sends booleans for a checkbox service', () => {
+    expect(buildFormValuesForCart(extras, { 'pet-id': 'yes' })).toEqual({});
+    expect(buildFormValuesForCart(extras, { 'pet-id': 1 })).toEqual({});
+    expect(buildFormValuesForCart(extras, { 'pet-id': true })).toEqual({ 'pet-id': true });
+  });
+});
+
+describe('findCheckboxService', () => {
+  const offered: BookingmoodFormService[] = [
+    { id: 'name-id', type: 'name' },
+    { id: 'cleaning-id', type: 'fee', tax_ids: ['tax-1'] },
+    { id: 'pet-id', type: 'checkbox', tax_ids: ['tax-1'] },
+  ];
+
+  it('finds the configured checkbox service', () => {
+    expect(findCheckboxService(offered, 'pet-id')?.id).toBe('pet-id');
+  });
+
+  it('returns null when no id is configured, the id is unknown, or the service is not a checkbox', () => {
+    expect(findCheckboxService(offered, '')).toBeNull();
+    expect(findCheckboxService(offered, null)).toBeNull();
+    expect(findCheckboxService(offered, 'missing-id')).toBeNull();
+    expect(findCheckboxService(offered, 'cleaning-id')).toBeNull();
+    expect(findCheckboxService(undefined, 'pet-id')).toBeNull();
+  });
+});
+
 describe('formatFormValueForDisplay', () => {
   it('joins address parts for review', () => {
     const text = formatFormValueForDisplay(services[2]!, {
@@ -44,5 +113,13 @@ describe('formatFormValueForDisplay', () => {
     });
     expect(text).toContain('Fayetteville');
     expect(text).toContain('72701');
+  });
+
+  it('shows checkbox and number values', () => {
+    const pet: BookingmoodFormService = { id: 'pet-id', type: 'checkbox' };
+    expect(formatFormValueForDisplay(pet, true)).toBe('Yes');
+    expect(formatFormValueForDisplay(pet, false)).toBe('No');
+    expect(formatFormValueForDisplay({ id: 'n', type: 'number' }, 3)).toBe('3');
+    expect(formatFormValueForDisplay(pet, null)).toBe('—');
   });
 });
