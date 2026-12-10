@@ -14,6 +14,7 @@ import {
   toDateKey,
 } from '../../core/utils/date-utils';
 import { BookingStateService } from './booking-state.service';
+import { useFrozenClock } from '../../testing/frozen-clock';
 
 function sampleQuote(cabinId: number): CabinAvailability {
   return {
@@ -29,6 +30,10 @@ function sampleQuote(cabinId: number): CabinAvailability {
     bookingUrl: `https://example.com/cabins/${cabinId}`,
   };
 }
+
+// These specs use fixed December 2026 dates, and booking code treats days before "today" as past:
+// freeze the clock before them so the specs do not expire (see testing/frozen-clock.ts).
+useFrozenClock();
 
 describe('BookingStateService booking write policy', () => {
   let service: BookingStateService;
