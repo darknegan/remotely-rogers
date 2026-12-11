@@ -7,6 +7,7 @@ import { map, startWith } from 'rxjs';
 import { BookingmoodServiceFormValue } from '../../../core/booking/channel/booking-channel-form-values';
 import { BookingChannelStateService } from '../../../core/booking/channel/booking-channel-state.service';
 import { BookingmoodFormService } from '../../../core/booking/channel/bookingmood-channel.types';
+import { shortCabinName } from '../../../core/utils/reviews';
 import {
   injectCheckoutBookingOff,
   injectCheckoutViewState,
@@ -56,6 +57,21 @@ export class ChannelGuestForm {
   );
 
   protected readonly busy = computed(() => this.state.checkingOut());
+
+  /**
+   * One "Bringing a pet?" checkbox per cabin that offers the configured pet service. Empty (and
+   * the section hidden) when no pet service id is configured or no cabin in the cart offers it.
+   */
+  protected readonly petRows = computed(() =>
+    this.state.petOptionProductIds().map((productId) => {
+      const product = this.state.products().find((p) => p.id === productId);
+      return {
+        productId,
+        cabinName: product ? shortCabinName(this.state.productName(product)) : '',
+        checked: this.state.petSelected(productId),
+      };
+    }),
+  );
   protected readonly showSpinner = computed(
     () => this.view() === 'loading' || this.state.checkingOut(),
   );
@@ -122,6 +138,12 @@ export class ChannelGuestForm {
     }
 
     void this.state.continueToPayment(byServiceId);
+  }
+
+  /** Ticking or clearing a cabin's pet box re-prices the cart through Bookingmood. */
+  togglePet(productId: string, event: Event): void {
+    const checked = (event.target as HTMLInputElement | null)?.checked === true;
+    this.state.setPetForProduct(productId, checked);
   }
 
   /** Clears a leftover checkout error so it cannot follow the guest back onto this page. */

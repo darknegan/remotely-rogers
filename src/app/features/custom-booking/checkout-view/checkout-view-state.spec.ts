@@ -81,3 +81,22 @@ describe('formatCheckoutMoney', () => {
     expect(formatCheckoutMoney(1323.14)).toBe('$1,323.14');
   });
 });
+
+describe('formatCheckoutMoney with half cents', () => {
+  it('rounds an exact half cent up even when dollars * 100 lands just below it', () => {
+    expect(284.715 * 100).toBeLessThan(28471.5);
+    expect(formatCheckoutMoney(284.715)).toBe('$284.72');
+    expect(formatCheckoutMoney(3281.715)).toBe('$3,281.72');
+    expect(formatCheckoutMoney(1.005)).toBe('$1.01');
+    expect(formatCheckoutMoney(10.075)).toBe('$10.08');
+    expect(formatCheckoutMoney(36.955)).toBe('$36.96');
+  });
+
+  it('leaves whole and ordinary cent amounts unchanged', () => {
+    expect(formatCheckoutMoney(2772)).toBe('$2,772');
+    expect(formatCheckoutMoney(81.7)).toBe('$81.70');
+    expect(formatCheckoutMoney(941.7)).toBe('$941.70');
+    expect(formatCheckoutMoney(21.124)).toBe('$21.12');
+    expect(formatCheckoutMoney(21.126)).toBe('$21.13');
+  });
+});

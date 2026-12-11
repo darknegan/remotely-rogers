@@ -29,4 +29,11 @@ describe('per-environment booking flags', () => {
       }
     }
   });
+
+  it('offers the pet fee option on the isolated test Worker only; production and the other builds keep it hidden', () => {
+    expect(bookingTestWorker.bookingmoodPetServiceId).toBe('138644ec-4a33-45e1-a33f-4a2d9ffeb9f8');
+    for (const env of [prod, siteWorker, bookingWorker]) {
+      expect(env.bookingmoodPetServiceId).toBe('');
+    }
+  });
 });

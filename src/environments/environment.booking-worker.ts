@@ -15,4 +15,9 @@ export const environment = {
   bookingmoodChannelId: 'b36240bc-5dae-404e-b55d-f51efb502d73',
   /** Must stay false until the production channel is allowlisted and live booking is approved. */
   bookingmoodChannelBookingEnabled: false,
+  /**
+   * Bookingmood booking-form service id of the optional per-cabin pet fee (a checkbox service).
+   * Empty: the "Bringing a pet?" checkbox stays hidden and no pet value is sent.
+   */
+  bookingmoodPetServiceId: '',
 };
