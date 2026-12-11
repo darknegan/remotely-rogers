@@ -1,7 +1,9 @@
+import { formatCheckoutMoney } from '../../../features/custom-booking/checkout-view/checkout-money';
 import { describe, expect, it } from 'vitest';
 
 import { buildCheckoutPriceBreakdown } from './booking-channel-price-breakdown';
 import { parseCartValidateResponse } from './bookingmood-cart-validate';
+import { LIVE_VALIDATE_FEES_TAX_BODY } from './bookingmood-cart-validate-live-fees-fixture';
 import { RECORDED_VALIDATE_TWO_NIGHT_ITEM } from './bookingmood-cart-validate-fixtures';
 import { BookingmoodCartPriceLine, BookingmoodCartValidateItem } from './bookingmood-channel.types';
 
@@ -331,5 +333,91 @@ describe('buildCheckoutPriceBreakdown falls back when the rows would not add up'
     expect(breakdown.feeLines).toEqual([
       { key: 'Linen fee', label: 'Linen fee', count: 1, dollars: 20 },
     ]);
+  });
+});
+
+describe('buildCheckoutPriceBreakdown with the live fees-and-tax response (Dec 11 2026)', () => {
+  const BLACK_GUM = '936c1ff7-2900-410b-9ced-cc2cf6ec3b65';
+  const DOGWOOD = 'c7f5ee68-02db-49b5-ae79-85445daa73bf';
+
+  function liveItems(): BookingmoodCartValidateItem[] {
+    return parseCartValidateResponse(structuredClone(LIVE_VALIDATE_FEES_TAX_BODY)).items;
+  }
+
+  it('itemizes the half-cent tax and totals: Rent, Cleaning Fee × 2 = $150, Bringing a pet? × 1 = $50, tax $81.70, total $941.70', () => {
+    const items = liveItems();
+    expect(items.map((entry) => entry.price?.tax)).toEqual([3695.5, 4474.5]);
+    expect(items.map((entry) => entry.price?.total)).toEqual([42595.5, 51574.5]);
+
+    const breakdown = buildCheckoutPriceBreakdown([BLACK_GUM, DOGWOOD], items);
+    expect(breakdown).toEqual({
+      itemized: true,
+      lines: [
+        { productId: BLACK_GUM, subtotalDollars: 264 },
+        { productId: DOGWOOD, subtotalDollars: 396 },
+      ],
+      subtotalDollars: 660,
+      feeLines: [
+        { key: 'Cleaning Fee', label: 'Cleaning Fee', count: 2, dollars: 150 },
+        { key: 'Bringing a pet?', label: 'Bringing a pet?', count: 1, dollars: 50 },
+      ],
+      taxDollars: 81.7,
+      taxesAndFeesDollars: 0,
+      totalDollars: 941.7,
+    });
+    // The cart total is the sum Bookingmood gave: 42595.5 + 51574.5 = 94170 cents.
+    expect(breakdown.totalDollars * 100).toBe(94170);
+    expect(formatCheckoutMoney(breakdown.taxDollars)).toBe('$81.70');
+    expect(formatCheckoutMoney(breakdown.totalDollars)).toBe('$941.70');
+    expect(breakdown.feeLines.map((fee) => formatCheckoutMoney(fee.dollars))).toEqual([
+      '$150',
+      '$50',
+    ]);
+  });
+
+  it('a live cabin on its own itemizes too, with its half-cent tax kept as Bookingmood gave it', () => {
+    const [withPet, withoutPet] = liveItems();
+    const pet = buildCheckoutPriceBreakdown([BLACK_GUM], [withPet]);
+    expect(pet.itemized).toBe(true);
+    expect(pet.taxDollars).toBe(36.955);
+    expect(pet.totalDollars).toBe(425.955);
+    expect(formatCheckoutMoney(pet.totalDollars)).toBe('$425.96');
+
+    const noPet = buildCheckoutPriceBreakdown([DOGWOOD], [withoutPet]);
+    expect(noPet.itemized).toBe(true);
+    expect(noPet.feeLines).toEqual([
+      { key: 'Cleaning Fee', label: 'Cleaning Fee', count: 1, dollars: 75 },
+    ]);
+    expect(noPet.totalDollars).toBe(515.745);
+  });
+
+  it("falls back for the live cart when a cabin's rows do not add up to its total, even by half a cent", () => {
+    const items = liveItems();
+    items[1]!.price!.total = 51575;
+    const breakdown = buildCheckoutPriceBreakdown([BLACK_GUM, DOGWOOD], items);
+    expect(breakdown).toEqual({
+      itemized: false,
+      lines: [
+        { productId: BLACK_GUM, subtotalDollars: 389 },
+        { productId: DOGWOOD, subtotalDollars: 471 },
+      ],
+      subtotalDollars: 860,
+      feeLines: [],
+      taxDollars: 0,
+      taxesAndFeesDollars: 81.705,
+      totalDollars: 941.705,
+    });
+  });
+
+  it("falls back when a live cabin's tax or total is NaN, infinite, missing or finer than half a cent", () => {
+    for (const bad of [Number.NaN, Number.POSITIVE_INFINITY, undefined, 3695.25, '3695.5']) {
+      const items = liveItems();
+      (items[0]!.price as { tax: unknown }).tax = bad;
+      expect(buildCheckoutPriceBreakdown([BLACK_GUM, DOGWOOD], items).itemized).toBe(false);
+
+      const totals = liveItems();
+      (totals[0]!.price as { total: unknown }).total = bad;
+      expect(buildCheckoutPriceBreakdown([BLACK_GUM, DOGWOOD], totals).itemized).toBe(false);
+    }
   });
 });

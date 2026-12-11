@@ -77,6 +77,21 @@ function lineLabel(line: BookingmoodCartPriceLine): string {
   return name || 'Fee';
 }
 
+/**
+ * `price.tax` and `price.total` in half cents. Bookingmood returns half cents: the live cart
+ * validate of Dec 11 2026 (two cabins, cleaning on both, pet on one) had per-cabin tax 3695.5 and
+ * 4474.5 and totals 42595.5 and 51574.5. Doubling gives integers, so the reconcile below is exact
+ * for whole and half cents alike. Null (fail closed, so the card falls back) for NaN, infinities,
+ * non-numbers and anything finer than half a cent.
+ */
+function halfCents(value: unknown): number | null {
+  if (typeof value !== 'number' || !Number.isFinite(value)) {
+    return null;
+  }
+  const doubled = value * 2;
+  return Number.isSafeInteger(doubled) ? doubled : null;
+}
+
 interface ItemizedItem {
   rentCents: number;
   tax: number;
@@ -97,7 +112,9 @@ function itemizeItem(
   if (!price || !Array.isArray(price.lines) || !price.lines.some(isRentLine)) {
     return null;
   }
-  if (!Number.isInteger(price.tax) || !Number.isInteger(price.total)) {
+  const taxHalfCents = halfCents(price.tax);
+  const totalHalfCents = halfCents(price.total);
+  if (taxHalfCents === null || totalHalfCents === null) {
     return null;
   }
   let rentCents = 0;
@@ -123,7 +140,8 @@ function itemizeItem(
     }
   }
   const feeCents = fees.reduce((sum, fee) => sum + fee.cents, 0);
-  if (rentCents + feeCents + price.tax !== price.total) {
+  // Exact in half cents: every term is an integer number of half cents, so no floating-point drift.
+  if (rentCents * 2 + feeCents * 2 + taxHalfCents !== totalHalfCents) {
     return null;
   }
   return { rentCents, tax: price.tax, total: price.total, fees };
