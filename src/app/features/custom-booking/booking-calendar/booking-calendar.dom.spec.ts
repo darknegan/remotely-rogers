@@ -10,6 +10,7 @@ import { RESERVED_STAY_RANGE_NOTICE } from '../../../core/booking/channel/bookin
 import { blackGumDec2026WorkerQuote } from './black-gum-dec-2026.worker-fixture';
 import { BookingCalendar } from './booking-calendar';
 import { stubChannelFetch } from '../../../testing/stub-network';
+import { useFrozenClock } from '../../../testing/frozen-clock';
 
 function dayButton(fixture: ComponentFixture<BookingCalendar>, day: number): HTMLButtonElement {
   const match = [...fixture.nativeElement.querySelectorAll('button.rr-cal-day')].find(
@@ -29,6 +30,10 @@ function clickDec10Dec24(fixture: ComponentFixture<BookingCalendar>): void {
   dayButton(fixture, 24).click();
   fixture.detectChanges();
 }
+
+// These specs use fixed December 2026 dates, and booking code treats days before "today" as past:
+// freeze the clock before them so the specs do not expire (see testing/frozen-clock.ts).
+useFrozenClock();
 
 describe('BookingCalendar DOM Dec 10 → Dec 24 (Black Gum Worker)', () => {
   stubChannelFetch();

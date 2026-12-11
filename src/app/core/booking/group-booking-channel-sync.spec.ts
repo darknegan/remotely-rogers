@@ -16,6 +16,8 @@ import { BookingmoodChannelPayload } from './channel/bookingmood-channel.types';
 import { syncChannelFromGroupBooking, syncGroupFromChannelBooking } from './group-booking-channel-sync';
 import { BOOKINGMOOD_PRODUCT_IDS } from './bookingmood-products';
 import { buildCartKey } from './channel/booking-channel-cart-key';
+import { BookingStateService } from '../../features/group-booking/booking-state.service';
+import { useFrozenClock } from '../../testing/frozen-clock';
 
 const GROUP_ID = 'f8558449-6548-4559-8f5d-31448942969d';
 
@@ -33,7 +35,6 @@ function channelPayload(): BookingmoodChannelPayload {
     ],
   };
 }
-import { BookingStateService } from '../../features/group-booking/booking-state.service';
 
 function sampleQuote(cabinId: number): CabinAvailability {
   return {
@@ -69,6 +70,10 @@ function expectOnlyValidateCalls(fetchStub: ReturnType<typeof stubFetch>): void 
     expect(url).toMatch(/\/cart\/validate$/);
   }
 }
+
+// These specs use fixed December 2026 dates, and booking code treats days before "today" as past:
+// freeze the clock before them so the specs do not expire (see testing/frozen-clock.ts).
+useFrozenClock();
 
 describe('syncChannelFromGroupBooking', () => {
   let group: BookingStateService;

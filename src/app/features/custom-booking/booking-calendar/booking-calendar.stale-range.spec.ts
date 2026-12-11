@@ -8,6 +8,11 @@ import { BookingChannelStateService } from '../../../core/booking/channel/bookin
 import { BOOKINGMOOD_PRODUCT_IDS } from '../../../core/booking/bookingmood-products';
 import { BookingCalendar } from './booking-calendar';
 import { stubChannelFetch } from '../../../testing/stub-network';
+import { useFrozenClock } from '../../../testing/frozen-clock';
+
+// These specs use fixed December 2026 dates, and booking code treats days before "today" as past:
+// freeze the clock before them so the specs do not expire (see testing/frozen-clock.ts).
+useFrozenClock();
 
 describe('BookingCalendar after refused range', () => {
   stubChannelFetch();
