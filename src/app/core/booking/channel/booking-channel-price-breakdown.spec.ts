@@ -421,3 +421,75 @@ describe('buildCheckoutPriceBreakdown with the live fees-and-tax response (Dec 1
     }
   });
 });
+
+describe('displayed rows reconcile with the displayed total when Bookingmood returns half cents', () => {
+  /** Parses a displayed amount such as "$3,281.72" back to cents, so the rows can be added as shown. */
+  function shownCents(text: string): number {
+    return Math.round(Number(text.replace(/[$,]/g, '')) * 100);
+  }
+
+  /**
+   * 3 cabins × 7 nights at $132, cleaning $75 each, no pet, 9.5% tax. Per cabin: rent 92400 +
+   * cleaning 7500 = subtotal 99900, tax 9490.5, total 109390.5. Cart: tax 28471.5 ($284.715),
+   * total 328171.5 ($3,281.715). Before the half-cent fix the tax showed $284.71 (284.715 * 100 is
+   * 28471.499999999996) and the total $3,281.72, so the rows summed to $3,281.71.
+   */
+  function sevenNightCabin(id: string): BookingmoodCartValidateItem {
+    return item(
+      id,
+      [
+        { ...RECORDED_RENT_LINE, quantity: 7 },
+        {
+          amount: 7500,
+          fee_type: 'fee',
+          item_type: 'fee',
+          name: { default: 'Cleaning Fee' },
+          quantity: 1,
+        },
+      ],
+      { subtotal: 99900, tax: 9490.5, total: 109390.5 },
+    );
+  }
+
+  it('3 cabins × 7 nights: Nightly subtotal $2,772 + Cleaning Fee × 3 $225 + Tax $284.72 = Total $3,281.72', () => {
+    const breakdown = buildCheckoutPriceBreakdown(
+      ['p1', 'p2', 'p3'],
+      [sevenNightCabin('item-1'), sevenNightCabin('item-2'), sevenNightCabin('item-3')],
+    );
+    expect(breakdown.itemized).toBe(true);
+    expect(breakdown.subtotalDollars).toBe(2772);
+    expect(breakdown.feeLines).toEqual([
+      { key: 'Cleaning Fee', label: 'Cleaning Fee', count: 3, dollars: 225 },
+    ]);
+    expect(breakdown.taxDollars).toBeCloseTo(284.715, 6);
+    expect(breakdown.totalDollars).toBeCloseTo(3281.715, 6);
+
+    const subtotal = formatCheckoutMoney(breakdown.subtotalDollars);
+    const fees = breakdown.feeLines.map((fee) => formatCheckoutMoney(fee.dollars));
+    const tax = formatCheckoutMoney(breakdown.taxDollars);
+    const total = formatCheckoutMoney(breakdown.totalDollars);
+    expect([subtotal, ...fees, tax, total]).toEqual(['$2,772', '$225', '$284.72', '$3,281.72']);
+    expect(
+      shownCents(subtotal) + fees.reduce((sum, fee) => sum + shownCents(fee), 0) + shownCents(tax),
+    ).toBe(shownCents(total));
+  });
+
+  it('live two-cabin response: $660 + $150 + $50 + Tax $81.70 = Total $941.70 as displayed', () => {
+    const items = parseCartValidateResponse(structuredClone(LIVE_VALIDATE_FEES_TAX_BODY)).items;
+    const breakdown = buildCheckoutPriceBreakdown(
+      ['936c1ff7-2900-410b-9ced-cc2cf6ec3b65', 'c7f5ee68-02db-49b5-ae79-85445daa73bf'],
+      items,
+    );
+    expect(breakdown.itemized).toBe(true);
+    const shown = [
+      breakdown.subtotalDollars,
+      ...breakdown.feeLines.map((fee) => fee.dollars),
+      breakdown.taxDollars,
+    ].map(formatCheckoutMoney);
+    expect(shown).toEqual(['$660', '$150', '$50', '$81.70']);
+    expect(formatCheckoutMoney(breakdown.totalDollars)).toBe('$941.70');
+    expect(shown.reduce((sum, text) => sum + shownCents(text), 0)).toBe(
+      shownCents(formatCheckoutMoney(breakdown.totalDollars)),
+    );
+  });
+});
