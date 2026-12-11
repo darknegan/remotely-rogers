@@ -11,6 +11,7 @@ import { DEV_BOOKINGMOOD_CHANNEL_ID } from '../../../core/booking/channel/bookin
 import { blackGumDec2026WorkerQuote } from '../booking-calendar/black-gum-dec-2026.worker-fixture';
 import { BookingPanel } from './booking-panel';
 import { stubChannelFetch } from '../../../testing/stub-network';
+import { useFrozenClock } from '../../../testing/frozen-clock';
 
 const BLACK_GUM_PRODUCT_ID = BOOKINGMOOD_PRODUCT_IDS[1]!;
 
@@ -25,6 +26,10 @@ function dayButton(fixture: ComponentFixture<BookingPanel>, day: number): HTMLBu
   }
   return match as HTMLButtonElement;
 }
+
+// These specs use fixed December 2026 dates, and booking code treats days before "today" as past:
+// freeze the clock before them so the specs do not expire (see testing/frozen-clock.ts).
+useFrozenClock();
 
 describe('BookingPanel DOM (cabin sidebar)', () => {
   stubChannelFetch();

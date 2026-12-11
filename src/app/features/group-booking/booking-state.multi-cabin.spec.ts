@@ -8,6 +8,7 @@ import { BookingApiService } from '../../core/services/booking-api.service';
 import { CabinAvailability } from '../../core/models/booking.models';
 import { eachNight, parseDateKey, toDateKey } from '../../core/utils/date-utils';
 import { BookingStateService } from './booking-state.service';
+import { useFrozenClock } from '../../testing/frozen-clock';
 
 /** Days the fake Worker reports as booked, per cabin. */
 type Booked = Record<number, string[]>;
@@ -41,6 +42,10 @@ function windowQuote(
     ...extra,
   };
 }
+
+// These specs use fixed December 2026 dates, and booking code treats days before "today" as past:
+// freeze the clock before them so the specs do not expire (see testing/frozen-clock.ts).
+useFrozenClock();
 
 describe('BookingStateService with several cabins on different dates', () => {
   let service: BookingStateService;
