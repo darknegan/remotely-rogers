@@ -37,7 +37,6 @@ import { SITE_PHONE, SITE_PHONE_TEL } from '../../../core/content/site-nav';
           <path d="M5 3h7l3 3v11H5z"></path>
           <path d="M8 9.5h4.5M8 12.5h4.5"></path>
         </svg>
-        <!-- PLACEHOLDER: cancellation policy wording is waiting on Drake. Do not ship as final copy. -->
         <span
           >Cancellation policy:
           <em class="rr-co-assure__placeholder" data-placeholder="cancellation-policy">{{
