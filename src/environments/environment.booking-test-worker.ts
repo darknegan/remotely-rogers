@@ -14,4 +14,10 @@ export const environment = {
    * local edits. Must match `vars.BOOKINGMOOD_BOOKING_ENABLED` in `wrangler.booking-test.jsonc` (spec-enforced).
    */
   bookingmoodChannelBookingEnabled: true,
+  /**
+   * Bookingmood booking-form service id of the optional per-cabin pet fee (a checkbox service).
+   * Set on the isolated TEST Worker only, so the per-cabin "Bringing a pet?" checkbox shows there.
+   * Empty elsewhere: the checkbox stays hidden and no pet value is sent.
+   */
+  bookingmoodPetServiceId: '138644ec-4a33-45e1-a33f-4a2d9ffeb9f8',
 };

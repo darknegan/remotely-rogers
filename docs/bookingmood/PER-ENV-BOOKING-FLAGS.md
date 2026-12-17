@@ -24,14 +24,15 @@ and are not wired to `remotelyrogers.com`.
 | `bookingmoodChannelBookingEnabled` | `environment.*.ts` | Gates the browser `POST …/cart/checkout` (`assertChannelCheckoutEnabled`) and the custom booking UI. With custom components on and this `false`, the UI is a browse-only "reservations off" preview. |
 | `BOOKINGMOOD_BOOKING_ENABLED` | Worker var/secret (`wrangler.*.jsonc` `vars`, or set on the Worker) | Server-side write gate (`isBookingWriteEnabled`). Also needs API key, KV + DO bindings, capacity group id, form services and product map. Surfaces to the app as `bookingEnabled` from `/api/availability`. |
 | `bookingmoodChannelId` / allowlist | `environment.*.ts`, `bookingmood-channel-allowlist.ts` | Only the dev custom channel is allowlisted; the production embed channel id is refused by the public channel client. |
+| `bookingmoodPetServiceId` | `environment.*.ts` | Bookingmood form service id for the optional per-cabin “Bringing a pet?” checkbox. Empty hides the control and omits pet values from cart validation. |
 
 ## Committed matrix
 
-| Environment | `useCustomBookingComponents` | `bookingmoodChannelBookingEnabled` | `BOOKINGMOOD_BOOKING_ENABLED` | Channel |
-| --- | --- | --- | --- | --- |
-| Production (`booking-worker`) | `true` | `true` | `true`, set on the Worker (secret), not in `wrangler.jsonc` | dev custom channel `b36240bc-…` |
-| Test (`booking-test-worker`) | `true` | `true` | `"true"` in `wrangler.booking-test.jsonc` | dev custom channel `b36240bc-…` |
-| Site Worker / default prod / dev | `false` | `false` | n/a | n/a |
+| Environment | `useCustomBookingComponents` | `bookingmoodChannelBookingEnabled` | `bookingmoodPetServiceId` | `BOOKINGMOOD_BOOKING_ENABLED` | Channel |
+| --- | --- | --- | --- | --- | --- |
+| Production (`booking-worker`) | `true` | `true` | `138644ec-…` | `true`, set on the Worker (secret), not in `wrangler.jsonc` | dev custom channel `b36240bc-…` |
+| Test (`booking-test-worker`) | `true` | `true` | `138644ec-…` | `"true"` in `wrangler.booking-test.jsonc` | dev custom channel `b36240bc-…` |
+| Site Worker / default prod / dev | `false` | `false` | empty | n/a | n/a |
 
 Decision (Dec 7, 2026): production's custom flow uses the dev custom channel `b36240bc-…`, the only channel on the
 build allowlist, and production booking goes live together with the custom components.

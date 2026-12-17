@@ -44,4 +44,14 @@ describe('per-environment booking flags', () => {
       }
     }
   });
+
+  it('offers the pet fee option on both booking Workers; default prod and site builds keep it hidden', () => {
+    const petServiceId = '138644ec-4a33-45e1-a33f-4a2d9ffeb9f8';
+    for (const env of [bookingWorker, bookingTestWorker]) {
+      expect(env.bookingmoodPetServiceId).toBe(petServiceId);
+    }
+    for (const env of [prod, siteWorker]) {
+      expect(env.bookingmoodPetServiceId).toBe('');
+    }
+  });
 });

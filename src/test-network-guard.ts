@@ -1,15 +1,11 @@
 /**
- * Unit-test setup: no spec may reach the network. The Bookingmood account behind the dev channel is
- * shared with production, so even a read-only validate or a fake-id pay must never leave the test
- * process. A guarded call logs a warning and stays pending until its AbortSignal fires (like an
- * unreachable host). A spec that needs a response stubs `fetch` itself (`vi.stubGlobal`).
+ * Unit-test setup for the Angular app: no spec may reach the network (see
+ * `test-network-guard-core.ts` for what is covered and how a spec fails). A spec that needs a
+ * response stubs the call itself: `stubChannelFetch()` from `app/testing/stub-network`, a spy on
+ * `BookingmoodChannelClient`, a fake `BookingApiService` or `provideHttpClientTesting()`.
  */
-globalThis.fetch = ((input: RequestInfo | URL, init?: RequestInit) => {
-  const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
-  console.warn(`[test-network-guard] blocked ${init?.method ?? 'GET'} ${url.split('?')[0]}`);
-  return new Promise<Response>((_resolve, reject) => {
-    init?.signal?.addEventListener('abort', () =>
-      reject(new DOMException('The operation was aborted.', 'AbortError')),
-    );
-  });
-}) as typeof fetch;
+import { TestBed } from '@angular/core/testing';
+
+import { installNetworkGuard } from './test-network-guard-core';
+
+installNetworkGuard({ beforeFailing: () => TestBed.resetTestingModule() });

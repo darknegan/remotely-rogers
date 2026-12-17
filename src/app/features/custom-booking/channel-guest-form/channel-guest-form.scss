@@ -98,6 +98,38 @@ h3 {
   color: var(--rr-muted);
 }
 
+.rr-guest__pet-list {
+  display: grid;
+  gap: 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rr-guest__pet {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.rr-guest__pet input {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--rr-walnut);
+}
+
+.rr-guest__pet label {
+  font-family: var(--rr-font-sans);
+  font-size: 15px;
+  color: var(--rr-walnut);
+}
+
+.rr-guest__pet-cabin {
+  margin-left: 6px;
+  color: var(--rr-muted);
+}
+
 .rr-guest__actions {
   display: flex;
   justify-content: space-between;

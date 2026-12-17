@@ -10,10 +10,13 @@ import { DEV_BOOKINGMOOD_CHANNEL_ID } from '../../../core/booking/channel/bookin
 import { BOOKINGMOOD_PRODUCT_IDS } from '../../../core/booking/bookingmood-products';
 import { BookingStateService } from '../../group-booking/booking-state.service';
 import { CustomGroupBooking } from './custom-group-booking';
+import { stubChannelFetch } from '../../../testing/stub-network';
 
 const GROUP_ID = 'f8558449-6548-4559-8f5d-31448942969d';
 
 describe('CustomGroupBooking guest display', () => {
+  stubChannelFetch();
+
   let component: CustomGroupBooking;
   let channel: BookingChannelStateService;
 

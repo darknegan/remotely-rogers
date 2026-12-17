@@ -103,6 +103,23 @@ describe('BookingChannelStateService with cabins on different stays', () => {
       expect(state.workerQuotesByProduct()).toEqual({});
     });
 
+    it('is not requested when the dates are set before any cabin is selected (the first sync)', () => {
+      // syncChannelFromGroupBooking sets the dates first and the cabins after.
+      expect(state.selectedProductIds()).toEqual([]);
+
+      state.setDates(parseDateKey('2026-12-10'), parseDateKey('2026-12-14'), {
+        [P1]: { checkIn: parseDateKey('2026-12-10'), checkOut: parseDateKey('2026-12-14') },
+        [P2]: { checkIn: parseDateKey('2026-12-16'), checkOut: parseDateKey('2026-12-18') },
+      });
+      state.selectedProductIds.set([P1, P2]);
+
+      expect(fetchAvailability).not.toHaveBeenCalled();
+      // Cabin 2's calendar still has its December nights, so a later toggle finds no false conflict.
+      expect(state.workerQuotesByCabinId()[2]!.days['2026-12-17']).toBe('available');
+      state.toggleProductSelection(P3);
+      expect(state.rangeConflictError()).toBeNull();
+    });
+
     it("leaves every cabin's calendar days alone, so toggling a cabin raises no false conflict", () => {
       pickMixedStays();
 

@@ -68,6 +68,16 @@ export const CHECKOUT_CANCELLATION_POLICY_PLACEHOLDER = '[placeholder — Drake 
 export const CHECKOUT_ALREADY_PAID_TITLE = 'Your earlier booking is already paid.';
 export const CHECKOUT_CHECK_FAILED_TITLE = "We couldn't check your earlier booking.";
 
+/** Title for `GUEST_PRICE_CHANGED_MESSAGE`. */
+export const CHECKOUT_PRICE_CHANGED_TITLE = 'Your price was updated';
+
+/**
+ * Shown when the last cart validate before checkout (same items and form values as checkout)
+ * returned a different total than the one on screen: nothing was booked, the new total is shown.
+ */
+export const GUEST_PRICE_CHANGED_MESSAGE =
+  'The price for your stay changed when we confirmed it. Nothing was booked. Please review the new total, then press Continue.';
+
 /**
  * Callout title for a checkout error. "We couldn't start your payment." is wrong when the earlier
  * booking is already paid, or when its status could not be checked, so those two get their own titles.
@@ -75,6 +85,9 @@ export const CHECKOUT_CHECK_FAILED_TITLE = "We couldn't check your earlier booki
  */
 export function checkoutFailedTitleFor(checkoutError: string | null): string {
   if (checkoutError) {
+    if (checkoutError === GUEST_PRICE_CHANGED_MESSAGE) {
+      return CHECKOUT_PRICE_CHANGED_TITLE;
+    }
     if (checkoutError === guestBookingAlreadyPaidMessage(referenceOf(checkoutError))) {
       return CHECKOUT_ALREADY_PAID_TITLE;
     }

@@ -8,6 +8,8 @@ import { BookingApiService } from '../../services/booking-api.service';
 import { RESERVED_STAY_RANGE_NOTICE } from './booking-channel-calendar';
 import { BookingChannelStateService } from './booking-channel-state.service';
 import { BOOKINGMOOD_PRODUCT_IDS } from '../bookingmood-products';
+import { stubChannelFetch } from '../../../testing/stub-network';
+import { useFrozenClock } from '../../../testing/frozen-clock';
 
 function workerQuote(cabinId: number, days: Record<string, DayStatus>) {
   return {
@@ -22,7 +24,13 @@ function workerQuote(cabinId: number, days: Record<string, DayStatus>) {
   };
 }
 
+// These specs use fixed December 2026 dates, and booking code treats days before "today" as past:
+// freeze the clock before them so the specs do not expire (see testing/frozen-clock.ts).
+useFrozenClock();
+
 describe('BookingChannelStateService worker dayStatuses', () => {
+  stubChannelFetch();
+
   let state: BookingChannelStateService;
   const fetchAvailability = vi.fn();
 

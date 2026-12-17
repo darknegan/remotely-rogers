@@ -12,12 +12,19 @@ import { normalizeSearchResults, stayTotalDollarsFromSearch } from './bookingmoo
 import { readCartValidateSubtotalCents } from './bookingmood-cart-validate';
 import { listProductsMinStayMock } from './test-min-stay-mocks';
 import { CABIN_CONFIG } from '../../../src/environments/cabin-config';
+import { RECORDED_VALIDATE_TWO_NIGHT_ITEM } from '../../../src/app/core/booking/channel/bookingmood-cart-validate-fixtures';
 
 const CAPACITY = 'f8558449-6548-4559-8f5d-31448942969d';
 const PRODUCT_IDS = Object.values(BOOKINGMOOD_PRODUCT_IDS);
 const INTERVAL = { start: '2026-12-07', end: '2026-12-09' };
 
 describe('captured Bookingmood worker fixtures (Dec 2026)', () => {
+  it('keeps the recorded two-night validate item in the app fixtures identical to the capture', () => {
+    expect(RECORDED_VALIDATE_TWO_NIGHT_ITEM).toEqual(
+      (cartValidateFixture as { responseBody: unknown[] }).responseBody[0],
+    );
+  });
+
   it('records live search response shape metadata', () => {
     const shape = searchFixture.responseShape;
     expect(shape.responseIsArray).toBe(true);

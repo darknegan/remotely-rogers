@@ -20,4 +20,9 @@ export const environment = {
    * components; needs `BOOKINGMOOD_BOOKING_ENABLED` on the production Worker. Disable both to roll back to stock.
    */
   bookingmoodChannelBookingEnabled: true,
+  /**
+   * Bookingmood booking-form service id of the optional per-cabin pet fee (a checkbox service).
+   * Empty: the "Bringing a pet?" checkbox stays hidden and no pet value is sent.
+   */
+  bookingmoodPetServiceId: '138644ec-4a33-45e1-a33f-4a2d9ffeb9f8',
 };

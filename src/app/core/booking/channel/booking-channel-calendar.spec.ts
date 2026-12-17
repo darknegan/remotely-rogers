@@ -9,6 +9,11 @@ import {
   stayRangeIsBookable,
   stayRangeIsWorkerAvailable,
 } from './booking-channel-calendar';
+import { useFrozenClock } from '../../../testing/frozen-clock';
+
+// These specs use fixed December 2026 dates, and booking code treats days before "today" as past:
+// freeze the clock before them so the specs do not expire (see testing/frozen-clock.ts).
+useFrozenClock();
 
 describe('booking-channel-calendar', () => {
   const events = [

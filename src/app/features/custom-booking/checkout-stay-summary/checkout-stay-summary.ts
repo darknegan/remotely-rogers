@@ -17,6 +17,12 @@ import { injectCheckoutViewState } from '../checkout-view/checkout-view-state';
 /** How the price area renders: skeletons while validating, live validated prices, Worker estimates, or dashes. */
 export type StaySummaryPriceMode = 'skeleton' | 'priced' | 'estimate' | 'unpriced';
 
+interface StaySummaryLineRow {
+  key: string;
+  label: string;
+  value: string;
+}
+
 interface StaySummaryCabinRow {
   key: number;
   name: string;
@@ -146,7 +152,41 @@ export class CheckoutStaySummary {
     return null;
   });
 
-  /** Only shown when the validated price actually carries taxes or fees. */
+  /** True when Bookingmood itemized every cabin's price (rent and fee lines), not the fallback. */
+  readonly itemized = computed(
+    () => this.priceMode() === 'priced' && this.channel.checkoutPriceBreakdown()?.itemized === true,
+  );
+
+  readonly subtotalLabel = computed(
+    () => `${this.itemized() ? 'Nightly subtotal' : 'Subtotal'} · ${this.cabinCountLabel()}`,
+  );
+
+  /** Itemized only: one row per Bookingmood fee (cleaning, pet, ...), with how many cabins carry it. */
+  readonly feeRows = computed((): StaySummaryLineRow[] => {
+    const breakdown = this.channel.checkoutPriceBreakdown();
+    if (!this.itemized() || !breakdown) {
+      return [];
+    }
+    return breakdown.feeLines.map((fee) => ({
+      key: fee.key,
+      label: fee.count > 1 ? `${fee.label} × ${fee.count}` : fee.label,
+      value: formatCheckoutMoney(fee.dollars),
+    }));
+  });
+
+  /** Itemized only: Bookingmood's `price.tax`, summed over the cabins; hidden when zero. */
+  readonly tax = computed(() => {
+    const breakdown = this.channel.checkoutPriceBreakdown();
+    if (!this.itemized() || !breakdown || breakdown.taxDollars <= 0) {
+      return null;
+    }
+    return formatCheckoutMoney(breakdown.taxDollars);
+  });
+
+  /**
+   * Fallback only (no price lines): one "Taxes & fees" row, shown when the validated price
+   * actually carries taxes or fees.
+   */
   readonly taxesAndFees = computed(() => {
     const breakdown = this.channel.checkoutPriceBreakdown();
     if (this.priceMode() !== 'priced' || !breakdown || breakdown.taxesAndFeesDollars <= 0) {
