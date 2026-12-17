@@ -464,7 +464,9 @@ describe('CustomCheckoutSummary (combined details + review page, six designed st
   it('keeps the cancellation policy as a clearly marked placeholder', async () => {
     const { el } = await render();
     const placeholder = el.querySelector('[data-placeholder="cancellation-policy"]');
-    expect(placeholder?.textContent?.trim()).toBe('[placeholder — Drake to confirm]');
+    expect(placeholder?.textContent?.trim()).toBe(
+      'Cancellations at least 48 hours before check-in receive a full refund; cancellations within 48 hours of check-in are charged one night.',
+    );
   });
 
   it('B1: the checkout-failed callout renders every #55 checkoutError message (role=alert)', async () => {
