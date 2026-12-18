@@ -34,10 +34,13 @@ function corsHeaders(request: Request): Record<string, string> {
   };
 }
 
-function withEmbedHeaders(response: Response): Response {
+function withEmbedHeaders(response: Response, request: Request): Response {
   const headers = new Headers(response.headers);
   headers.set('Content-Security-Policy', FRAME_ANCESTORS);
   headers.delete('X-Frame-Options');
+  if (new URL(request.url).hostname.endsWith('.workers.dev')) {
+    headers.set('X-Robots-Tag', 'noindex, nofollow');
+  }
   return new Response(response.body, {
     status: response.status,
     statusText: response.statusText,
@@ -197,6 +200,6 @@ export default {
     }
 
     const assetResponse = await env.ASSETS.fetch(request);
-    return withEmbedHeaders(assetResponse);
+    return withEmbedHeaders(assetResponse, request);
   },
 } satisfies ExportedHandler<BookingWorkerEnv>;
