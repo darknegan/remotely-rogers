@@ -1,0 +1,10 @@
+# Keep workers.dev copies of the app out of search engines.
+# Rules are matched by hostname, so remotelyrogers.com is never affected.
+https://remotely-rogers-web.drakedavisdev.workers.dev/*
+  X-Robots-Tag: noindex, nofollow
+
+https://remotely-rogers-booking.drakedavisdev.workers.dev/*
+  X-Robots-Tag: noindex, nofollow
+
+https://remotely-rogers-booking-test.drakedavisdev.workers.dev/*
+  X-Robots-Tag: noindex, nofollow
