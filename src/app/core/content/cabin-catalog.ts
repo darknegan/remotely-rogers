@@ -1,5 +1,6 @@
 import { CABIN_CONFIG } from '../../../environments/cabin-config';
 import { environment } from '../../../environments/environment';
+import { CHECKOUT_CANCELLATION_POLICY_PLACEHOLDER } from '../booking/channel/booking-channel-guest-messages';
 import { shortCabinName } from '../utils/reviews';
 
 /** Overview copy, split so the page can show a lead sentence, the body and a "Good to know" card. */
@@ -312,9 +313,12 @@ export interface CabinPolicies {
   payment: PolicyCard;
   deposit: PolicyCard;
   cancellation: {
-    /** PLACEHOLDER: Drake still owes the cancellation wording; the tiers mirror the current site copy. */
+    /** When true, shows a TBD tag and tiered `sourceCopy` mirror (legacy). When false, shows `summary` only. */
     placeholder: boolean;
+    /** Guest-facing cancellation policy (same wording as custom checkout when finalized). */
+    summary: string;
     tiers: CancellationTier[];
+    /** Legacy Lodgify mirror; only shown when `placeholder` is true. */
     sourceCopy: string;
   };
   host: {
@@ -361,13 +365,10 @@ export const CABIN_POLICIES: CabinPolicies = {
     text: '$250 pre-authorization, voided 2 days after departure.',
   },
   cancellation: {
-    placeholder: true,
-    tiers: [
-      { when: '30 or more days out', refund: '100% refund' },
-      { when: '14 or more days out', refund: '50% refund' },
-      { when: 'After that', refund: 'No refund' },
-    ],
-    sourceCopy: '100% refund 30 or more days out. 50% at 14 or more days. No refund after that.',
+    placeholder: false,
+    summary: CHECKOUT_CANCELLATION_POLICY_PLACEHOLDER,
+    tiers: [],
+    sourceCopy: '',
   },
   host: { name: 'Jeff Wolfe', firstName: 'Jeff', initials: 'JW', photoUrl: null },
 };

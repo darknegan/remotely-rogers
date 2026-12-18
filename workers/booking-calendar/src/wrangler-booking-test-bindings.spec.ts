@@ -35,17 +35,17 @@ describe('wrangler.booking-test.jsonc bindings', () => {
   const configPath = path.join(repoRoot, 'wrangler.booking-test.jsonc');
   const config = parseJsonc(readFileSync(configPath, 'utf8'));
 
-  it('enables checkout writes on the test Worker only, matching its Angular environment file', () => {
+  it('enables checkout writes on the test Worker, matching its Angular environment file', () => {
     expect(config.vars?.BOOKINGMOOD_BOOKING_ENABLED).toBe('true');
     expect(readEnvFlag('environment.booking-test-worker.ts', 'bookingmoodChannelBookingEnabled')).toBe(true);
     expect(readEnvFlag('environment.booking-test-worker.ts', 'useCustomBookingComponents')).toBe(true);
   });
 
-  it('leaves production wrangler.jsonc and the production Angular profile with checkout off', () => {
+  it('keeps BOOKINGMOOD_BOOKING_ENABLED out of production wrangler.jsonc (set on the Worker) and turns the production Angular flags on', () => {
     const prod = parseJsonc(readFileSync(path.join(repoRoot, 'wrangler.jsonc'), 'utf8'));
     expect(prod.vars?.BOOKINGMOOD_BOOKING_ENABLED).toBeUndefined();
-    expect(readEnvFlag('environment.booking-worker.ts', 'bookingmoodChannelBookingEnabled')).toBe(false);
-    expect(readEnvFlag('environment.booking-worker.ts', 'useCustomBookingComponents')).toBe(false);
+    expect(readEnvFlag('environment.booking-worker.ts', 'bookingmoodChannelBookingEnabled')).toBe(true);
+    expect(readEnvFlag('environment.booking-worker.ts', 'useCustomBookingComponents')).toBe(true);
   });
 
   it('mirrors production checkout bindings (KV + BookingCoordinator DO)', () => {

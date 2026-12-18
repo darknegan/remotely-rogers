@@ -62,8 +62,9 @@ export const CHECKOUT_HANDOFF_TITLE = 'Taking you to Stripe';
 export const CHECKOUT_HANDOFF_BODY =
   "Your booking is being prepared. You'll finish payment on Stripe's secure page in a moment.";
 
-/** Placeholder until Drake confirms the wording. Do not ship as final copy. */
-export const CHECKOUT_CANCELLATION_POLICY_PLACEHOLDER = '[placeholder — Drake to confirm]';
+/** Cancellation policy shown on custom checkout (confirmed Dec 17, 2026). */
+export const CHECKOUT_CANCELLATION_POLICY_PLACEHOLDER =
+  'Cancellations at least 48 hours before check-in receive a full refund; cancellations within 48 hours of check-in are charged one night.';
 
 export const CHECKOUT_ALREADY_PAID_TITLE = 'Your earlier booking is already paid.';
 export const CHECKOUT_CHECK_FAILED_TITLE = "We couldn't check your earlier booking.";

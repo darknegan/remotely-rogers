@@ -22,24 +22,11 @@
       <p>{{ policies.deposit.text }}</p>
     </article>
   </div>
-  <div class="rr-cd-cx" [class.rr-cd-cx--placeholder]="policies.cancellation.placeholder">
+  <div class="rr-cd-cx">
     <div class="rr-cd-cx__h">
       <h3>Cancellation</h3>
-      @if (policies.cancellation.placeholder) {
-        <span class="rr-cd-tbd__tag" data-placeholder="cancellation">
-          Placeholder — wording pending from owner — mirrors current site copy
-        </span>
-      }
     </div>
-    <ol class="rr-cd-tl">
-      @for (tier of policies.cancellation.tiers; track tier.when) {
-        <li>
-          <span>{{ tier.when }}</span
-          ><b>{{ tier.refund }}</b>
-        </li>
-      }
-    </ol>
-    <p class="rr-cd-cx__src">Current site copy: “{{ policies.cancellation.sourceCopy }}”</p>
+    <p class="rr-cd-cx__summary">{{ policies.cancellation.summary }}</p>
   </div>
 </section>
 
