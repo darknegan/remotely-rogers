@@ -55,18 +55,16 @@ describe('Cabin catalog: cabin details data split', () => {
     }
     expect(CABIN_POLICIES.host.photoUrl).toBeNull();
     expect(CABIN_POLICIES.host.initials).toBe('JW');
-    expect(CABIN_POLICIES.cancellation.placeholder).toBe(true);
+    expect(CABIN_POLICIES.cancellation.placeholder).toBe(false);
   });
 
-  it('moves policies into data with the current site copy', () => {
+  it('moves policies into data with checkout-aligned cancellation copy', () => {
     expect(CABIN_POLICIES.checkInTime).toEqual({ value: '3:00', meridiem: 'PM' });
     expect(CABIN_POLICIES.checkOutTime).toEqual({ value: '11:00', meridiem: 'AM' });
-    expect(CABIN_POLICIES.cancellation.tiers.map((tier) => tier.refund)).toEqual([
-      '100% refund',
-      '50% refund',
-      'No refund',
-    ]);
-    expect(CABIN_POLICIES.cancellation.sourceCopy).toContain('100% refund 30 or more days out');
+    expect(CABIN_POLICIES.cancellation.summary).toBe(
+      'Cancellations at least 48 hours before check-in receive a full refund; cancellations within 48 hours of check-in are charged one night.',
+    );
+    expect(CABIN_POLICIES.cancellation.tiers).toEqual([]);
     expect(CABIN_POLICIES.deposit.figure).toBe('$250');
     expect(fillFromPrice(CABIN_POLICIES.rates.text, 131.6)).toBe(
       'Prices vary by date. From $132 per night.',

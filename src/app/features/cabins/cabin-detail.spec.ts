@@ -324,10 +324,10 @@ describe('CabinDetail redesign', () => {
     expect(el.querySelector('[data-placeholder="bed-type"]')?.textContent).toContain(
       'Bed type — data needed',
     );
-    const cancellation = el.querySelector('[data-placeholder="cancellation"]');
-    expect(cancellation?.textContent).toContain('wording pending from owner');
-    expect(el.querySelectorAll('.rr-cd-tl li').length).toBe(3);
-    expect(el.querySelector('.rr-cd-cx__src')?.textContent).toContain('100% refund');
+    expect(el.querySelector('[data-placeholder="cancellation"]')).toBeNull();
+    expect(el.querySelector('.rr-cd-cx__summary')?.textContent).toContain('48 hours before check-in');
+    expect(el.querySelector('.rr-cd-cx__src')).toBeNull();
+    expect(el.querySelectorAll('.rr-cd-tl li').length).toBe(0);
     const host = el.querySelector('#host')!;
     expect(host.querySelector('[data-placeholder="host-photo"]')?.textContent).toContain(
       'Placeholder — host photo',

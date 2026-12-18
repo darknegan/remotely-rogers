@@ -42,7 +42,7 @@ async function renderOnServerPlatform(slug: string): Promise<string> {
 
 describe('CabinDetail server render (prod flags off)', () => {
   it('shows placeholder details to guests on the server render of every cabin', async () => {
-    expect(CABIN_POLICIES.cancellation.placeholder).toBe(true);
+    expect(CABIN_POLICIES.cancellation.placeholder).toBe(false);
     expect(CABIN_POLICIES.host.photoUrl).toBeNull();
     for (const cabin of CABIN_LISTINGS) {
       const html = await renderOnServerPlatform(cabin.slug);
@@ -54,10 +54,11 @@ describe('CabinDetail server render (prod flags off)', () => {
       expect(html).toContain('Square footage — data needed');
       expect(html).toContain('data-placeholder="bed-type"');
       expect(html).toContain('Bed type — data needed');
-      expect(html).toContain('data-placeholder="cancellation"');
-      expect(html).toContain('wording pending from owner');
-      expect(html).toContain('rr-cd-tl');
-      expect(html).toContain(CABIN_POLICIES.cancellation.sourceCopy);
+      expect(html).not.toContain('data-placeholder="cancellation"');
+      expect(html).not.toContain('wording pending from owner');
+      expect(html).toContain('rr-cd-cx__summary');
+      expect(html).toContain(CABIN_POLICIES.cancellation.summary);
+      expect(html).not.toContain('30 or more days out');
       expect(html).toContain(CABIN_POLICIES.host.name);
       expect(html).toContain('data-placeholder="host-photo"');
       expect(html).toContain('Placeholder — host photo');
