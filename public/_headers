@@ -1,3 +1,9 @@
+/robots.txt
+  Content-Type: text/plain; charset=utf-8
+
+/sitemap.xml
+  Content-Type: application/xml; charset=utf-8
+
 # Keep workers.dev copies of the app out of search engines.
 # Rules are matched by hostname, so remotelyrogers.com is never affected.
 https://remotely-rogers-web.drakedavisdev.workers.dev/*

@@ -1,4 +1,4 @@
-import { ApplicationConfig, provideBrowserGlobalErrorListeners } from '@angular/core';
+import { APP_INITIALIZER, ApplicationConfig, provideBrowserGlobalErrorListeners } from '@angular/core';
 import { provideHttpClient, withFetch } from '@angular/common/http';
 import { provideAnimationsAsync } from '@angular/platform-browser/animations/async';
 import { provideRouter, withInMemoryScrolling } from '@angular/router';
@@ -6,6 +6,7 @@ import { providePrimeNG } from 'primeng/config';
 
 import { RemotelyRogersPreset } from './core/theme/remotely-rogers-preset';
 import { routes } from './app.routes';
+import { SeoService } from './core/seo/seo.service';
 
 export const appConfig: ApplicationConfig = {
   providers: [
@@ -19,6 +20,12 @@ export const appConfig: ApplicationConfig = {
       }),
     ),
     provideAnimationsAsync(),
+    {
+      provide: APP_INITIALIZER,
+      multi: true,
+      useFactory: (seo: SeoService) => () => seo.listen(),
+      deps: [SeoService],
+    },
     providePrimeNG({
       theme: {
         preset: RemotelyRogersPreset,
