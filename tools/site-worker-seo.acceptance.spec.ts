@@ -3,6 +3,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
+import { SITE_WORKER_CSR_ROUTE_DIRS } from './prepare-site-worker-assets.mjs';
+
 const repoRoot = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const browserDir = path.join(repoRoot, 'dist', 'remotely-rogers', 'browser');
 const headersPath = path.join(repoRoot, 'public', '_headers');
@@ -11,6 +13,30 @@ function readHtml(relPath: string): string {
   const file = path.join(browserDir, relPath);
   expect(fs.existsSync(file), `expected ${file}`).toBe(true);
   return fs.readFileSync(file, 'utf8');
+}
+
+const SITEMAP_LOCS = [
+  'https://remotelyrogers.com/',
+  'https://remotelyrogers.com/cabins',
+  'https://remotelyrogers.com/cabins/black-gum-getaway-cozy-forest-a-frame-near-bentonville',
+  'https://remotelyrogers.com/cabins/dogwood-den--cozy-forest-a-frame-near-bentonville',
+  'https://remotelyrogers.com/cabins/running-spring-retreat-cozy-forest-a-frame-near-bentonville',
+  'https://remotelyrogers.com/cabins/black-walnut-bungalow-cozy-forest-a-frame-near-bentonville',
+  'https://remotelyrogers.com/cabins/white-oak-haven-cozy-forest-a-frame-near-bentonville',
+  'https://remotelyrogers.com/cabins/post-oak-perch-cozy-forest-a-frame-near-bentonville',
+  'https://remotelyrogers.com/activities',
+  'https://remotelyrogers.com/recommendations',
+  'https://remotelyrogers.com/work-stays',
+  'https://remotelyrogers.com/contact',
+  'https://remotelyrogers.com/group-booking',
+];
+
+function distPathForUrl(loc: string): string {
+  const url = new URL(loc);
+  if (url.pathname === '/' || url.pathname === '') {
+    return 'index.html';
+  }
+  return `${url.pathname.replace(/^\//, '')}/index.html`;
 }
 
 describe('site-worker SEO build artifacts', () => {
@@ -23,6 +49,9 @@ describe('site-worker SEO build artifacts', () => {
     expect(sitemap).not.toContain('/group-booking/checkout');
     expect(sitemap).not.toContain('/preview/');
     expect(sitemap).not.toContain('/not-found');
+    for (const loc of SITEMAP_LOCS) {
+      expect(sitemap).toContain(`<loc>${loc}</loc>`);
+    }
   });
 
   it('_headers sets text/plain and XML types for crawlers', () => {
@@ -34,7 +63,7 @@ describe('site-worker SEO build artifacts', () => {
     expect(headers).toContain('remotely-rogers-web.drakedavisdev.workers.dev');
   });
 
-  it('prerendered homepage and cabin HTML include SEO tags and JSON-LD', () => {
+  it('prerendered homepage and cabin HTML include SEO tags and VacationRental JSON-LD only', () => {
     const home = readHtml('index.html');
     expect(home).toContain('<title>Remotely Rogers | A-Frame Cabins on 70 Acres in Rogers, AR</title>');
     expect(home).toContain('meta name="description"');
@@ -47,10 +76,25 @@ describe('site-worker SEO build artifacts', () => {
     );
     expect(cabin).toContain('Dogwood Den');
     expect(cabin).toContain('VacationRental');
-    expect(cabin).toContain('FAQPage');
+    expect(cabin).not.toContain('FAQPage');
     expect(cabin).toContain(
       'href="https://remotelyrogers.com/cabins/dogwood-den--cozy-forest-a-frame-near-bentonville"',
     );
+  });
+
+  it('has an on-disk asset for every sitemap URL (no-slash paths)', () => {
+    for (const loc of SITEMAP_LOCS) {
+      const rel = distPathForUrl(loc);
+      expect(fs.existsSync(path.join(browserDir, rel)), `missing asset for ${loc}`).toBe(true);
+    }
+  });
+
+  it('emits CSR shells for valid client-only routes excluded from the sitemap', () => {
+    const csr = readHtml('index.csr.html');
+    for (const dir of SITE_WORKER_CSR_ROUTE_DIRS) {
+      const shell = readHtml(`${dir}/index.html`);
+      expect(shell).toBe(csr);
+    }
   });
 
   it('writes Cloudflare 404.html from the prerendered not-found route', () => {

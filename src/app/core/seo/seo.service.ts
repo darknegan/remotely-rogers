@@ -16,7 +16,6 @@ import {
 } from './seo-config';
 import {
   LODGING_BUSINESS_JSON_LD,
-  cabinFaqPageJsonLd,
   jsonLdScriptPayload,
   vacationRentalJsonLd,
 } from './json-ld';
@@ -168,7 +167,7 @@ export class SeoService {
     if (path.startsWith('/cabins/') && cabinSlug) {
       const cabin = cabinBySlug(cabinSlug);
       if (cabin) {
-        this.setJsonLd([vacationRentalJsonLd(cabin), cabinFaqPageJsonLd(cabin)]);
+        this.setJsonLd([vacationRentalJsonLd(cabin)]);
         return;
       }
     }

@@ -1,5 +1,4 @@
 import type { CabinListing } from '../content/cabin-catalog';
-import { CABIN_POLICIES } from '../content/cabin-catalog';
 import { SEO_SITE_ORIGIN } from './seo-config';
 
 export const LODGING_BUSINESS_JSON_LD = {
@@ -54,48 +53,6 @@ export function vacationRentalJsonLd(cabin: CabinListing): Record<string, unknow
       numberOfBedrooms: cabin.bedrooms,
       numberOfBathroomsTotal: cabin.baths,
     },
-  };
-}
-
-/** FAQ content mirrored from visible cabin page copy (rules, occupancy, pets). */
-export function cabinFaqPageJsonLd(cabin: CabinListing): Record<string, unknown> {
-  const url = `${SEO_SITE_ORIGIN}/cabins/${cabin.slug}`;
-  const checkIn = `${CABIN_POLICIES.checkInTime.value} ${CABIN_POLICIES.checkInTime.meridiem}`;
-  const checkOut = `${CABIN_POLICIES.checkOutTime.value} ${CABIN_POLICIES.checkOutTime.meridiem}`;
-  const petsRule =
-    CABIN_POLICIES.houseRules.find((rule) => rule.label === 'Pets')?.value ??
-    'Pets only after arrangement';
-
-  return {
-    '@context': 'https://schema.org',
-    '@type': 'FAQPage',
-    mainEntity: [
-      {
-        '@type': 'Question',
-        name: 'What are the check-in and check-out times?',
-        acceptedAnswer: {
-          '@type': 'Answer',
-          text: `Check-in is after ${checkIn}. Check-out is by ${checkOut}.`,
-        },
-      },
-      {
-        '@type': 'Question',
-        name: 'How many guests can stay in the cabin?',
-        acceptedAnswer: {
-          '@type': 'Answer',
-          text: `${cabin.name} sleeps up to ${cabin.guests} guests.`,
-        },
-      },
-      {
-        '@type': 'Question',
-        name: 'Are pets allowed?',
-        acceptedAnswer: {
-          '@type': 'Answer',
-          text: petsRule,
-        },
-      },
-    ],
-    url,
   };
 }
 
