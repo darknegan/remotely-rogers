@@ -53,11 +53,13 @@ export const STATIC_PAGE_SEO: Record<string, PageSeo> = {
     'Questions about a cabin or group stay? Contact Remotely Rogers in Rogers, Arkansas by phone at 479-440-5011 or send us a message through our form.',
     '/contact',
   ),
-  '/group-booking': index(
-    'Multi-Cabin Stays for Groups | Remotely Rogers, Rogers AR',
-    'Book two or more of our six private A-frame cabins together on 70 private acres in Rogers, Arkansas, with one combined checkout for families and groups.',
-    '/group-booking',
-  ),
+};
+
+/** Group calendar / booking flow — excluded from sitemap; embed canonical stays on /group-booking. */
+export const GROUP_BOOKING_PAGE_SEO: PageSeo = {
+  title: 'Multi-Cabin Stays for Groups | Remotely Rogers, Rogers AR',
+  canonicalPath: '/group-booking',
+  robots: 'noindex, nofollow',
 };
 
 export const CABIN_PAGE_SEO: Record<string, Pick<PageSeo, 'title' | 'description'>> = {

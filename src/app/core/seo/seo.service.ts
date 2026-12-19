@@ -9,6 +9,7 @@ import {
   DEFAULT_OG_IMAGE,
   NOT_FOUND_SEO,
   NOINDEX_CHECKOUT_SEO,
+  GROUP_BOOKING_PAGE_SEO,
   STATIC_PAGE_SEO,
   PageSeo,
   canonicalUrlForPath,
@@ -142,6 +143,10 @@ export class SeoService {
           ? cabin.imageUrl
           : canonicalUrlForPath(cabin.imageUrl),
       };
+    }
+
+    if (path === '/group-booking') {
+      return GROUP_BOOKING_PAGE_SEO;
     }
 
     const staticSeo = STATIC_PAGE_SEO[path];

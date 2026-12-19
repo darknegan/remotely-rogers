@@ -3,7 +3,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
-import { SITE_WORKER_CSR_ROUTE_DIRS } from './prepare-site-worker-assets.mjs';
+import { SITE_WORKER_CSR_ROUTE_DIRS } from './site-worker-csr-routes.mjs';
 
 const repoRoot = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const browserDir = path.join(repoRoot, 'dist', 'remotely-rogers', 'browser');
@@ -28,7 +28,6 @@ const SITEMAP_LOCS = [
   'https://remotelyrogers.com/recommendations',
   'https://remotelyrogers.com/work-stays',
   'https://remotelyrogers.com/contact',
-  'https://remotelyrogers.com/group-booking',
 ];
 
 function distPathForUrl(loc: string): string {
@@ -46,6 +45,7 @@ describe('site-worker SEO build artifacts', () => {
     expect(robots).toContain('Sitemap: https://remotelyrogers.com/sitemap.xml');
     expect(robots).not.toMatch(/workers\.dev/);
     expect(sitemap).toContain('<loc>https://remotelyrogers.com/cabins</loc>');
+    expect(sitemap).not.toContain('/group-booking');
     expect(sitemap).not.toContain('/group-booking/checkout');
     expect(sitemap).not.toContain('/preview/');
     expect(sitemap).not.toContain('/not-found');
@@ -87,6 +87,14 @@ describe('site-worker SEO build artifacts', () => {
       const rel = distPathForUrl(loc);
       expect(fs.existsSync(path.join(browserDir, rel)), `missing asset for ${loc}`).toBe(true);
     }
+  });
+
+  it('prerendered group-booking is noindex and omitted from the sitemap', () => {
+    const html = readHtml('group-booking/index.html');
+    expect(html).toContain('meta name="robots" content="noindex, nofollow"');
+    expect(html).toContain('link id="rr-canonical" rel="canonical" href="https://remotelyrogers.com/group-booking"');
+    const sitemap = fs.readFileSync(path.join(repoRoot, 'public', 'sitemap.xml'), 'utf8');
+    expect(sitemap.match(/<loc>/g)?.length).toBe(12);
   });
 
   it('emits CSR shells for valid client-only routes excluded from the sitemap', () => {

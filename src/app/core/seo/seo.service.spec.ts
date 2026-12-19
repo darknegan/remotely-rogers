@@ -52,6 +52,9 @@ describe('SeoService', () => {
     expect(doc.querySelector('link#rr-canonical')?.getAttribute('href')).toBe(
       'https://remotelyrogers.com/group-booking',
     );
+    expect(doc.querySelector('meta[name="robots"]')?.getAttribute('content')).toBe(
+      'noindex, nofollow',
+    );
   });
 
   it('resolves cabin metadata from the active route', async () => {

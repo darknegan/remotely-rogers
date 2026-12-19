@@ -6,6 +6,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { SITE_WORKER_CSR_ROUTE_DIRS } from './site-worker-csr-routes.mjs';
+
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const browserDir = path.join(__dirname, '..', 'dist', 'remotely-rogers', 'browser');
 const indexHtml = path.join(browserDir, 'index.html');
@@ -16,20 +18,9 @@ const wrangler404 = path.join(browserDir, '404.html');
  * Valid Angular routes that are not prerendered but must return HTTP 200 on the
  * assets-only site Worker (noindex where §3.1 requires). Excluded from sitemap.xml.
  *
- * `/group-booking/status/:bookingId` is intentionally omitted: static assets cannot
- * wildcard-match dynamic booking IDs. A direct GET on the site Worker still returns
- * 404.html (HTTP 404); production checkout/status traffic stays on the booking Worker.
+ * Dynamic `/group-booking/status/:bookingId` is served by `workers/site/src/index.ts`
+ * (`run_worker_first` in `wrangler.site.jsonc`), not static assets.
  */
-export const SITE_WORKER_CSR_ROUTE_DIRS = [
-  'group-booking/checkout',
-  'group-booking/checkout/success',
-  'multi-cabin',
-  'preview/activities',
-  'preview/recommendations',
-  'preview/work-stays',
-  'preview/multi-cabin-stays',
-];
-
 function ensureCsrBootstrap(relativeDir) {
   const csrEntry = path.join(browserDir, 'index.csr.html');
   if (!fs.existsSync(csrEntry)) {
