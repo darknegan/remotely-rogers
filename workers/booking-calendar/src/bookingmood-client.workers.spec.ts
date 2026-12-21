@@ -1,5 +1,5 @@
 import { buildSync } from 'esbuild';
-import { Miniflare } from 'miniflare';
+import { Miniflare, convertV4MiniflareOptions } from 'miniflare';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -46,13 +46,15 @@ describe('BookingmoodClient in Miniflare/workerd runtime', () => {
   beforeAll(async () => {
     const probeScript = bundleProbeWorker();
 
-    mf = new Miniflare({
-      name: 'bookingmood-runtime-probe',
-      compatibilityDate: COMPAT_DATE,
-      modules: [{ type: 'ESModule', path: 'probe.js', contents: probeScript }],
-      routes: ['probe.local/*'],
-      outboundService: fakeBookingmoodOutbound,
-    });
+    mf = new Miniflare(
+      convertV4MiniflareOptions({
+        name: 'bookingmood-runtime-probe',
+        compatibilityDate: COMPAT_DATE,
+        modules: [{ type: 'ESModule', path: 'probe.js', contents: probeScript }],
+        routes: ['probe.local/*'],
+        outboundService: fakeBookingmoodOutbound,
+      }),
+    );
   });
 
   afterAll(async () => {
