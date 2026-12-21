@@ -6,6 +6,9 @@ on:
       - main
   pull_request:
 
+permissions:
+  contents: read
+
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
@@ -47,6 +50,9 @@ jobs:
       - name: Build site worker
         run: npm run build:site-worker
 
+      - name: Site worker SEO acceptance tests
+        run: npm run test:site-worker-seo
+
       - name: Build booking worker
         run: npm run build:booking-worker
 
@@ -55,3 +61,6 @@ jobs:
 
       - name: Scan booking bundle for secrets
         run: npm run scan:booking-bundle-secrets
+
+      - name: Build default production bundle
+        run: npm run build
