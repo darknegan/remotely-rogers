@@ -87,6 +87,11 @@ describe('public/_headers security (H2)', () => {
     expect(contents).not.toMatch(/https:\/\/www\.remotelyrogers\.com\//);
   });
 
+  it('keeps PR #72 crawler Content-Type rules for robots.txt and sitemap.xml', () => {
+    expect(rules.get('/robots.txt')?.['Content-Type']).toMatch(/text\/plain/);
+    expect(rules.get('/sitemap.xml')?.['Content-Type']).toMatch(/application\/xml|text\/xml/);
+  });
+
   it('does not deny framing on group-booking paths (no global X-Frame-Options)', () => {
     expect(contents).not.toMatch(/X-Frame-Options:\s*(DENY|SAMEORIGIN)/i);
   });

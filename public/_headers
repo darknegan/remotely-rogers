@@ -9,6 +9,12 @@
   Content-Security-Policy: frame-ancestors 'self' https://remotelyrogers.com https://www.remotelyrogers.com
   Content-Security-Policy-Report-Only: default-src 'self'; base-uri 'self'; object-src 'none'; script-src 'self' https://challenges.cloudflare.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https://l.icdbcdn.com https://images.unsplash.com https://upload.wikimedia.org https://bunny-wp-pullzone-a6bxrid7oy.b-cdn.net https://images.getbento.com https://static.wixstatic.com https://assets.simpleviewinc.com https://thebutteredbiscuit.com https://smokinjoesribhouse.com https://www.oztrails.com https://railyardlive.com; connect-src 'self' https://www.bookingmood.com https://remotely-rogers-booking.drakedavisdev.workers.dev https://remotely-rogers-booking-test.drakedavisdev.workers.dev https://booking-api.remotelyrogers.com http://localhost:*; frame-src 'self' https://www.bookingmood.com https://www.google.com https://maps.google.com https://challenges.cloudflare.com; form-action 'self' https://checkout.stripe.com https://www.bookingmood.com https://pay.bookingmood.com
 
+/robots.txt
+  Content-Type: text/plain; charset=utf-8
+
+/sitemap.xml
+  Content-Type: application/xml; charset=utf-8
+
 # Keep workers.dev copies of the app out of search engines.
 # Rules are matched by hostname, so remotelyrogers.com is never affected.
 https://remotely-rogers-web.drakedavisdev.workers.dev/*
