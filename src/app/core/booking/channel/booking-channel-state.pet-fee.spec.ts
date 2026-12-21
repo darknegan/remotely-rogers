@@ -191,11 +191,14 @@ describe('BookingChannelStateService optional per-cabin pet fee', () => {
       await vi.waitFor(() => expect(state.hasValidatedPricing()).toBe(true));
       validateSpy.mockClear();
 
-      void state.continueToPayment({
-        'svc-name': 'Pat Guest',
-        'svc-email': 'pat@example.com',
-        'svc-phone': '555-0100',
-      });
+      void state.continueToPayment(
+        {
+          'svc-name': 'Pat Guest',
+          'svc-email': 'pat@example.com',
+          'svc-phone': '555-0100',
+        },
+        'test-turnstile-token',
+      );
       await vi.waitFor(() => expect(checkoutSpy).toHaveBeenCalledTimes(1));
 
       expect(validateSpy).toHaveBeenCalledTimes(1);
@@ -220,7 +223,7 @@ describe('BookingChannelStateService optional per-cabin pet fee', () => {
       await vi.waitFor(() => expect(state.hasValidatedPricing()).toBe(true));
       validateSpy.mockClear();
 
-      void state.continueToPayment({ 'svc-name': 'Pat Guest' });
+      void state.continueToPayment({ 'svc-name': 'Pat Guest' }, 'test-turnstile-token');
       await vi.waitFor(() => expect(checkoutSpy).toHaveBeenCalledTimes(1));
       expect(validateSpy).not.toHaveBeenCalled();
       expect(checkoutSpy.mock.calls[0]![1]).toEqual(state.buildCartItems());
@@ -234,7 +237,7 @@ describe('BookingChannelStateService optional per-cabin pet fee', () => {
           mockValidateWithFees(items, 15000) as never,
       );
 
-      await state.continueToPayment({ 'svc-name': 'Pat Guest' });
+      await state.continueToPayment({ 'svc-name': 'Pat Guest' }, 'test-turnstile-token');
 
       expect(checkoutSpy).not.toHaveBeenCalled();
       expect(state.checkoutError()).toBe(GUEST_PRICE_CHANGED_MESSAGE);
@@ -246,7 +249,7 @@ describe('BookingChannelStateService optional per-cabin pet fee', () => {
       await validated();
       validateSpy.mockRejectedValue(new Error('network'));
 
-      await state.continueToPayment({ 'svc-name': 'Pat Guest' });
+      await state.continueToPayment({ 'svc-name': 'Pat Guest' }, 'test-turnstile-token');
 
       expect(checkoutSpy).not.toHaveBeenCalled();
       expect(state.canContinueToPayment()).toBe(false);
@@ -269,7 +272,7 @@ describe('BookingChannelStateService optional per-cabin pet fee', () => {
         await vi.waitFor(() => expect(state.hasValidatedPricing()).toBe(true));
         const resolvers = deferredValidates();
 
-        void state.continueToPayment({ 'svc-name': 'Pat Guest' });
+        void state.continueToPayment({ 'svc-name': 'Pat Guest' }, 'test-turnstile-token');
         await vi.waitFor(() => expect(resolvers.length).toBe(1));
         // Something else re-validates the same cart while the pre-checkout validate is in flight.
         state.validateCart();
@@ -291,7 +294,7 @@ describe('BookingChannelStateService optional per-cabin pet fee', () => {
         await vi.waitFor(() => expect(state.hasValidatedPricing()).toBe(true));
         const resolvers = deferredValidates();
 
-        void state.continueToPayment({ 'svc-name': 'Pat Guest' });
+        void state.continueToPayment({ 'svc-name': 'Pat Guest' }, 'test-turnstile-token');
         await vi.waitFor(() => expect(resolvers.length).toBe(1));
         state.changeOccupancy(P2, GROUP_ID, 1);
         expect(resolvers.length).toBe(2);

@@ -1,10 +1,21 @@
-import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
+import {
+  AfterViewInit,
+  ChangeDetectionStrategy,
+  Component,
+  ElementRef,
+  OnDestroy,
+  computed,
+  effect,
+  inject,
+  viewChild,
+} from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { map, startWith } from 'rxjs';
 
 import { BookingmoodServiceFormValue } from '../../../core/booking/channel/booking-channel-form-values';
+import { CheckoutTurnstileService } from '../../../core/booking/channel/checkout-turnstile.service';
 import { BookingChannelStateService } from '../../../core/booking/channel/booking-channel-state.service';
 import { BookingmoodFormService } from '../../../core/booking/channel/bookingmood-channel.types';
 import { shortCabinName } from '../../../core/utils/reviews';
@@ -31,11 +42,32 @@ const DEFAULT_LABELS: Record<GuestField, string> = { name: 'Name', email: 'Email
   templateUrl: './channel-guest-form.html',
   styleUrl: './channel-guest-form.scss',
 })
-export class ChannelGuestForm {
+export class ChannelGuestForm implements AfterViewInit, OnDestroy {
   private readonly fb = inject(FormBuilder);
   protected readonly state = inject(BookingChannelStateService);
+  protected readonly turnstile = inject(CheckoutTurnstileService);
   protected readonly view = injectCheckoutViewState();
   protected readonly bookingOff = injectCheckoutBookingOff();
+  private readonly turnstileHost = viewChild<ElementRef<HTMLElement>>('turnstileHost');
+
+  constructor() {
+    effect(() => {
+      if (this.state.checkoutError() && this.view() === 'checkout-failed') {
+        this.turnstile.reset();
+      }
+    });
+  }
+
+  ngAfterViewInit(): void {
+    const host = this.turnstileHost()?.nativeElement;
+    if (host) {
+      void this.turnstile.mount(host);
+    }
+  }
+
+  ngOnDestroy(): void {
+    this.turnstile.destroy();
+  }
 
   readonly form = this.fb.nonNullable.group({
     name: ['', Validators.required],
@@ -53,7 +85,12 @@ export class ChannelGuestForm {
 
   /** Continue stays disabled until the cart price is validated (and pricing is ready) and the form is valid. */
   protected readonly canContinue = computed(
-    () => !this.bookingOff() && this.formValid() && this.state.canContinueToPayment(),
+    () =>
+      !this.bookingOff() &&
+      this.formValid() &&
+      this.state.canContinueToPayment() &&
+      !!this.turnstile.token()?.trim() &&
+      !this.turnstile.errored(),
   );
 
   protected readonly busy = computed(() => this.state.checkingOut());
@@ -137,7 +174,17 @@ export class ChannelGuestForm {
       return;
     }
 
-    void this.state.continueToPayment(byServiceId);
+    const turnstileToken = this.turnstile.token()?.trim();
+    if (!turnstileToken) {
+      this.turnstile.reset();
+      return;
+    }
+
+    void this.state.continueToPayment(byServiceId, turnstileToken).finally(() => {
+      if (this.state.checkoutError()) {
+        this.turnstile.reset();
+      }
+    });
   }
 
   /** Ticking or clearing a cabin's pet box re-prices the cart through Bookingmood. */

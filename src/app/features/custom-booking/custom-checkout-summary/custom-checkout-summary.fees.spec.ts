@@ -1,4 +1,4 @@
-import { Component } from '@angular/core';
+import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -12,6 +12,7 @@ import {
   GUEST_CHECKOUT_START_FAILED_MESSAGE,
   GUEST_PRICE_CHANGED_MESSAGE,
 } from '../../../core/booking/channel/booking-channel-guest-messages';
+import { CheckoutTurnstileService } from '../../../core/booking/channel/checkout-turnstile.service';
 import { BookingChannelStateService } from '../../../core/booking/channel/booking-channel-state.service';
 import { BookingmoodChannelClient } from '../../../core/booking/channel/bookingmood-channel-client';
 import { DEV_BOOKINGMOOD_CHANNEL_ID } from '../../../core/booking/channel/bookingmood-channel-allowlist';
@@ -76,6 +77,8 @@ function workerCabins() {
 @Component({ selector: 'app-blank-route', template: '', standalone: true })
 class BlankRoute {}
 
+const checkoutTurnstileToken = signal('test-turnstile-token');
+
 describe('CustomCheckoutSummary cleaning fee, per-cabin pet fee and tax', () => {
   const useCustomBookingComponents = environment.useCustomBookingComponents;
   let validateSpy: ReturnType<typeof vi.spyOn>;
@@ -84,6 +87,7 @@ describe('CustomCheckoutSummary cleaning fee, per-cabin pet fee and tax', () => 
 
   beforeEach(() => {
     sessionStorage.clear();
+    checkoutTurnstileToken.set('test-turnstile-token');
     withLines = true;
     environment.bookingmoodChannelBookingEnabled = true;
     environment.useCustomBookingComponents = true;
@@ -124,6 +128,17 @@ describe('CustomCheckoutSummary cleaning fee, per-cabin pet fee and tax', () => 
         BookingChannelStateService,
         BookingStateService,
         provideRouter([{ path: 'group-booking', component: BlankRoute }]),
+        {
+          provide: CheckoutTurnstileService,
+          useValue: {
+            token: checkoutTurnstileToken,
+            errored: signal(false),
+            ready: signal(true),
+            mount: vi.fn().mockResolvedValue(undefined),
+            reset: vi.fn(() => checkoutTurnstileToken.set('test-turnstile-token')),
+            destroy: vi.fn(),
+          },
+        },
         {
           provide: BookingApiService,
           useValue: {

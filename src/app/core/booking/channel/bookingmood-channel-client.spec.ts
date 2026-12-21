@@ -39,7 +39,7 @@ describe('bookingmood channel allowlist', () => {
 });
 
 describe('cart checkout request body', () => {
-  it('wraps the cart as { cart, currency, language } (validate takes the bare cart)', async () => {
+  it('POSTs channel checkout through the booking Worker with Turnstile token', async () => {
     const { environment } = await import('../../../../environments/environment');
     environment.bookingmoodChannelBookingEnabled = true;
     try {
@@ -57,14 +57,14 @@ describe('cart checkout request body', () => {
         },
       ];
 
-      await client.cartCheckout(DEV_BOOKINGMOOD_CHANNEL_ID, items);
+      await client.cartCheckout(DEV_BOOKINGMOOD_CHANNEL_ID, items, 'test-turnstile-token');
 
       const [url, init] = fetch.mock.calls[0] as [string, RequestInit];
-      expect(url).toMatch(/\/cart\/checkout$/);
+      expect(url).toMatch(/\/api\/channel\/checkout$/);
       expect(JSON.parse(String(init.body))).toEqual({
-        cart: { coupon_codes: [], items },
-        currency: null,
-        language: 'en-US',
+        channelId: DEV_BOOKINGMOOD_CHANNEL_ID,
+        items,
+        turnstileToken: 'test-turnstile-token',
       });
     } finally {
       environment.bookingmoodChannelBookingEnabled = false;
@@ -187,15 +187,19 @@ describe('BookingmoodChannelClient', () => {
     const client = new BookingmoodChannelClient(fetch);
 
     expect(() =>
-      client.cartCheckout(DEV_BOOKINGMOOD_CHANNEL_ID, [
-        {
-          id: 'item-1',
-          product_id: '936c1ff7-2900-410b-9ced-cc2cf6ec3b65',
-          interval: { start: '2026-12-07', end: '2026-12-08' },
-          occupancy: { 'f8558449-6548-4559-8f5d-31448942969d': 1 },
-          form_values: {},
-        },
-      ]),
+      client.cartCheckout(
+        DEV_BOOKINGMOOD_CHANNEL_ID,
+        [
+          {
+            id: 'item-1',
+            product_id: '936c1ff7-2900-410b-9ced-cc2cf6ec3b65',
+            interval: { start: '2026-12-07', end: '2026-12-08' },
+            occupancy: { 'f8558449-6548-4559-8f5d-31448942969d': 1 },
+            form_values: {},
+          },
+        ],
+        'test-turnstile-token',
+      ),
     ).toThrow(ChannelCheckoutDisabledError);
 
     expect(fetch).not.toHaveBeenCalled();
@@ -245,7 +249,7 @@ describe('request timeouts and dropped connections', () => {
     environment.bookingmoodChannelBookingEnabled = true;
     const client = new BookingmoodChannelClient(hangingFetch(), { readMs: 1_000, writeMs: 10_000 });
 
-    const pending = client.cartCheckout(DEV_BOOKINGMOOD_CHANNEL_ID, []);
+    const pending = client.cartCheckout(DEV_BOOKINGMOOD_CHANNEL_ID, [], 'test-turnstile-token');
     let settled = false;
     pending.catch(() => (settled = true));
     await vi.advanceTimersByTimeAsync(5_000);

@@ -1,3 +1,4 @@
+import { environment } from '../../../../environments/environment';
 import {
   assertBookingmoodChannelAllowed,
   BookingmoodChannelAllowlistError,
@@ -234,18 +235,43 @@ export class BookingmoodChannelClient {
   cartCheckout(
     channelId: string,
     items: BookingmoodCartItemRequest[],
+    turnstileToken: string,
   ): Promise<BookingmoodCheckoutResult> {
     assertChannelCheckoutEnabled();
-    // Unlike cart/validate (which takes the bare cart), cart/checkout wraps it: `{ cart, currency, language }`.
-    // A flat `{ coupon_codes, items }` body is refused with BM400 ("doesn't match the schema of the route").
-    return this.requestJson<BookingmoodCheckoutResult>(channelId, `/channels/${channelId}/cart/checkout`, {
-      method: 'POST',
-      body: JSON.stringify({
-        cart: { coupon_codes: [], items },
-        currency: null,
-        language: 'en-US',
-      }),
-    }, this.writeTimeoutMs());
+    assertBookingmoodChannelAllowed(channelId);
+    return this.checkoutViaWorker(channelId, items, turnstileToken);
+  }
+
+  private async checkoutViaWorker(
+    channelId: string,
+    items: BookingmoodCartItemRequest[],
+    turnstileToken: string,
+  ): Promise<BookingmoodCheckoutResult> {
+    const base = environment.apiBaseUrl?.replace(/\/$/, '') ?? '';
+    const path = '/api/channel/checkout';
+    const url = base ? `${base}${path}` : path;
+
+    const { response, body } = await this.fetchWithTimeout(
+      url,
+      {
+        method: 'POST',
+        headers: {
+          Accept: 'application/json',
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ channelId, items, turnstileToken }),
+      },
+      this.writeTimeoutMs(),
+    );
+
+    if (response.status === 429) {
+      throw mapChannelErrorResponse(429, body ?? { code: 'rate_limited', message: 'Too many requests.' });
+    }
+    if (!response.ok) {
+      throw mapChannelErrorResponse(response.status, body);
+    }
+
+    return body as BookingmoodCheckoutResult;
   }
 
   getBooking(bookingId: string, secret: string): Promise<BookingmoodBookingRecord> {

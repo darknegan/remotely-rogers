@@ -9,12 +9,22 @@ describe('customBookingReservationsOff', () => {
     expect(customBookingReservationsOff()).toBe(false);
   });
 
-  it('is false for the test and production Worker flags files because checkout is on there', () => {
-    for (const env of [bookingTestWorker, bookingWorker]) {
-      expect(env.useCustomBookingComponents).toBe(true);
-      expect(env.bookingmoodChannelBookingEnabled).toBe(true);
-      expect(env.useCustomBookingComponents === true && env.bookingmoodChannelBookingEnabled !== true).toBe(false);
-    }
+  it('is false on the production booking Worker (custom flow with checkout on)', () => {
+    expect(bookingWorker.useCustomBookingComponents).toBe(true);
+    expect(bookingWorker.bookingmoodChannelBookingEnabled).toBe(true);
+    expect(
+      bookingWorker.useCustomBookingComponents === true &&
+        bookingWorker.bookingmoodChannelBookingEnabled !== true,
+    ).toBe(false);
+  });
+
+  it('would be true on the idle test Worker profile (custom UI, checkout off)', () => {
+    expect(bookingTestWorker.useCustomBookingComponents).toBe(true);
+    expect(bookingTestWorker.bookingmoodChannelBookingEnabled).toBe(false);
+    expect(
+      bookingTestWorker.useCustomBookingComponents === true &&
+        bookingTestWorker.bookingmoodChannelBookingEnabled !== true,
+    ).toBe(true);
   });
 
   it('would be true for custom components with checkout off (preview-only profile)', () => {

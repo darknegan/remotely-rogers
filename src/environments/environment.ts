@@ -1,6 +1,9 @@
+import { TURNSTILE_ALWAYS_PASS_SITE_KEY } from '../app/core/booking/channel/turnstile.constants';
+
 export const environment = {
   production: false,
   apiBaseUrl: 'http://localhost:8787',
+  turnstileSiteKey: TURNSTILE_ALWAYS_PASS_SITE_KEY,
   siteBaseUrl: 'https://remotelyrogers.com',
   bookingmoodWidgetUrl: 'https://www.bookingmood.com/embed/4285e82a-1454-4405-b34b-25a8cac7f4ce',
   useMockAvailability: false,

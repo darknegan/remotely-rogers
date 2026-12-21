@@ -1,4 +1,4 @@
-import { Component } from '@angular/core';
+import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -11,6 +11,7 @@ import {
   GUEST_CHECKOUT_START_FAILED_MESSAGE,
   GUEST_PRICING_UNAVAILABLE_MESSAGE,
 } from '../../../core/booking/channel/booking-channel-guest-messages';
+import { CheckoutTurnstileService } from '../../../core/booking/channel/checkout-turnstile.service';
 import { BookingChannelStateService } from '../../../core/booking/channel/booking-channel-state.service';
 import {
   BookingmoodChannelClient,
@@ -35,12 +36,15 @@ const VALID_ROW = {
 @Component({ selector: 'app-blank-route', template: '', standalone: true })
 class BlankRoute {}
 
+const turnstileTokenSignal = signal('test-turnstile-token');
+
 describe('ChannelGuestForm (combined details + payment step)', () => {
   let fixture: ReturnType<typeof TestBed.createComponent<ChannelGuestForm>>;
   let state: BookingChannelStateService;
   let cartCheckoutSpy: ReturnType<typeof vi.spyOn>;
 
   beforeEach(() => {
+    turnstileTokenSignal.set('test-turnstile-token');
     sessionStorage.clear();
     environment.bookingmoodChannelBookingEnabled = true;
     // Never reaches Bookingmood: checkout is always stubbed in this spec.
@@ -57,6 +61,17 @@ describe('ChannelGuestForm (combined details + payment step)', () => {
         provideRouter([{ path: 'group-booking', component: BlankRoute }]),
         BookingChannelStateService,
         BookingStateService,
+        {
+          provide: CheckoutTurnstileService,
+          useValue: {
+            token: turnstileTokenSignal,
+            errored: signal(false),
+            ready: signal(true),
+            mount: vi.fn().mockResolvedValue(undefined),
+            reset: vi.fn(() => turnstileTokenSignal.set('test-turnstile-token')),
+            destroy: vi.fn(),
+          },
+        },
         {
           provide: BookingApiService,
           useValue: {
@@ -148,6 +163,21 @@ describe('ChannelGuestForm (combined details + payment step)', () => {
     set('tel', '555-0100');
     fixture.detectChanges();
   }
+
+  it('renders the Turnstile host container', () => {
+    expect(root().querySelector('[data-testid="checkout-turnstile"]')).toBeTruthy();
+  });
+
+  it('keeps Continue disabled until Turnstile provides a token', () => {
+    fillForm();
+    markPricingValidated();
+    turnstileTokenSignal.set('');
+    fixture.detectChanges();
+    expect(continueButton().disabled).toBe(true);
+    turnstileTokenSignal.set('test-turnstile-token');
+    fixture.detectChanges();
+    expect(continueButton().disabled).toBe(false);
+  });
 
   it('renders only Name, Email and Phone (no address fields) and a Back to dates link', () => {
     expect(root().querySelector('input[autocomplete="name"]')).toBeTruthy();

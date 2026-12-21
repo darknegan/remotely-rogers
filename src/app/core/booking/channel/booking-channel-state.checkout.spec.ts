@@ -78,8 +78,8 @@ describe('BookingChannelStateService checkout', () => {
         }),
     );
 
-    void state.proceedToPayment();
-    void state.proceedToPayment();
+    void state.proceedToPayment('test-turnstile-token');
+    void state.proceedToPayment('test-turnstile-token');
     expect(cartCheckoutSpy).toHaveBeenCalledTimes(1);
     expect(state.checkingOut()).toBe(true);
     expect(state.canContinueToPayment()).toBe(false);
@@ -91,7 +91,7 @@ describe('BookingChannelStateService checkout', () => {
   it('shows checkout-specific error copy when checkout fails', async () => {
     cartCheckoutSpy.mockRejectedValue(new Error('network'));
 
-    await state.proceedToPayment();
+    await state.proceedToPayment('test-turnstile-token');
 
     expect(state.checkoutError()).toBe(GUEST_CHECKOUT_START_FAILED_MESSAGE);
     expect(state.validateError()).not.toBe(GUEST_PRICING_UNAVAILABLE_MESSAGE);
@@ -102,8 +102,8 @@ describe('BookingChannelStateService checkout', () => {
     cartCheckoutSpy.mockResolvedValue({ booking_id: 'booking-2' });
 
     await Promise.all([
-      state.continueToPayment({ 'svc-name': 'Pat Guest' }),
-      state.continueToPayment({ 'svc-name': 'Pat Guest' }),
+      state.continueToPayment({ 'svc-name': 'Pat Guest' }, 'test-turnstile-token'),
+      state.continueToPayment({ 'svc-name': 'Pat Guest' }, 'test-turnstile-token'),
     ]);
 
     expect(cartCheckoutSpy).toHaveBeenCalledTimes(1);
@@ -139,7 +139,7 @@ describe('BookingChannelStateService checkout', () => {
         payment_url: 'https://checkout.stripe.com/c/pay/cs_test_123',
       });
 
-      await state.proceedToPayment();
+      await state.proceedToPayment('test-turnstile-token');
 
       expect(assignSpy).toHaveBeenCalledWith('https://checkout.stripe.com/c/pay/cs_test_123');
       expect(state.checkoutError()).toBeNull();
@@ -156,7 +156,7 @@ describe('BookingChannelStateService checkout', () => {
         payment_url: 'https://checkout.stripe.com/c/pay/cs_test_456',
       });
 
-      await state.proceedToPayment();
+      await state.proceedToPayment('test-turnstile-token');
 
       expect(cartCheckoutSpy).toHaveBeenCalledTimes(1);
       expect(assignSpy).not.toHaveBeenCalled();
@@ -168,7 +168,7 @@ describe('BookingChannelStateService checkout', () => {
       );
       expect(state.checkingOut()).toBe(false);
 
-      await state.proceedToPayment();
+      await state.proceedToPayment('test-turnstile-token');
 
       expect(cartCheckoutSpy).toHaveBeenCalledTimes(1);
       expect(payBookingSpy).toHaveBeenCalledWith('b-1', 's-1');
@@ -181,7 +181,7 @@ describe('BookingChannelStateService checkout', () => {
         payment_url: 'https://checkout.stripe.com/c/pay/cs_test_789',
       });
 
-      await state.proceedToPayment();
+      await state.proceedToPayment('test-turnstile-token');
 
       expect(payBookingSpy).toHaveBeenCalledWith('b-2', 's-2');
       expect(assignSpy).toHaveBeenCalledWith('https://checkout.stripe.com/c/pay/cs_test_789');
@@ -197,7 +197,7 @@ describe('BookingChannelStateService checkout', () => {
       });
       payBookingSpy.mockResolvedValue({ payment_url: null });
 
-      await state.proceedToPayment();
+      await state.proceedToPayment('test-turnstile-token');
 
       expect(state.checkoutError()).toContain('260011');
       expect(state.checkingOut()).toBe(false);
@@ -213,14 +213,14 @@ describe('BookingChannelStateService checkout', () => {
         .mockResolvedValueOnce({ booking_id: 'b-4', secret: 's-4', payment_url: null })
         .mockResolvedValueOnce({ booking_id: 'b-5', secret: 's-5', payment_url: null });
       payBookingSpy.mockResolvedValue({ payment_url: null });
-      await state.proceedToPayment();
+      await state.proceedToPayment('test-turnstile-token');
       expect(cartCheckoutSpy).toHaveBeenCalledTimes(1);
 
       state.occupancyByProduct.update((current) => ({
         ...current,
         [PRODUCT_ID]: { [GROUP_ID]: 2 },
       }));
-      await state.proceedToPayment();
+      await state.proceedToPayment('test-turnstile-token');
 
       expect(cancelSpy).toHaveBeenCalledWith('b-4', 's-4');
       expect(cartCheckoutSpy).toHaveBeenCalledTimes(2);

@@ -7,6 +7,8 @@
 export const environment = {
   production: true,
   apiBaseUrl: '',
+  /** Populated from Worker `TURNSTILE_SITE_KEY` via GET /api/booking/public-config when empty. */
+  turnstileSiteKey: '',
   siteBaseUrl: 'https://remotelyrogers.com',
   /** Stock timeline embed channel (4285e82a-…). Only used when useCustomBookingComponents is false; kept as the fallback. */
   bookingmoodWidgetUrl: 'https://www.bookingmood.com/embed/4285e82a-1454-4405-b34b-25a8cac7f4ce',

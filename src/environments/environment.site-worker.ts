@@ -10,6 +10,7 @@ export const environment = {
   useCustomBookingComponents: false,
   bookingmoodChannelId: 'b36240bc-5dae-404e-b55d-f51efb502d73',
   bookingmoodChannelBookingEnabled: false,
+  turnstileSiteKey: '',
   /**
    * Bookingmood booking-form service id of the optional per-cabin pet fee (a checkbox service).
    * Empty: the "Bringing a pet?" checkbox stays hidden and no pet value is sent.

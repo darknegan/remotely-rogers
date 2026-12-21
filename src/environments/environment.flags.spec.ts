@@ -22,11 +22,14 @@ describe('per-environment booking flags', () => {
     }
   });
 
-  it('runs the custom flow with live channel checkout on the production booking Worker and the test Worker', () => {
-    for (const env of [bookingWorker, bookingTestWorker]) {
-      expect(env.useCustomBookingComponents).toBe(true);
-      expect(env.bookingmoodChannelBookingEnabled).toBe(true);
-    }
+  it('runs the custom flow with live channel checkout on the production booking Worker', () => {
+    expect(bookingWorker.useCustomBookingComponents).toBe(true);
+    expect(bookingWorker.bookingmoodChannelBookingEnabled).toBe(true);
+  });
+
+  it('keeps the isolated test Worker checkout off in its Angular profile until supervised runs enable it', () => {
+    expect(bookingTestWorker.useCustomBookingComponents).toBe(true);
+    expect(bookingTestWorker.bookingmoodChannelBookingEnabled).toBe(false);
   });
 
   it('uses the allowlisted dev channel for the custom flow, never the stock embed channel', () => {

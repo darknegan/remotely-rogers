@@ -15,6 +15,14 @@ export interface BookingWorkerEnv {
   BOOKING_INDETERMINATE_BLOCK_SEC?: string;
   BOOKING_RATE_LIMIT_WINDOW_MS?: string;
   BOOKING_RATE_LIMIT_MAX?: string;
+  /** Stricter per-IP cap for checkout routes (Turnstile-protected writes). */
+  BOOKING_RATE_LIMIT_CHECKOUT_MAX?: string;
+  /** Cloudflare Turnstile widget sitekey (public; optional runtime fallback for the SPA). */
+  TURNSTILE_SITE_KEY?: string;
+  /** Worker secret binding — never commit. Use wrangler secret put TURNSTILE_SECRET_KEY */
+  TURNSTILE_SECRET_KEY?: string;
+  /** Comma-separated hostnames allowed in Turnstile siteverify responses (plus built-in defaults). */
+  TURNSTILE_ALLOWED_HOSTNAMES?: string;
 }
 
 export interface ResolvedCabinProduct {

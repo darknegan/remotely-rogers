@@ -95,6 +95,15 @@
 
   <ng-content select="[rrCheckoutNotice]" />
 
+  <section class="rr-guest__sec rr-guest__turnstile" aria-label="Security check">
+    <div #turnstileHost class="rr-guest__turnstile-host" data-testid="checkout-turnstile"></div>
+    @if (turnstile.errored()) {
+      <p class="rr-guest__help" role="alert">
+        Security check could not load. Refresh the page and try again.
+      </p>
+    }
+  </section>
+
   <div class="rr-guest__actions">
     <div class="rr-guest__assure">
       <ng-content select="[rrCheckoutAssurance]" />

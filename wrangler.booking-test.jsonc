@@ -3,10 +3,10 @@
   "name": "remotely-rogers-booking-test",
   "main": "workers/booking-calendar/src/index.ts",
   "compatibility_date": "2026-08-07",
-  // Checkout gate for the isolated test Worker only. Must match bookingmoodChannelBookingEnabled in
-  // src/environments/environment.booking-test-worker.ts (spec-enforced). Production wrangler.jsonc is unchanged.
+  // Idle default: checkout writes OFF on the isolated test Worker. Flip to "true" only during supervised
+  // test runs (must match bookingmoodChannelBookingEnabled in environment.booking-test-worker.ts; spec-enforced).
   "vars": {
-    "BOOKINGMOOD_BOOKING_ENABLED": "true"
+    "BOOKINGMOOD_BOOKING_ENABLED": "false"
   },
   "assets": {
     "directory": "./dist/remotely-rogers/browser",
