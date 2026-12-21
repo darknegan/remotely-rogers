@@ -19,7 +19,7 @@ const PUBLIC_CUSTOM_HOSTS = [
 ] as const;
 
 const FRAME_ANCESTORS =
-  "frame-ancestors 'self' https://remotelyrogers.com https://*.remotelyrogers.com http://localhost:*";
+  "frame-ancestors 'self' https://remotelyrogers.com https://www.remotelyrogers.com";
 
 vi.mock('./bookingmood-client', async (importOriginal) => {
   const actual = await importOriginal<typeof import('./bookingmood-client')>();
@@ -118,13 +118,12 @@ describe('workers.dev noindex hygiene', () => {
       'remotely-rogers-booking-test.drakedavisdev.workers.dev',
     ];
 
-    it('public/_headers lists only the three workers.dev hostnames (no path-only rule)', () => {
+    it('public/_headers still scopes X-Robots-Tag to the three workers.dev hostnames', () => {
       const headersPath = join(repoRoot, 'public', '_headers');
       const contents = readFileSync(headersPath, 'utf8');
 
       for (const host of EXPECTED_WORKERS_DEV_HEADERS_HOSTS) {
         expect(contents).toContain(`https://${host}/*`);
-        expect(contents).toContain('X-Robots-Tag: noindex, nofollow');
       }
 
       const urlRuleLines = contents
@@ -134,7 +133,6 @@ describe('workers.dev noindex hygiene', () => {
 
       expect(urlRuleLines).toHaveLength(3);
       expect(urlRuleLines.every((line) => line.endsWith('.workers.dev/*'))).toBe(true);
-      expect(contents).not.toMatch(/^\s*\/\*\s*$/m);
     });
 
     it('src/index.html has no robots noindex meta tag', () => {

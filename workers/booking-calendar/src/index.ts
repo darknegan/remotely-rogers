@@ -9,8 +9,9 @@ import { clientIp, enforceRateLimit } from './rate-limit';
 
 export { BookingCoordinator } from './booking-coordinator';
 
+/** Must match enforcing Content-Security-Policy in public/_headers (see tools/security-headers.constants.mjs). */
 const FRAME_ANCESTORS =
-  "frame-ancestors 'self' https://remotelyrogers.com https://*.remotelyrogers.com http://localhost:*";
+  "frame-ancestors 'self' https://remotelyrogers.com https://www.remotelyrogers.com";
 
 const SITE_WORKER_ORIGIN = 'https://remotely-rogers-web.drakedavisdev.workers.dev';
 
