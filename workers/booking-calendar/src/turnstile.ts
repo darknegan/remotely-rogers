@@ -24,7 +24,15 @@ export type TurnstileSiteverifyFetch = (
   init: RequestInit,
 ) => Promise<Response>;
 
-const DEFAULT_LOCAL_HOSTNAMES = new Set(['localhost', '127.0.0.1']);
+/** Exact production / test hosts allowed in Turnstile siteverify responses (no wildcards). */
+export const BUILTIN_TURNSTILE_HOSTNAMES = [
+  'remotelyrogers.com',
+  'www.remotelyrogers.com',
+  'remotely-rogers-booking.drakedavisdev.workers.dev',
+  'remotely-rogers-booking-test.drakedavisdev.workers.dev',
+] as const;
+
+const LOCAL_REQUEST_HOSTNAMES = new Set(['localhost', '127.0.0.1']);
 
 export function resolveTurnstileSecret(env: BookingWorkerEnv): string | null {
   const configured = env.TURNSTILE_SECRET_KEY?.trim();
@@ -38,42 +46,30 @@ export function allowedTurnstileHostnames(
   env: BookingWorkerEnv,
   requestHostname: string,
 ): Set<string> {
-  const fromEnv = (env.TURNSTILE_ALLOWED_HOSTNAMES ?? '')
-    .split(',')
-    .map((part) => part.trim().toLowerCase())
-    .filter(Boolean);
+  const allowed = new Set<string>(BUILTIN_TURNSTILE_HOSTNAMES);
 
-  const allowed = new Set<string>(fromEnv);
-
-  const requestHost = requestHostname.trim().toLowerCase();
-  if (requestHost) {
-    allowed.add(requestHost);
+  for (const part of (env.TURNSTILE_ALLOWED_HOSTNAMES ?? '').split(',')) {
+    const host = part.trim().toLowerCase();
+    if (host) {
+      allowed.add(host);
+    }
   }
 
-  allowed.add('remotelyrogers.com');
-  allowed.add('www.remotelyrogers.com');
-  allowed.add('remotely-rogers-booking.drakedavisdev.workers.dev');
-  allowed.add('remotely-rogers-booking-test.drakedavisdev.workers.dev');
-
-  for (const host of DEFAULT_LOCAL_HOSTNAMES) {
-    allowed.add(host);
+  const requestHost = requestHostname.trim().toLowerCase();
+  if (LOCAL_REQUEST_HOSTNAMES.has(requestHost)) {
+    allowed.add('localhost');
+    allowed.add('127.0.0.1');
   }
 
   return allowed;
 }
 
-function isHostnameAllowed(hostname: string, allowed: Set<string>): boolean {
+export function isTurnstileHostnameAllowed(hostname: string, allowed: Set<string>): boolean {
   const normalized = hostname.trim().toLowerCase();
   if (!normalized) {
     return false;
   }
-  if (allowed.has(normalized)) {
-    return true;
-  }
-  if (normalized.endsWith('.workers.dev')) {
-    return true;
-  }
-  return false;
+  return allowed.has(normalized);
 }
 
 export async function verifyTurnstileToken(
@@ -131,7 +127,7 @@ export async function verifyTurnstileToken(
 
   const hostname = payload.hostname?.trim().toLowerCase() ?? '';
   const allowedHosts = allowedTurnstileHostnames(env, requestHostname);
-  if (!hostname || !isHostnameAllowed(hostname, allowedHosts)) {
+  if (!hostname || !isTurnstileHostnameAllowed(hostname, allowedHosts)) {
     return invalid('Security check failed. Please refresh and try again.');
   }
 

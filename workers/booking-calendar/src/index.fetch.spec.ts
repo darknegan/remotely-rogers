@@ -298,6 +298,41 @@ describe('booking worker fetch handler', () => {
       expect(assetsFetch).not.toHaveBeenCalled();
     });
 
+    it('returns 503 when booking writes are disabled without calling siteverify', async () => {
+      const { response, payload } = await postChannelCheckout(writeReadyEnv('false'), {
+        channelId: DEV_BOOKINGMOOD_CHANNEL_ID,
+        items: [],
+        turnstileToken: 'ok-token',
+      });
+      expect(response.status).toBe(503);
+      expect(payload.error).toMatch(/disabled/i);
+      expect(verifyTurnstileToken).not.toHaveBeenCalled();
+      expect(createChannelBookingCheckout).not.toHaveBeenCalled();
+    });
+
+    it('returns a generic 400 for malformed JSON without leaking parser details', async () => {
+      const assetsFetch = vi.fn(async () => new Response('asset-fallback', { status: 200 }));
+      const request = new Request('http://localhost:4200/api/channel/checkout', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Origin: 'http://localhost:4200',
+          'CF-Connecting-IP': '203.0.113.88',
+        },
+        body: 'not json',
+      });
+      const response = await worker.fetch(request, {
+        ...writeReadyEnv('true'),
+        ASSETS: { fetch: assetsFetch } as unknown as Fetcher,
+      });
+      const payload = (await response.json()) as { error?: string };
+      expect(response.status).toBe(400);
+      expect(payload.error).toBe('Invalid JSON request body.');
+      expect(payload.error).not.toMatch(/Unexpected token/i);
+      expect(verifyTurnstileToken).not.toHaveBeenCalled();
+      expect(createChannelBookingCheckout).not.toHaveBeenCalled();
+    });
+
     it('returns 403 when Turnstile verification fails', async () => {
       vi.mocked(verifyTurnstileToken).mockResolvedValueOnce({
         ok: false,

@@ -1,6 +1,6 @@
 import { BookingmoodCartItemRequest } from '../../../src/app/core/booking/channel/bookingmood-channel.types';
 import { PublicBookingStatus } from '../../../src/app/core/models/booking.models';
-import { BookingWorkerEnv } from './booking-config';
+import { BookingWorkerEnv, isBookingWriteEnabled } from './booking-config';
 import { buildAvailabilityResponse, listPublicProducts } from './availability';
 import { handleBookingmoodWebhook } from './bookingmood-webhook';
 import { getPublicBookingStatusFromCoordinator } from './booking-status-coordinator';
@@ -169,6 +169,10 @@ export default {
           throw new HttpError(403, 'Checkout requests must include a trusted client IP.');
         }
 
+        if (!isBookingWriteEnabled(env)) {
+          throw new HttpError(503, 'Live booking checkout is disabled on this worker.');
+        }
+
         const rate = await enforceCheckoutRateLimit(env, clientKey, 'channel-checkout');
         if (!rate.allowed) {
           return json(
@@ -181,11 +185,16 @@ export default {
           );
         }
 
-        const body = (await request.json()) as {
+        let body: {
           channelId?: string;
           items?: unknown;
           turnstileToken?: string;
         };
+        try {
+          body = (await request.json()) as typeof body;
+        } catch {
+          throw new HttpError(400, 'Invalid JSON request body.');
+        }
 
         const turnstile = await verifyTurnstileToken(
           env,
