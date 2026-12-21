@@ -1,6 +1,9 @@
 import { inject } from '@angular/core';
 import { Router, Routes, UrlTree } from '@angular/router';
 
+import { cabinExistsGuard } from './core/seo/cabin-exists.guard';
+import { notFoundStatusGuard } from './core/seo/not-found-status.guard';
+
 function redirectToCabinsGroup(): UrlTree {
   return inject(Router).createUrlTree(['/cabins'], { fragment: 'group' });
 }
@@ -16,6 +19,7 @@ export const routes: Routes = [
   },
   {
     path: 'cabins/:slug',
+    canActivate: [cabinExistsGuard],
     loadComponent: () => import('./features/cabins/cabin-detail').then((m) => m.CabinDetail),
   },
   {
@@ -91,5 +95,17 @@ export const routes: Routes = [
           ),
       },
     ],
+  },
+  {
+    path: 'not-found',
+    canActivate: [notFoundStatusGuard],
+    loadComponent: () => import('./features/not-found/not-found').then((m) => m.NotFound),
+    data: { seoNotFound: true },
+  },
+  {
+    path: '**',
+    canActivate: [notFoundStatusGuard],
+    loadComponent: () => import('./features/not-found/not-found').then((m) => m.NotFound),
+    data: { seoNotFound: true },
   },
 ];

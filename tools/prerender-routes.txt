@@ -13,3 +13,4 @@
 /preview/foundations
 /preview/reviews
 /group-booking
+/not-found

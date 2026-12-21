@@ -1,0 +1,7 @@
+User-agent: *
+Allow: /
+Disallow: /group-booking/checkout
+Disallow: /group-booking/status/
+Disallow: /preview/
+
+Sitemap: https://remotelyrogers.com/sitemap.xml
