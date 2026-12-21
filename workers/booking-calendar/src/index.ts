@@ -195,6 +195,9 @@ export default {
         } catch {
           throw new HttpError(400, 'Invalid JSON request body.');
         }
+        if (body === null || typeof body !== 'object' || Array.isArray(body)) {
+          throw new HttpError(400, 'Invalid JSON request body.');
+        }
 
         const turnstile = await verifyTurnstileToken(
           env,

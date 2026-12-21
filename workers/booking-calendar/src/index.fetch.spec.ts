@@ -310,6 +310,27 @@ describe('booking worker fetch handler', () => {
       expect(createChannelBookingCheckout).not.toHaveBeenCalled();
     });
 
+    it('returns 400 for JSON null body without calling siteverify', async () => {
+      const assetsFetch = vi.fn(async () => new Response('asset-fallback', { status: 200 }));
+      const request = new Request('http://localhost:4200/api/channel/checkout', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Origin: 'http://localhost:4200',
+          'CF-Connecting-IP': '203.0.113.88',
+        },
+        body: 'null',
+      });
+      const response = await worker.fetch(request, {
+        ...writeReadyEnv('true'),
+        ASSETS: { fetch: assetsFetch } as unknown as Fetcher,
+      });
+      const payload = (await response.json()) as { error?: string };
+      expect(response.status).toBe(400);
+      expect(payload.error).toBe('Invalid JSON request body.');
+      expect(verifyTurnstileToken).not.toHaveBeenCalled();
+    });
+
     it('returns a generic 400 for malformed JSON without leaking parser details', async () => {
       const assetsFetch = vi.fn(async () => new Response('asset-fallback', { status: 200 }));
       const request = new Request('http://localhost:4200/api/channel/checkout', {
