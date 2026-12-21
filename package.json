@@ -58,12 +58,12 @@
     "@angular/build": "^21.2.34",
     "@angular/cli": "^21.2.34",
     "@angular/compiler-cli": "^21.2.28",
-    "@cloudflare/workers-types": "^5.20260804.1",
-    "jsdom": "^28.0.0",
-    "prettier": "^3.8.1",
-    "sass": "^1.89.2",
-    "typescript": "~5.9.2",
-    "vitest": "^4.1.12",
+    "@cloudflare/workers-types": "^5.20261217.1",
+    "jsdom": "^31.3.0",
+    "prettier": "^3.10.3",
+    "sass": "^2.1.0",
+    "typescript": "~7.1.2",
+    "vitest": "^5.1.2",
     "wrangler": "^4.176.0"
   }
 }
