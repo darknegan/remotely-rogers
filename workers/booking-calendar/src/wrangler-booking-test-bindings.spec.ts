@@ -35,9 +35,9 @@ describe('wrangler.booking-test.jsonc bindings', () => {
   const configPath = path.join(repoRoot, 'wrangler.booking-test.jsonc');
   const config = parseJsonc(readFileSync(configPath, 'utf8'));
 
-  it('enables checkout writes on the test Worker, matching its Angular environment file', () => {
-    expect(config.vars?.BOOKINGMOOD_BOOKING_ENABLED).toBe('true');
-    expect(readEnvFlag('environment.booking-test-worker.ts', 'bookingmoodChannelBookingEnabled')).toBe(true);
+  it('keeps checkout writes off by default on the test Worker, matching its Angular environment file', () => {
+    expect(config.vars?.BOOKINGMOOD_BOOKING_ENABLED).toBe('false');
+    expect(readEnvFlag('environment.booking-test-worker.ts', 'bookingmoodChannelBookingEnabled')).toBe(false);
     expect(readEnvFlag('environment.booking-test-worker.ts', 'useCustomBookingComponents')).toBe(true);
   });
 

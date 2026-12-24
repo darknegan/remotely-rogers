@@ -1,11 +1,18 @@
-import { GroupCheckoutRequest, PublicBookingStatus } from '../../../src/app/core/models/booking.models';
-import { BookingWorkerEnv } from './booking-config';
+import { BookingmoodCartItemRequest } from '../../../src/app/core/booking/channel/bookingmood-channel.types';
+import { PublicBookingStatus } from '../../../src/app/core/models/booking.models';
+import { BookingWorkerEnv, isBookingWriteEnabled } from './booking-config';
 import { buildAvailabilityResponse, listPublicProducts } from './availability';
-import { createBookingCheckout } from './checkout';
 import { handleBookingmoodWebhook } from './bookingmood-webhook';
 import { getPublicBookingStatusFromCoordinator } from './booking-status-coordinator';
 import { BookingmoodClient, HttpError, requireBookingmoodClient } from './bookingmood-client';
-import { clientIp, enforceRateLimit } from './rate-limit';
+import { createChannelBookingCheckout } from './channel-checkout';
+import {
+  clientIp,
+  enforceCheckoutRateLimit,
+  enforceRateLimit,
+  strictRateLimitClientIp,
+} from './rate-limit';
+import { verifyTurnstileToken } from './turnstile';
 
 export { BookingCoordinator } from './booking-coordinator';
 
@@ -115,6 +122,12 @@ export default {
         return json(request, { products });
       }
 
+      if (url.pathname === '/api/booking/public-config' && request.method === 'GET') {
+        return json(request, {
+          turnstileSiteKey: env.TURNSTILE_SITE_KEY?.trim() ?? '',
+        });
+      }
+
       if (url.pathname === '/api/booking/status' && request.method === 'GET') {
         const reference = url.searchParams.get('reference')?.trim() ?? '';
         if (!reference) {
@@ -145,11 +158,27 @@ export default {
       }
 
       if (url.pathname === '/api/checkout' && request.method === 'POST') {
-        const rate = await enforceRateLimit(env, clientIp(request), 'checkout');
+        throw new HttpError(
+          410,
+          'Legacy group-cart checkout is retired. Use the channel checkout flow on /group-booking/checkout.',
+        );
+      }
+
+      if (url.pathname === '/api/channel/checkout' && request.method === 'POST') {
+        const clientKey = strictRateLimitClientIp(request);
+        if (!clientKey) {
+          throw new HttpError(403, 'Checkout requests must include a trusted client IP.');
+        }
+
+        if (!isBookingWriteEnabled(env)) {
+          throw new HttpError(503, 'Live booking checkout is disabled on this worker.');
+        }
+
+        const rate = await enforceCheckoutRateLimit(env, clientKey, 'channel-checkout');
         if (!rate.allowed) {
           return json(
             request,
-            { error: 'Too many requests.' },
+            { error: 'Too many checkout attempts. Please wait and try again.' },
             429,
             rate.retryAfterSeconds
               ? { 'Retry-After': String(rate.retryAfterSeconds) }
@@ -157,24 +186,39 @@ export default {
           );
         }
 
-        const body = (await request.json()) as GroupCheckoutRequest;
-        const client = requireBookingmoodClient(env.BOOKINGMOOD_API_KEY);
-        const idempotencyKey = request.headers.get('Idempotency-Key') ?? undefined;
-        const result = await createBookingCheckout(
-          body,
-          client,
+        let body: {
+          channelId?: string;
+          items?: unknown;
+          turnstileToken?: string;
+        };
+        try {
+          body = (await request.json()) as typeof body;
+        } catch {
+          throw new HttpError(400, 'Invalid JSON request body.');
+        }
+        if (body === null || typeof body !== 'object' || Array.isArray(body)) {
+          throw new HttpError(400, 'Invalid JSON request body.');
+        }
+
+        const turnstile = await verifyTurnstileToken(
           env,
-          requestOrigin(request),
-          idempotencyKey,
+          body.turnstileToken,
+          clientKey,
+          url.hostname,
+        );
+        if (!turnstile.ok) {
+          return json(request, { error: turnstile.userMessage }, turnstile.status);
+        }
+
+        const result = await createChannelBookingCheckout(
+          {
+            channelId: body.channelId ?? '',
+            items: (body.items ?? []) as BookingmoodCartItemRequest[],
+          },
+          env,
         );
 
-        return json(request, {
-          url: result.paymentUrl,
-          paymentUrl: result.paymentUrl,
-          reference: result.reference,
-          bookingId: result.bookingId,
-          indeterminate: result.indeterminate ?? false,
-        });
+        return json(request, result);
       }
 
       if (url.pathname === '/api/bookingmood/webhook' && request.method === 'POST') {

@@ -10,10 +10,11 @@ export const environment = {
   useCustomBookingComponents: true,
   bookingmoodChannelId: 'b36240bc-5dae-404e-b55d-f51efb502d73',
   /**
-   * Gate for POST …/cart/checkout in the browser. Committed ON for this isolated test Worker so deploys need no
-   * local edits. Must match `vars.BOOKINGMOOD_BOOKING_ENABLED` in `wrangler.booking-test.jsonc` (spec-enforced).
+   * Gate for POST …/cart/checkout in the browser. Idle test Worker keeps writes off until supervised runs
+   * flip both this flag and `vars.BOOKINGMOOD_BOOKING_ENABLED` in `wrangler.booking-test.jsonc` (spec-enforced).
    */
-  bookingmoodChannelBookingEnabled: true,
+  bookingmoodChannelBookingEnabled: false,
+  turnstileSiteKey: '',
   /**
    * Bookingmood booking-form service id of the optional per-cabin pet fee (a checkbox service).
    * Set on the isolated TEST Worker only, so the per-cabin "Bringing a pet?" checkbox shows there.

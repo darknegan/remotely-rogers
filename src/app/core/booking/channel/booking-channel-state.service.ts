@@ -1292,12 +1292,15 @@ export class BookingChannelStateService {
   }
 
   /** Combined details + price page: stores the lead guest values, then starts checkout (single-flight). */
-  async continueToPayment(formValues: Record<string, BookingmoodServiceFormValue>): Promise<void> {
+  async continueToPayment(
+    formValues: Record<string, BookingmoodServiceFormValue>,
+    turnstileToken: string,
+  ): Promise<void> {
     if (this.reservationsOff() || this.checkingOut()) {
       return;
     }
     this.formValues.set(formValues);
-    await this.proceedToPayment();
+    await this.proceedToPayment(turnstileToken);
   }
 
   /**
@@ -1343,7 +1346,7 @@ export class BookingChannelStateService {
     return true;
   }
 
-  async proceedToPayment(): Promise<void> {
+  async proceedToPayment(turnstileToken: string): Promise<void> {
     if (this.checkingOut()) {
       return;
     }
@@ -1386,7 +1389,7 @@ export class BookingChannelStateService {
         return;
       }
       try {
-        const result = await this.client.cartCheckout(this.channelId(), items);
+        const result = await this.client.cartCheckout(this.channelId(), items, turnstileToken);
         this.rememberBooking(result, cartKey);
         clearUnconfirmedAttempt();
         this.step.set('payment');

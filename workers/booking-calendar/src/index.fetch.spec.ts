@@ -54,8 +54,26 @@ vi.mock('./bookingmood-client', async (importOriginal) => {
   };
 });
 
+vi.mock('./turnstile', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./turnstile')>();
+  return {
+    ...actual,
+    verifyTurnstileToken: vi.fn(async () => ({ ok: true, status: 200, userMessage: '' })),
+  };
+});
+
+vi.mock('./channel-checkout', () => ({
+  createChannelBookingCheckout: vi.fn(async () => ({
+    booking_id: 'channel-booking-1',
+    payment_url: 'https://www.bookingmood.com/pay/channel-1',
+  })),
+}));
+
 import worker from './index';
+import { createChannelBookingCheckout } from './channel-checkout';
 import { claimCheckoutIdempotency } from './booking-coordinator';
+import { verifyTurnstileToken } from './turnstile';
+import { DEV_BOOKINGMOOD_CHANNEL_ID } from '../../../src/app/core/booking/channel/bookingmood-channel-allowlist';
 import { resetProductMinStayCacheForTests } from './product-min-stay';
 import { resetGuestCapacityCacheForTests } from './guest-adults';
 import { CABIN_CONFIG } from '../../../src/environments/cabin-config';
@@ -109,6 +127,7 @@ async function postCheckout(env: BookingWorkerEnv, body: GroupCheckoutRequest) {
     headers: {
       'Content-Type': 'application/json',
       Origin: 'http://localhost:4200',
+      'CF-Connecting-IP': '203.0.113.50',
     },
     body: JSON.stringify(body),
   });
@@ -225,50 +244,164 @@ describe('booking worker fetch handler', () => {
   });
 
   describe('POST /api/checkout', () => {
-    it.each([
-      ['flag absent', undefined],
-      ['flag false', 'false'],
-    ] as const)('returns 503 without upstream or durable effects when %s (single cart)', async (_label, flag) => {
-      const { response, assetsFetch, payload } = await postCheckout(writeReadyEnv(flag), singleCheckout);
+    it('returns 410 for the retired legacy worker cart checkout route', async () => {
+      const { response, assetsFetch, payload } = await postCheckout(writeReadyEnv('true'), singleCheckout);
 
-      expect(response.status).toBe(503);
-      expect(payload.error).toMatch(/disabled/i);
-      expect(providerClient.cartValidate).not.toHaveBeenCalled();
+      expect(response.status).toBe(410);
+      expect(payload.error).toMatch(/retired/i);
       expect(providerClient.cartCheckout).not.toHaveBeenCalled();
-      expect(providerClient.getAvailability).not.toHaveBeenCalled();
-      expect(claimCheckoutIdempotency).not.toHaveBeenCalled();
       expect(assetsFetch).not.toHaveBeenCalled();
     });
+  });
 
-    it('returns 503 without upstream calls when write flag absent (group cart)', async () => {
-      const { response, assetsFetch, payload } = await postCheckout(writeReadyEnv(undefined), groupCheckout);
-
-      expect(response.status).toBe(503);
-      expect(payload.error).toMatch(/disabled/i);
-      expect(providerClient.cartValidate).not.toHaveBeenCalled();
-      expect(providerClient.cartCheckout).not.toHaveBeenCalled();
-      expect(claimCheckoutIdempotency).not.toHaveBeenCalled();
-      expect(assetsFetch).not.toHaveBeenCalled();
-    });
-
-    it.each([
-      ['zero', 0],
-      ['too many', 5],
-      ['non-integer', 2.5],
-      ['string', '3'],
-      ['missing', undefined],
-    ] as const)('returns 400 for %s adults when checkout is enabled', async (_label, adults) => {
-      vi.mocked(claimCheckoutIdempotency).mockResolvedValue({ status: 'claimed', fingerprint: 'fp' });
-      const { response, payload } = await postCheckout(writeReadyEnv('true'), {
-        ...singleCheckout,
-        adults,
+  describe('POST /api/channel/checkout', () => {
+    async function postChannelCheckout(
+      env: BookingWorkerEnv,
+      body: Record<string, unknown>,
+      clientIp = '203.0.113.88',
+    ) {
+      const assetsFetch = vi.fn(async () => new Response('asset-fallback', { status: 200 }));
+      const request = new Request('http://localhost:4200/api/channel/checkout', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Origin: 'http://localhost:4200',
+          'CF-Connecting-IP': clientIp,
+        },
+        body: JSON.stringify(body),
       });
+      const response = await worker.fetch(request, {
+        ...env,
+        ASSETS: { fetch: assetsFetch } as unknown as Fetcher,
+      });
+      return {
+        response,
+        assetsFetch,
+        payload: (await response.json()) as { error?: string; booking_id?: string },
+      };
+    }
 
+    it('returns 403 without CF-Connecting-IP', async () => {
+      const assetsFetch = vi.fn();
+      const request = new Request('http://localhost:4200/api/channel/checkout', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Origin: 'http://localhost:4200' },
+        body: JSON.stringify({}),
+      });
+      const response = await worker.fetch(request, {
+        ...writeReadyEnv('true'),
+        ASSETS: { fetch: assetsFetch } as unknown as Fetcher,
+      });
+      const payload = (await response.json()) as { error?: string };
+      expect(response.status).toBe(403);
+      expect(payload.error).toMatch(/trusted client ip/i);
+      expect(assetsFetch).not.toHaveBeenCalled();
+    });
+
+    it('returns 503 when booking writes are disabled without calling siteverify', async () => {
+      const { response, payload } = await postChannelCheckout(writeReadyEnv('false'), {
+        channelId: DEV_BOOKINGMOOD_CHANNEL_ID,
+        items: [],
+        turnstileToken: 'ok-token',
+      });
+      expect(response.status).toBe(503);
+      expect(payload.error).toMatch(/disabled/i);
+      expect(verifyTurnstileToken).not.toHaveBeenCalled();
+      expect(createChannelBookingCheckout).not.toHaveBeenCalled();
+    });
+
+    it('returns 400 for JSON null body without calling siteverify', async () => {
+      const assetsFetch = vi.fn(async () => new Response('asset-fallback', { status: 200 }));
+      const request = new Request('http://localhost:4200/api/channel/checkout', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Origin: 'http://localhost:4200',
+          'CF-Connecting-IP': '203.0.113.88',
+        },
+        body: 'null',
+      });
+      const response = await worker.fetch(request, {
+        ...writeReadyEnv('true'),
+        ASSETS: { fetch: assetsFetch } as unknown as Fetcher,
+      });
+      const payload = (await response.json()) as { error?: string };
       expect(response.status).toBe(400);
-      expect(payload.error).toMatch(/whole number/i);
-      expect(providerClient.cartValidate).not.toHaveBeenCalled();
-      expect(providerClient.cartCheckout).not.toHaveBeenCalled();
-      expect(claimCheckoutIdempotency).not.toHaveBeenCalled();
+      expect(payload.error).toBe('Invalid JSON request body.');
+      expect(verifyTurnstileToken).not.toHaveBeenCalled();
+    });
+
+    it('returns a generic 400 for malformed JSON without leaking parser details', async () => {
+      const assetsFetch = vi.fn(async () => new Response('asset-fallback', { status: 200 }));
+      const request = new Request('http://localhost:4200/api/channel/checkout', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Origin: 'http://localhost:4200',
+          'CF-Connecting-IP': '203.0.113.88',
+        },
+        body: 'not json',
+      });
+      const response = await worker.fetch(request, {
+        ...writeReadyEnv('true'),
+        ASSETS: { fetch: assetsFetch } as unknown as Fetcher,
+      });
+      const payload = (await response.json()) as { error?: string };
+      expect(response.status).toBe(400);
+      expect(payload.error).toBe('Invalid JSON request body.');
+      expect(payload.error).not.toMatch(/Unexpected token/i);
+      expect(verifyTurnstileToken).not.toHaveBeenCalled();
+      expect(createChannelBookingCheckout).not.toHaveBeenCalled();
+    });
+
+    it('returns 403 when Turnstile verification fails', async () => {
+      vi.mocked(verifyTurnstileToken).mockResolvedValueOnce({
+        ok: false,
+        status: 403,
+        userMessage: 'Security check failed.',
+      });
+      const { response, payload } = await postChannelCheckout(writeReadyEnv('true'), {
+        channelId: DEV_BOOKINGMOOD_CHANNEL_ID,
+        items: [],
+        turnstileToken: 'bad',
+      });
+      expect(response.status).toBe(403);
+      expect(payload.error).toMatch(/security check/i);
+      expect(createChannelBookingCheckout).not.toHaveBeenCalled();
+    });
+
+    it('creates channel checkout when Turnstile passes', async () => {
+      const env = writeReadyEnv('true');
+      const { response, payload } = await postChannelCheckout(env, {
+        channelId: DEV_BOOKINGMOOD_CHANNEL_ID,
+        items: [{ product_id: PRODUCT, arrival: '2026-07-01', departure: '2026-07-03' }],
+        turnstileToken: 'ok-token',
+      });
+      expect(response.status).toBe(200);
+      expect(payload.booking_id).toBe('channel-booking-1');
+      expect(createChannelBookingCheckout).toHaveBeenCalled();
+    });
+
+    it('returns 429 with Retry-After when channel checkout rate limit exceeded', async () => {
+      const kv = mockBookingStateKv();
+      const env: BookingWorkerEnv = {
+        ...writeReadyEnv('true'),
+        BOOKING_STATE: kv,
+        BOOKING_RATE_LIMIT_CHECKOUT_MAX: '1',
+        BOOKING_RATE_LIMIT_WINDOW_MS: '60000',
+      };
+      const body = {
+        channelId: DEV_BOOKINGMOOD_CHANNEL_ID,
+        items: [],
+        turnstileToken: 'ok-token',
+      };
+      const first = await postChannelCheckout(env, body);
+      expect(first.response.status).toBe(200);
+
+      const second = await postChannelCheckout(env, body);
+      expect(second.response.status).toBe(429);
+      expect(second.response.headers.get('Retry-After')).toBeTruthy();
+      expect(second.payload.error).toMatch(/too many checkout/i);
     });
   });
 

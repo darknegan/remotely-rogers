@@ -147,7 +147,11 @@ describe('BookingChannelStateService duplicate-booking guard', () => {
           new Response(JSON.stringify({ booking_id: 'b', payment_url: null }), { status: 201 }),
         );
       checkout.mockRestore();
-      await new BookingmoodChannelClient(fetchSpy).cartCheckout(DEV_BOOKINGMOOD_CHANNEL_ID, []);
+      await new BookingmoodChannelClient(fetchSpy).cartCheckout(
+        DEV_BOOKINGMOOD_CHANNEL_ID,
+        [],
+        'test-turnstile-token',
+      );
       const [, init] = fetchSpy.mock.calls[0] as [string, RequestInit];
       const headerNames = Object.keys(init.headers as Record<string, string>).map((n) =>
         n.toLowerCase(),
@@ -161,9 +165,9 @@ describe('BookingChannelStateService duplicate-booking guard', () => {
       pay.mockRejectedValueOnce(new BookingmoodChannelError(500, 'http_500', 'x'));
       pay.mockResolvedValueOnce({ payment_url: STRIPE_URL });
 
-      await state.proceedToPayment();
-      await state.proceedToPayment();
-      await state.proceedToPayment();
+      await state.proceedToPayment('test-turnstile-token');
+      await state.proceedToPayment('test-turnstile-token');
+      await state.proceedToPayment('test-turnstile-token');
 
       expect(checkout).toHaveBeenCalledTimes(1);
       expect(assign).toHaveBeenCalledWith(STRIPE_URL);
@@ -174,12 +178,12 @@ describe('BookingChannelStateService duplicate-booking guard', () => {
         new BookingmoodChannelError(0, 'request_timeout', 'timed out'),
       );
 
-      await state.proceedToPayment();
+      await state.proceedToPayment('test-turnstile-token');
       expect(state.checkoutError()).toBe(GUEST_CHECKOUT_UNCONFIRMED_MESSAGE);
       expect(state.checkingOut()).toBe(false);
 
       nowMs += 10_000;
-      await state.proceedToPayment();
+      await state.proceedToPayment('test-turnstile-token');
       expect(checkout).toHaveBeenCalledTimes(1);
       expect(state.checkoutError()).toBe(GUEST_CHECKOUT_UNCONFIRMED_MESSAGE);
 
@@ -189,27 +193,27 @@ describe('BookingChannelStateService duplicate-booking guard', () => {
         secret: SECRET,
         payment_url: STRIPE_URL,
       });
-      await state.proceedToPayment();
+      await state.proceedToPayment('test-turnstile-token');
       expect(checkout).toHaveBeenCalledTimes(2);
       expect(assign).toHaveBeenCalledWith(STRIPE_URL);
     });
 
     it('also treats a dropped network and a 5xx as unconfirmed', async () => {
       checkout.mockRejectedValueOnce(new BookingmoodChannelError(0, 'network_error', 'offline'));
-      await state.proceedToPayment();
+      await state.proceedToPayment('test-turnstile-token');
       expect(state.checkoutError()).toBe(GUEST_CHECKOUT_UNCONFIRMED_MESSAGE);
 
       sessionStorage.clear();
       state = createState();
       state.formValues.set(CONTACT);
       checkout.mockRejectedValueOnce(new BookingmoodChannelError(503, 'http_503', 'busy'));
-      await state.proceedToPayment();
+      await state.proceedToPayment('test-turnstile-token');
       expect(state.checkoutError()).toBe(GUEST_CHECKOUT_UNCONFIRMED_MESSAGE);
     });
 
     it('lets the guest retry at once after a definite refusal (HTTP 400)', async () => {
       checkout.mockRejectedValueOnce(new BookingmoodChannelError(400, 'checkout_failed', 'nope'));
-      await state.proceedToPayment();
+      await state.proceedToPayment('test-turnstile-token');
       expect(state.checkoutError()).toBe(GUEST_CHECKOUT_START_FAILED_MESSAGE);
 
       checkout.mockResolvedValueOnce({
@@ -217,15 +221,15 @@ describe('BookingChannelStateService duplicate-booking guard', () => {
         secret: SECRET,
         payment_url: STRIPE_URL,
       });
-      await state.proceedToPayment();
+      await state.proceedToPayment('test-turnstile-token');
       expect(checkout).toHaveBeenCalledTimes(2);
     });
 
     it('forgets the booking when /pay says it is no longer pending, without POSTing in the same click', async () => {
       bookWithoutRedirect();
       pay.mockRejectedValueOnce(new BookingmoodChannelError(409, 'booking_not_pending', 'paid'));
-      await state.proceedToPayment(); // creates b-1, bad link
-      await state.proceedToPayment(); // /pay -> 409
+      await state.proceedToPayment('test-turnstile-token'); // creates b-1, bad link
+      await state.proceedToPayment('test-turnstile-token'); // /pay -> 409
 
       expect(checkout).toHaveBeenCalledTimes(1);
       expect(state.bookingId()).toBeNull();
@@ -237,7 +241,7 @@ describe('BookingChannelStateService duplicate-booking guard', () => {
         secret: 's-new',
         payment_url: STRIPE_URL,
       });
-      await state.proceedToPayment();
+      await state.proceedToPayment('test-turnstile-token');
       expect(checkout).toHaveBeenCalledTimes(2);
     });
   });
@@ -250,8 +254,8 @@ describe('BookingChannelStateService duplicate-booking guard', () => {
         payment_url: null,
       });
 
-      await state.proceedToPayment();
-      await state.proceedToPayment();
+      await state.proceedToPayment('test-turnstile-token');
+      await state.proceedToPayment('test-turnstile-token');
 
       expect(checkout).toHaveBeenCalledTimes(1);
       expect(pay).not.toHaveBeenCalled();
@@ -264,13 +268,13 @@ describe('BookingChannelStateService duplicate-booking guard', () => {
   describe('3. changed stay or contact details never create a silent duplicate', () => {
     beforeEach(async () => {
       bookWithoutRedirect();
-      await state.proceedToPayment();
+      await state.proceedToPayment('test-turnstile-token');
       expect(checkout).toHaveBeenCalledTimes(1);
     });
 
     it('re-using the same details reuses the stored booking', async () => {
       pay.mockResolvedValueOnce({ payment_url: STRIPE_URL });
-      await state.continueToPayment({ ...CONTACT });
+      await state.continueToPayment({ ...CONTACT }, 'test-turnstile-token');
 
       expect(cancel).not.toHaveBeenCalled();
       expect(checkout).toHaveBeenCalledTimes(1);
@@ -281,7 +285,7 @@ describe('BookingChannelStateService duplicate-booking guard', () => {
       cancel.mockResolvedValueOnce(undefined);
       checkout.mockResolvedValueOnce({ booking_id: 'b-2', secret: 's-2', payment_url: STRIPE_URL });
 
-      await state.continueToPayment({ ...CONTACT, 'svc-email': 'new@example.com' });
+      await state.continueToPayment({ ...CONTACT, 'svc-email': 'new@example.com' }, 'test-turnstile-token');
 
       expect(cancel).toHaveBeenCalledWith('b-1', SECRET);
       expect(checkout).toHaveBeenCalledTimes(2);
@@ -294,7 +298,7 @@ describe('BookingChannelStateService duplicate-booking guard', () => {
     it('does not book again when the old booking cannot be cancelled', async () => {
       cancel.mockRejectedValueOnce(new BookingmoodChannelError(500, 'http_500', 'x'));
 
-      await state.continueToPayment({ ...CONTACT, 'svc-phone': '555-9999' });
+      await state.continueToPayment({ ...CONTACT, 'svc-phone': '555-9999' }, 'test-turnstile-token');
 
       expect(checkout).toHaveBeenCalledTimes(1);
       expect(state.bookingId()).toBe('b-1');
@@ -306,7 +310,7 @@ describe('BookingChannelStateService duplicate-booking guard', () => {
     it('does not book again in the same click when the old booking is already paid or gone', async () => {
       cancel.mockRejectedValueOnce(new BookingmoodChannelError(409, 'booking_not_pending', 'x'));
 
-      await state.continueToPayment({ ...CONTACT, 'svc-name': 'Someone Else' });
+      await state.continueToPayment({ ...CONTACT, 'svc-name': 'Someone Else' }, 'test-turnstile-token');
 
       expect(checkout).toHaveBeenCalledTimes(1);
       expect(state.bookingId()).toBeNull();
@@ -324,7 +328,7 @@ describe('BookingChannelStateService duplicate-booking guard', () => {
       state.validateError.set(null);
       state.rangeConflictError.set(null);
 
-      await state.proceedToPayment();
+      await state.proceedToPayment('test-turnstile-token');
 
       expect(cancel).toHaveBeenCalledTimes(1);
       expect(checkout).toHaveBeenCalledTimes(2);
@@ -340,8 +344,8 @@ describe('BookingChannelStateService duplicate-booking guard', () => {
       );
       checkout.mockResolvedValueOnce({ booking_id: 'b-2', secret: 's-2', payment_url: STRIPE_URL });
 
-      const first = state.continueToPayment({ ...CONTACT, 'svc-email': 'a@example.com' });
-      const second = state.continueToPayment({ ...CONTACT, 'svc-email': 'b@example.com' });
+      const first = state.continueToPayment({ ...CONTACT, 'svc-email': 'a@example.com' }, 'test-turnstile-token');
+      const second = state.continueToPayment({ ...CONTACT, 'svc-email': 'b@example.com' }, 'test-turnstile-token');
       await vi.waitFor(() => expect(cancel).toHaveBeenCalledTimes(1));
       release();
       await Promise.all([first, second]);
@@ -354,7 +358,7 @@ describe('BookingChannelStateService duplicate-booking guard', () => {
   describe('4. the in-progress booking survives a reload (sessionStorage)', () => {
     it('stores id, reference, expiry, cart key and secret for the in-progress booking only', async () => {
       bookWithoutRedirect();
-      await state.proceedToPayment();
+      await state.proceedToPayment('test-turnstile-token');
 
       const stored = JSON.parse(
         sessionStorage.getItem(PENDING_BOOKING_STORAGE_KEY) ?? 'null',
@@ -373,7 +377,7 @@ describe('BookingChannelStateService duplicate-booking guard', () => {
 
     it('a reload plus Continue reopens payment instead of booking again', async () => {
       bookWithoutRedirect();
-      await state.proceedToPayment();
+      await state.proceedToPayment('test-turnstile-token');
 
       state = createState(); // simulates a reload: fresh service, same tab storage
       state.formValues.set(CONTACT);
@@ -381,7 +385,7 @@ describe('BookingChannelStateService duplicate-booking guard', () => {
       expect(state.bookingReference()).toBe('260010');
 
       pay.mockResolvedValueOnce({ payment_url: STRIPE_URL });
-      await state.proceedToPayment();
+      await state.proceedToPayment('test-turnstile-token');
 
       expect(checkout).toHaveBeenCalledTimes(1);
       expect(pay).toHaveBeenCalledWith('b-1', SECRET);
@@ -390,7 +394,7 @@ describe('BookingChannelStateService duplicate-booking guard', () => {
 
     it('drops an expired stored booking (and its secret) on load, allowing a fresh checkout', async () => {
       bookWithoutRedirect();
-      await state.proceedToPayment();
+      await state.proceedToPayment('test-turnstile-token');
 
       nowMs += 30 * 60_000 + 6 * 60_000; // past expiry plus the clock-skew grace
       state = createState();
@@ -404,7 +408,7 @@ describe('BookingChannelStateService duplicate-booking guard', () => {
         secret: 's-f',
         payment_url: STRIPE_URL,
       });
-      await state.proceedToPayment();
+      await state.proceedToPayment('test-turnstile-token');
       expect(checkout).toHaveBeenCalledTimes(2);
     });
 
@@ -433,8 +437,8 @@ describe('BookingChannelStateService duplicate-booking guard', () => {
       bookWithoutRedirect({ reference: '260010' });
       // Payment link creation is stubbed: this spec must never reach the pay endpoint.
       pay.mockRejectedValue(new BookingmoodChannelError(500, 'http_500', 'x'));
-      await state.proceedToPayment();
-      await state.proceedToPayment();
+      await state.proceedToPayment('test-turnstile-token');
+      await state.proceedToPayment('test-turnstile-token');
       expect(checkout).toHaveBeenCalledTimes(1);
       setItem.mockRestore();
     });
@@ -443,7 +447,7 @@ describe('BookingChannelStateService duplicate-booking guard', () => {
       'clears the stored secret when the booking status turns out to be %s',
       async (status) => {
         bookWithoutRedirect();
-        await state.proceedToPayment();
+        await state.proceedToPayment('test-turnstile-token');
         getBooking.mockResolvedValueOnce({ id: 'b-1', status });
 
         state.loadBookingStatus('b-1', SECRET);
@@ -456,7 +460,7 @@ describe('BookingChannelStateService duplicate-booking guard', () => {
 
     it('keeps the stored booking while its status is still waiting for payment', async () => {
       bookWithoutRedirect();
-      await state.proceedToPayment();
+      await state.proceedToPayment('test-turnstile-token');
       getBooking.mockResolvedValueOnce({ id: 'b-1', status: 'pending' });
 
       state.loadBookingStatus('b-1', SECRET);
@@ -468,7 +472,7 @@ describe('BookingChannelStateService duplicate-booking guard', () => {
 
     it('clears the stored booking when Bookingmood no longer knows it', async () => {
       bookWithoutRedirect();
-      await state.proceedToPayment();
+      await state.proceedToPayment('test-turnstile-token');
       getBooking.mockRejectedValueOnce(new BookingmoodChannelError(404, 'booking_not_found', 'x'));
 
       state.loadBookingStatus('b-1', SECRET);
@@ -479,10 +483,10 @@ describe('BookingChannelStateService duplicate-booking guard', () => {
     it('never puts the secret in logs or guest-facing text', async () => {
       bookWithoutRedirect();
       pay.mockRejectedValueOnce(new Error(`boom for ${SECRET}`));
-      await state.proceedToPayment();
-      await state.proceedToPayment();
+      await state.proceedToPayment('test-turnstile-token');
+      await state.proceedToPayment('test-turnstile-token');
       cancel.mockRejectedValueOnce(new Error(`cancel failed ${SECRET}`));
-      await state.continueToPayment({ ...CONTACT, 'svc-email': 'z@example.com' });
+      await state.continueToPayment({ ...CONTACT, 'svc-email': 'z@example.com' }, 'test-turnstile-token');
 
       expect(allLoggedText(consoleError)).not.toContain(SECRET);
       expect(state.checkoutError() ?? '').not.toContain(SECRET);
@@ -498,7 +502,7 @@ describe('BookingChannelStateService duplicate-booking guard', () => {
         secret: SECRET,
         payment_url: STRIPE_URL,
       });
-      await state.proceedToPayment();
+      await state.proceedToPayment('test-turnstile-token');
       expect(assign).toHaveBeenCalledWith(STRIPE_URL);
       expect(state.checkingOut()).toBe(true);
 
@@ -508,7 +512,7 @@ describe('BookingChannelStateService duplicate-booking guard', () => {
       expect(state.bookingId()).toBe('b-1');
 
       pay.mockResolvedValueOnce({ payment_url: STRIPE_URL });
-      await state.proceedToPayment();
+      await state.proceedToPayment('test-turnstile-token');
       expect(checkout).toHaveBeenCalledTimes(1);
       expect(pay).toHaveBeenCalledWith('b-1', SECRET);
     });
@@ -519,7 +523,7 @@ describe('BookingChannelStateService duplicate-booking guard', () => {
         secret: SECRET,
         payment_url: STRIPE_URL,
       });
-      await state.proceedToPayment();
+      await state.proceedToPayment('test-turnstile-token');
       pageShow(false);
       expect(state.checkingOut()).toBe(false);
     });
@@ -541,7 +545,7 @@ describe('BookingChannelStateService duplicate-booking guard', () => {
   describe('review fix 1: a paid booking is never cancelled', () => {
     async function bookThenReloadAndChangeStay(): Promise<void> {
       bookWithoutRedirect();
-      await state.proceedToPayment();
+      await state.proceedToPayment('test-turnstile-token');
       expect(checkout).toHaveBeenCalledTimes(1);
       // Paid on Stripe, then a fresh load of the same tab: new service, storage still holds the record.
       state = createState();
@@ -561,7 +565,7 @@ describe('BookingChannelStateService duplicate-booking guard', () => {
         await bookThenReloadAndChangeStay();
         getBooking.mockResolvedValueOnce({ id: 'b-1', status });
 
-        await state.proceedToPayment();
+        await state.proceedToPayment('test-turnstile-token');
 
         expect(getBooking).toHaveBeenCalledWith('b-1', SECRET);
         expect(cancel).not.toHaveBeenCalled();
@@ -582,7 +586,7 @@ describe('BookingChannelStateService duplicate-booking guard', () => {
         payments: [{ status: 'due' }, { status: 'paid' }],
       });
 
-      await state.proceedToPayment();
+      await state.proceedToPayment('test-turnstile-token');
 
       expect(cancel).not.toHaveBeenCalled();
       expect(checkout).toHaveBeenCalledTimes(1);
@@ -594,7 +598,7 @@ describe('BookingChannelStateService duplicate-booking guard', () => {
       cancel.mockResolvedValueOnce(undefined);
       checkout.mockResolvedValueOnce({ booking_id: 'b-2', secret: 's-2', payment_url: STRIPE_URL });
 
-      await state.proceedToPayment();
+      await state.proceedToPayment('test-turnstile-token');
 
       expect(getBooking).toHaveBeenCalledTimes(1);
       expect(cancel).toHaveBeenCalledWith('b-1', SECRET);
@@ -611,7 +615,7 @@ describe('BookingChannelStateService duplicate-booking guard', () => {
         await bookThenReloadAndChangeStay();
         getBooking.mockResolvedValueOnce({ id: 'b-1', status });
 
-        await state.proceedToPayment();
+        await state.proceedToPayment('test-turnstile-token');
 
         expect(cancel).not.toHaveBeenCalled();
         expect(checkout).toHaveBeenCalledTimes(1);
@@ -629,7 +633,7 @@ describe('BookingChannelStateService duplicate-booking guard', () => {
       await bookThenReloadAndChangeStay();
       getBooking.mockRejectedValueOnce(failure);
 
-      await state.proceedToPayment();
+      await state.proceedToPayment('test-turnstile-token');
 
       expect(cancel).not.toHaveBeenCalled();
       expect(checkout).toHaveBeenCalledTimes(1);
@@ -649,7 +653,7 @@ describe('BookingChannelStateService duplicate-booking guard', () => {
       await bookThenReloadAndChangeStay();
       getBooking.mockResolvedValueOnce(record as never);
 
-      await state.proceedToPayment();
+      await state.proceedToPayment('test-turnstile-token');
 
       expect(cancel).not.toHaveBeenCalled();
       expect(checkout).toHaveBeenCalledTimes(1);
@@ -659,7 +663,7 @@ describe('BookingChannelStateService duplicate-booking guard', () => {
 
     it('fails closed without a secret: no lookup, no cancel, no POST', async () => {
       checkout.mockResolvedValueOnce({ booking_id: 'b-nosecret', payment_url: null });
-      await state.proceedToPayment();
+      await state.proceedToPayment('test-turnstile-token');
       state.checkIn.set(new Date(2026, 11, 8));
       const revalidated = parseCartValidateResponse(RECORDED_VALIDATE_SUCCESS_BODY);
       state.validatedItems.set(revalidated.items.slice(0, 1));
@@ -667,7 +671,7 @@ describe('BookingChannelStateService duplicate-booking guard', () => {
       state.validateError.set(null);
       state.rangeConflictError.set(null);
 
-      await state.proceedToPayment();
+      await state.proceedToPayment('test-turnstile-token');
 
       expect(getBooking).not.toHaveBeenCalled();
       expect(cancel).not.toHaveBeenCalled();
@@ -678,7 +682,7 @@ describe('BookingChannelStateService duplicate-booking guard', () => {
     it('keeps the secret out of logs on a failed lookup', async () => {
       await bookThenReloadAndChangeStay();
       getBooking.mockRejectedValueOnce(new Error(`failed for ${SECRET}`));
-      await state.proceedToPayment();
+      await state.proceedToPayment('test-turnstile-token');
       expect(allLoggedText(consoleError)).not.toContain(SECRET);
       expect(state.checkoutError() ?? '').not.toContain(SECRET);
     });
@@ -687,7 +691,7 @@ describe('BookingChannelStateService duplicate-booking guard', () => {
   describe('review fix 2: gone-booking detection matches plain HTTP 404 and 409', () => {
     beforeEach(async () => {
       bookWithoutRedirect();
-      await state.proceedToPayment();
+      await state.proceedToPayment('test-turnstile-token');
     });
 
     it.each([
@@ -697,7 +701,7 @@ describe('BookingChannelStateService duplicate-booking guard', () => {
     ])('/pay answering %s (%s) forgets the booking and does not POST', async (status, code) => {
       pay.mockRejectedValueOnce(new BookingmoodChannelError(status, code, 'x'));
 
-      await state.proceedToPayment();
+      await state.proceedToPayment('test-turnstile-token');
 
       expect(checkout).toHaveBeenCalledTimes(1);
       expect(state.bookingId()).toBeNull();
@@ -707,14 +711,14 @@ describe('BookingChannelStateService duplicate-booking guard', () => {
 
     it('a 409 with an unknown code from /cancel forgets the booking without booking again', async () => {
       cancel.mockRejectedValueOnce(new BookingmoodChannelError(409, 'conflict', 'x'));
-      await state.continueToPayment({ ...CONTACT, 'svc-name': 'Someone Else' });
+      await state.continueToPayment({ ...CONTACT, 'svc-name': 'Someone Else' }, 'test-turnstile-token');
       expect(checkout).toHaveBeenCalledTimes(1);
       expect(state.bookingId()).toBeNull();
     });
 
     it('a plain 404 from the pre-cancel lookup forgets the booking without cancelling or booking', async () => {
       getBooking.mockRejectedValueOnce(new BookingmoodChannelError(404, 'http_404', 'x'));
-      await state.continueToPayment({ ...CONTACT, 'svc-name': 'Someone Else' });
+      await state.continueToPayment({ ...CONTACT, 'svc-name': 'Someone Else' }, 'test-turnstile-token');
       expect(cancel).not.toHaveBeenCalled();
       expect(checkout).toHaveBeenCalledTimes(1);
       expect(state.bookingId()).toBeNull();
@@ -728,7 +732,7 @@ describe('BookingChannelStateService duplicate-booking guard', () => {
 
     it('other statuses do not count as gone (a 500 from /pay keeps the booking)', async () => {
       pay.mockRejectedValueOnce(new BookingmoodChannelError(500, 'http_500', 'x'));
-      await state.proceedToPayment();
+      await state.proceedToPayment('test-turnstile-token');
       expect(state.bookingId()).toBe('b-1');
       expect(state.checkoutError()).toContain('will not be booked twice');
     });
@@ -745,7 +749,7 @@ describe('BookingChannelStateService duplicate-booking guard', () => {
 
     it('is what the guest sees after a timed-out checkout, and no guest message mentions email', async () => {
       checkout.mockRejectedValueOnce(new BookingmoodChannelError(0, 'request_timeout', 'x'));
-      await state.proceedToPayment();
+      await state.proceedToPayment('test-turnstile-token');
       expect(state.checkoutError()).toBe(GUEST_CHECKOUT_UNCONFIRMED_MESSAGE);
       const messages = await import('./booking-channel-guest-messages');
       for (const [name, value] of Object.entries(messages)) {
