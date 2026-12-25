@@ -15,7 +15,13 @@ Global config lives in `src/app/app.config.ts` via `providePrimeNG()` with the *
 
 ### Community license key (public repo)
 
-PrimeNG 22 requires a valid PrimeUI license passed to `providePrimeNG({ license })`. Do **not** commit the key. Set `PRIMENG_LICENSE_KEY` in the environment; all `npm run build*` scripts run through `tools/ng-with-primeng-license.mjs`, which injects the value at build time and restores an empty placeholder file afterward. Production Cloudflare Workers Builds should define `PRIMENG_LICENSE_KEY` as a secret env var; CI runs without it (console warning only).
+PrimeNG 22 requires a valid PrimeUI license passed to `providePrimeNG({ license })`. Do **not** commit the key. Set **`PRIMEUI_LICENSE_KEY`** in the environment; all `npm run build*` scripts run through `tools/ng-with-primeng-license.mjs`, which injects the value at build time and restores an empty placeholder file afterward.
+
+| Environment | `PRIMEUI_LICENSE_KEY` |
+|-------------|----------------------|
+| **GitHub Actions** (`CI / verify`) | Not required — CI passes with the key unset (PrimeUI console warning only). |
+| **Cloudflare Workers Builds** (production deploy) | Required as a build secret/env var before deploy if you want a valid license in the browser bundle. |
+| **Local production builds** | Optional — `export PRIMEUI_LICENSE_KEY=…` or `.env` (gitignored). |
 
 ### Using a component
 

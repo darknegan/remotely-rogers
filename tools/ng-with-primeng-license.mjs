@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Runs `ng` after syncing PrimeNG Community License key from PRIMENG_LICENSE_KEY into a generated TS module.
+ * Runs `ng` after syncing PrimeUI Community License key from PRIMEUI_LICENSE_KEY into a generated TS module.
  * Never commit the license key — set the env var in CI/CD secrets or your shell / .env (gitignored).
  */
 import { spawnSync } from 'node:child_process';
@@ -14,7 +14,7 @@ const injectedPath = path.join(
   'src/app/core/theme/primeng-license-key.injected.ts',
 );
 
-const key = (process.env.PRIMENG_LICENSE_KEY ?? '').trim();
+const key = (process.env.PRIMEUI_LICENSE_KEY ?? '').trim();
 const ngArgs = process.argv.slice(2);
 
 if (ngArgs.length === 0) {
@@ -22,10 +22,10 @@ if (ngArgs.length === 0) {
   process.exit(2);
 }
 
-const emptyInjected = `/** Overwritten at build time by \`tools/ng-with-primeng-license.mjs\` from \`PRIMENG_LICENSE_KEY\`. */\nexport const PRIMENG_LICENSE_KEY_INJECTED = '';\n`;
+const emptyInjected = `/** Overwritten at build time by \`tools/ng-with-primeng-license.mjs\` from \`PRIMEUI_LICENSE_KEY\`. */\nexport const PRIMEUI_LICENSE_KEY_INJECTED = '';\n`;
 
 if (ngArgs[0] === 'build') {
-  const content = `/** Overwritten at build time by \`tools/ng-with-primeng-license.mjs\` from \`PRIMENG_LICENSE_KEY\`. */\nexport const PRIMENG_LICENSE_KEY_INJECTED = ${JSON.stringify(key)};\n`;
+  const content = `/** Overwritten at build time by \`tools/ng-with-primeng-license.mjs\` from \`PRIMEUI_LICENSE_KEY\`. */\nexport const PRIMEUI_LICENSE_KEY_INJECTED = ${JSON.stringify(key)};\n`;
   writeFileSync(injectedPath, content, 'utf8');
 }
 
