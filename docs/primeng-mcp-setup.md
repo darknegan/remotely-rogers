@@ -15,13 +15,15 @@ Global config lives in `src/app/app.config.ts` via `providePrimeNG()` with the *
 
 ### Community license key (public repo)
 
-PrimeNG 22 requires a valid PrimeUI license passed to `providePrimeNG({ license })`. Do **not** commit the key. Set **`PRIMEUI_LICENSE_KEY`** in the environment; all `npm run build*` scripts run through `tools/ng-with-primeng-license.mjs`, which injects the value at build time and restores an empty placeholder file afterward.
+PrimeNG 22 requires a valid PrimeUI license passed to `providePrimeNG({ license })`. Do **not** commit the key. All `npm run build*` scripts run through `tools/ng-with-primeng-license.mjs`, which reads **`process.env.PRIMEUI_LICENSE_KEY` directly** (a value in a gitignored `.env` file is **not** loaded automatically — export it into the shell or use your shell/dotenv wrapper before npm). The script injects the key at build time and restores an empty placeholder in `primeng-license-key.injected.ts` afterward (including on build interrupt).
+
+When `PRIMEUI_LICENSE_KEY` is unset at **production** build time, the build still succeeds, but `primeng` 22.1.6 shows a fixed **“Invalid PrimeUI License”** banner in the browser (not only a console warning). Production bundles should always be built with a valid key.
 
 | Environment | `PRIMEUI_LICENSE_KEY` |
 |-------------|----------------------|
-| **GitHub Actions** (`CI / verify`) | Not required — CI passes with the key unset (PrimeUI console warning only). |
-| **Cloudflare Workers Builds** (production deploy) | Required as a build secret/env var before deploy if you want a valid license in the browser bundle. |
-| **Local production builds** | Optional — `export PRIMEUI_LICENSE_KEY=…` or `.env` (gitignored). |
+| **GitHub Actions** (`CI / verify`) | Not required — CI passes with the key unset; production deploy should not reuse CI artifacts without a keyed build. |
+| **Cloudflare Workers Builds** (production deploy) | **Required** as a build secret/env var before deploy. |
+| **Local production builds** | Set via `export PRIMEUI_LICENSE_KEY=…` (or export from `.env` yourself) before `npm run build*`. |
 
 ### Using a component
 
