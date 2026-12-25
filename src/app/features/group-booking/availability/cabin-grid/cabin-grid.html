@@ -10,7 +10,7 @@
       <p>Loading availability across all cabins…</p>
     </div>
   } @else if (state.error(); as error) {
-    <p-message severity="error" [text]="error" />
+    <p-message severity="error">{{ error }}</p-message>
   } @else {
     <header class="rr-cabin-grid__toolbar">
       <div class="rr-cabin-grid__toolbar-start">
@@ -57,7 +57,7 @@
     </header>
 
     @if (state.selectionError(); as selectionError) {
-      <p-message severity="warn" [text]="selectionError" styleClass="rr-cabin-grid__selection-error" />
+      <p-message severity="warn" styleClass="rr-cabin-grid__selection-error">{{ selectionError }}</p-message>
     }
 
     <div class="rr-cabin-grid__scroll">

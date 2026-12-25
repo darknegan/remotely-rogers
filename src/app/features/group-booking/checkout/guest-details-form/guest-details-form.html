@@ -72,7 +72,7 @@
   </label>
 
   @if (state.checkoutError(); as checkoutError) {
-    <p-message severity="error" [text]="checkoutError" styleClass="rr-guest-form__message" />
+    <p-message severity="error" styleClass="rr-guest-form__message">{{ checkoutError }}</p-message>
   }
 
   <div class="rr-guest-form__actions">

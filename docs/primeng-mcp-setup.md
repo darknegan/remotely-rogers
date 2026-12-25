@@ -1,17 +1,21 @@
 # PrimeNG + MCP for Cursor
 
-This Angular 21 app uses **[PrimeNG](https://primeng.org/)** for UI components. The official **[`@primeng/mcp`](https://www.npmjs.com/package/@primeng/mcp)** server gives AI assistants access to component docs, props, events, theming, and code examples.
+This Angular 22 app uses **[PrimeNG](https://primeng.org/)** for UI components. The official **[`@primeng/mcp`](https://www.npmjs.com/package/@primeng/mcp)** server gives AI assistants access to component docs, props, events, theming, and code examples.
 
 ## Library setup (already in repo)
 
 | Package | Purpose |
 |---------|---------|
-| `primeng` | Component library (v21, matches Angular 21) |
-| `@primeuix/themes` | Aura theme preset |
+| `primeng` | Component library (v22) |
+| `@primeuix/themes` | Aura v3 theme preset |
 | `primeicons` | Icon font |
 | `@angular/animations` | Required for PrimeNG motion (overlays, transitions) |
 
-Global config lives in `src/app/app.config.ts` via `providePrimeNG()` with the **Remotely Rogers** preset (`src/app/core/theme/remotely-rogers-preset.ts` — forest green primary). Icons are imported in `src/styles.scss`. Content page layouts use shared styles in `src/styles/primeng-content.scss`.
+Global config lives in `src/app/app.config.ts` via `providePrimeNG()` with the **Remotely Rogers** preset (`src/app/core/theme/remotely-rogers-preset.ts` — oxblood primary). Icons are imported in `src/styles.scss`. Content page layouts use shared styles in `src/styles/primeng-content.scss`.
+
+### Community license key (public repo)
+
+PrimeNG 22 requires a valid PrimeUI license passed to `providePrimeNG({ license })`. Do **not** commit the key. Set `PRIMENG_LICENSE_KEY` in the environment; all `npm run build*` scripts run through `tools/ng-with-primeng-license.mjs`, which injects the value at build time and restores an empty placeholder file afterward. Production Cloudflare Workers Builds should define `PRIMENG_LICENSE_KEY` as a secret env var; CI runs without it (console warning only).
 
 ### Using a component
 

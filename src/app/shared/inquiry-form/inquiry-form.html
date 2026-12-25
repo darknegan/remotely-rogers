@@ -1,5 +1,5 @@
 @if (sent()) {
-  <p-message severity="success" text="Message received. Jeff will write back shortly." />
+  <p-message severity="success">Message received. Jeff will write back shortly.</p-message>
 } @else {
   <form class="rr-form" [formGroup]="form" (ngSubmit)="submit()">
     <label>

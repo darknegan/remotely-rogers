@@ -51,6 +51,6 @@
   </div>
 
   @if (state.dateError(); as dateError) {
-    <p-message severity="warn" [text]="dateError" styleClass="rr-date-form__message" />
+    <p-message severity="warn" styleClass="rr-date-form__message">{{ dateError }}</p-message>
   }
 </form>
