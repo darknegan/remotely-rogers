@@ -26,22 +26,16 @@ export const RemotelyRogersPreset = definePreset(Aura, {
       800: '#3e1218',
       900: '#2b0c10',
       950: '#1a0709',
+      color: 'light-dark(#6c2029, #b86d76)',
+      contrastColor: 'light-dark(#f7f2e7, #1a0709)',
+      hoverColor: 'light-dark(#882a34, #d7aeb3)',
+      activeColor: 'light-dark(#561920, #edd8db)',
     },
-    colorScheme: {
-      light: {
-        primary: {
-          color: '#6c2029',
-          contrastColor: '#f7f2e7',
-          hoverColor: '#882a34',
-          activeColor: '#561920',
-        },
-        highlight: {
-          background: '#6c2029',
-          focusBackground: '#882a34',
-          color: '#f7f2e7',
-          focusColor: '#f7f2e7',
-        },
-      },
+    highlight: {
+      background: '#6c2029',
+      focusBackground: '#882a34',
+      color: '#f7f2e7',
+      focusColor: '#f7f2e7',
     },
   },
 });

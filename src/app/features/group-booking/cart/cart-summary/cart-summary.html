@@ -26,19 +26,17 @@
     </div>
 
     @if (state.reservationsOff()) {
-      <p-message
-        severity="info"
-        text="Reservations are temporarily unavailable. Browse dates and pricing, but checkout is disabled."
-        styleClass="rr-cart__warning"
-      />
+      <p-message severity="info" styleClass="rr-cart__warning">
+        Reservations are temporarily unavailable. Browse dates and pricing, but checkout is disabled.
+      </p-message>
     }
 
     @if (state.cartMinStayError(); as minStayError) {
-      <p-message severity="warn" [text]="minStayError" styleClass="rr-cart__warning" />
+      <p-message severity="warn" styleClass="rr-cart__warning">{{ minStayError }}</p-message>
     }
 
     @if (state.selectionError(); as selectionError) {
-      <p-message severity="warn" [text]="selectionError" styleClass="rr-cart__warning" />
+      <p-message severity="warn" styleClass="rr-cart__warning">{{ selectionError }}</p-message>
     }
 
     @if (state.cartItems().length === 0) {

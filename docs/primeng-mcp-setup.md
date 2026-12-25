@@ -1,17 +1,29 @@
 # PrimeNG + MCP for Cursor
 
-This Angular 21 app uses **[PrimeNG](https://primeng.org/)** for UI components. The official **[`@primeng/mcp`](https://www.npmjs.com/package/@primeng/mcp)** server gives AI assistants access to component docs, props, events, theming, and code examples.
+This Angular 22 app uses **[PrimeNG](https://primeng.org/)** for UI components. The official **[`@primeng/mcp`](https://www.npmjs.com/package/@primeng/mcp)** server gives AI assistants access to component docs, props, events, theming, and code examples.
 
 ## Library setup (already in repo)
 
 | Package | Purpose |
 |---------|---------|
-| `primeng` | Component library (v21, matches Angular 21) |
-| `@primeuix/themes` | Aura theme preset |
+| `primeng` | Component library (v22) |
+| `@primeuix/themes` | Aura v3 theme preset |
 | `primeicons` | Icon font |
 | `@angular/animations` | Required for PrimeNG motion (overlays, transitions) |
 
-Global config lives in `src/app/app.config.ts` via `providePrimeNG()` with the **Remotely Rogers** preset (`src/app/core/theme/remotely-rogers-preset.ts` — forest green primary). Icons are imported in `src/styles.scss`. Content page layouts use shared styles in `src/styles/primeng-content.scss`.
+Global config lives in `src/app/app.config.ts` via `providePrimeNG()` with the **Remotely Rogers** preset (`src/app/core/theme/remotely-rogers-preset.ts` — oxblood primary). Icons are imported in `src/styles.scss`. Content page layouts use shared styles in `src/styles/primeng-content.scss`.
+
+### Community license key (public repo)
+
+PrimeNG 22 requires a valid PrimeUI license passed to `providePrimeNG({ license })`. Do **not** commit the key. All `npm run build*` scripts run through `tools/ng-with-primeng-license.mjs`, which reads **`process.env.PRIMEUI_LICENSE_KEY` directly** (a value in a gitignored `.env` file is **not** loaded automatically — export it into the shell or use your shell/dotenv wrapper before npm). The script injects the key at build time and restores an empty placeholder in `primeng-license-key.injected.ts` afterward (including on build interrupt).
+
+When `PRIMEUI_LICENSE_KEY` is unset at **production** build time, the build still succeeds, but `primeng` 22.1.6 shows a fixed **“Invalid PrimeUI License”** banner in the browser (not only a console warning). Production bundles should always be built with a valid key.
+
+| Environment | `PRIMEUI_LICENSE_KEY` |
+|-------------|----------------------|
+| **GitHub Actions** (`CI / verify`) | Not required — CI passes with the key unset; production deploy should not reuse CI artifacts without a keyed build. |
+| **Cloudflare Workers Builds** (production deploy) | **Required** as a build secret/env var before deploy. |
+| **Local production builds** | Set via `export PRIMEUI_LICENSE_KEY=…` (or export from `.env` yourself) before `npm run build*`. |
 
 ### Using a component
 

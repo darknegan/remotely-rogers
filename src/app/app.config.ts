@@ -4,9 +4,12 @@ import { provideAnimationsAsync } from '@angular/platform-browser/animations/asy
 import { provideRouter, withInMemoryScrolling } from '@angular/router';
 import { providePrimeNG } from 'primeng/config';
 
+import { readPrimengLicenseKey } from './core/theme/primeng-license-key';
 import { RemotelyRogersPreset } from './core/theme/remotely-rogers-preset';
 import { routes } from './app.routes';
 import { SeoService } from './core/seo/seo.service';
+
+const primengLicense = readPrimengLicenseKey();
 
 export const appConfig: ApplicationConfig = {
   providers: [
@@ -27,6 +30,7 @@ export const appConfig: ApplicationConfig = {
       deps: [SeoService],
     },
     providePrimeNG({
+      ...(primengLicense ? { license: primengLicense } : {}),
       theme: {
         preset: RemotelyRogersPreset,
         options: {

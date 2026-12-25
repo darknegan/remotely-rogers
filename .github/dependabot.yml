@@ -6,6 +6,9 @@ updates:
       interval: weekly
       day: monday
     open-pull-requests-limit: 10
+    ignore:
+      - dependency-name: typescript
+        versions: [">= 7.0.0"]
     groups:
       angular:
         patterns:

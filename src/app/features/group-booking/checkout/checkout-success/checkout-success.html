@@ -10,7 +10,7 @@
   @if (bookingState.checkoutLoading()) {
     <p>Loading booking status…</p>
   } @else if (bookingState.checkoutError(); as checkoutError) {
-    <p-message severity="warn" [text]="checkoutError" styleClass="rr-checkout-success__message" />
+    <p-message severity="warn" styleClass="rr-checkout-success__message">{{ checkoutError }}</p-message>
   }
 
   @if (bookingState.checkoutReference(); as reference) {
