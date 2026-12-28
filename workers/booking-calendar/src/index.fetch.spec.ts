@@ -66,6 +66,7 @@ vi.mock('./channel-checkout', () => ({
   createChannelBookingCheckout: vi.fn(async () => ({
     booking_id: 'channel-booking-1',
     payment_url: 'https://www.bookingmood.com/pay/channel-1',
+    reference: 'REF-CHANNEL-1',
   })),
 }));
 
@@ -88,11 +89,19 @@ function mockBookingStateKv(): KVNamespace {
   } as unknown as KVNamespace;
 }
 
+function mockRateLimitBinding(allow = true): RateLimit {
+  return {
+    limit: vi.fn(async () => ({ success: allow })),
+  };
+}
+
 function writeReadyEnv(flag: string | undefined): BookingWorkerEnv {
   return {
     ASSETS: { fetch: vi.fn() } as unknown as Fetcher,
     BOOKING_STATE: mockBookingStateKv(),
     BOOKING_COORDINATOR: {} as DurableObjectNamespace,
+    BOOKING_API_RATE_LIMIT: mockRateLimitBinding(),
+    BOOKING_CHECKOUT_RATE_LIMIT: mockRateLimitBinding(),
     BOOKINGMOOD_API_KEY: 'test-key',
     BOOKINGMOOD_PRODUCT_MAP: JSON.stringify({ 1: PRODUCT, 2: PRODUCT }),
     BOOKINGMOOD_CAPACITY_GROUP_ID: CAPACITY,
@@ -108,15 +117,15 @@ function writeReadyEnv(flag: string | undefined): BookingWorkerEnv {
 const singleCheckout: GroupCheckoutRequest = {
   guest: { firstName: 'A', lastName: 'B', email: 'a@example.com' },
   adults: 2,
-  cabins: [{ cabinId: 1, arrival: '2026-07-01', departure: '2026-07-03' }],
+  cabins: [{ cabinId: 1, arrival: '2027-07-01', departure: '2027-07-03' }],
 };
 
 const groupCheckout: GroupCheckoutRequest = {
   guest: { firstName: 'A', lastName: 'B', email: 'a@example.com' },
   adults: 2,
   cabins: [
-    { cabinId: 1, arrival: '2026-07-01', departure: '2026-07-03' },
-    { cabinId: 2, arrival: '2026-07-05', departure: '2026-07-07' },
+    { cabinId: 1, arrival: '2027-07-01', departure: '2027-07-03' },
+    { cabinId: 2, arrival: '2027-07-05', departure: '2027-07-07' },
   ],
 };
 
@@ -171,11 +180,11 @@ async function postAvailability(
   };
 }
 
-async function getProducts(env: BookingWorkerEnv) {
+async function getProducts(env: BookingWorkerEnv, clientIp = '203.0.113.50') {
   const assetsFetch = vi.fn(async () => new Response('asset-fallback', { status: 200 }));
   const request = new Request('http://localhost:4200/api/products', {
     method: 'GET',
-    headers: { Origin: 'http://localhost:4200' },
+    headers: { Origin: 'http://localhost:4200', 'CF-Connecting-IP': clientIp },
   });
 
   const response = await worker.fetch(
@@ -374,21 +383,28 @@ describe('booking worker fetch handler', () => {
       const env = writeReadyEnv('true');
       const { response, payload } = await postChannelCheckout(env, {
         channelId: DEV_BOOKINGMOOD_CHANNEL_ID,
-        items: [{ product_id: PRODUCT, arrival: '2026-07-01', departure: '2026-07-03' }],
+        items: [
+          {
+            product_id: PRODUCT,
+            interval: { start: '2027-07-01', end: '2027-07-03' },
+          },
+        ],
         turnstileToken: 'ok-token',
       });
       expect(response.status).toBe(200);
       expect(payload.booking_id).toBe('channel-booking-1');
+      expect((payload as { statusToken?: string }).statusToken).toBeTruthy();
       expect(createChannelBookingCheckout).toHaveBeenCalled();
     });
 
     it('returns 429 with Retry-After when channel checkout rate limit exceeded', async () => {
-      const kv = mockBookingStateKv();
+      const checkoutLimit = mockRateLimitBinding();
+      vi.mocked(checkoutLimit.limit)
+        .mockResolvedValueOnce({ success: true })
+        .mockResolvedValueOnce({ success: false });
       const env: BookingWorkerEnv = {
         ...writeReadyEnv('true'),
-        BOOKING_STATE: kv,
-        BOOKING_RATE_LIMIT_CHECKOUT_MAX: '1',
-        BOOKING_RATE_LIMIT_WINDOW_MS: '60000',
+        BOOKING_CHECKOUT_RATE_LIMIT: checkoutLimit,
       };
       const body = {
         channelId: DEV_BOOKINGMOOD_CHANNEL_ID,
@@ -408,15 +424,16 @@ describe('booking worker fetch handler', () => {
   describe('POST /api/availability', () => {
     it('returns bookingEnabled false and unavailable cabins when mapping missing (no asset fallback)', async () => {
       const assetsFetch = vi.fn();
-      const env = {
+      const env: BookingWorkerEnv = {
         ASSETS: { fetch: assetsFetch } as unknown as Fetcher,
         BOOKINGMOOD_API_KEY: 'test-key',
         BOOKINGMOOD_BOOKING_ENABLED: 'false',
+        BOOKING_API_RATE_LIMIT: mockRateLimitBinding(),
       };
 
       const { response, payload } = await postAvailability(env, {
-        arrival: '2026-07-01',
-        departure: '2026-07-03',
+        arrival: '2027-07-01',
+        departure: '2027-07-03',
         adults: 2,
       });
 
@@ -435,8 +452,8 @@ describe('booking worker fetch handler', () => {
       providerClient.search.mockResolvedValue([]);
 
       const { response, payload, assetsFetch } = await postAvailability(writeReadyEnv('false'), {
-        arrival: '2026-07-01',
-        departure: '2026-07-03',
+        arrival: '2027-07-01',
+        departure: '2027-07-03',
         adults: 2,
       });
 
@@ -457,8 +474,8 @@ describe('booking worker fetch handler', () => {
       ['missing', undefined],
     ] as const)('returns 400 for %s adults before Bookingmood calls', async (_label, adults) => {
       const { response, payload } = await postAvailability(writeReadyEnv('false'), {
-        arrival: '2026-07-01',
-        departure: '2026-07-03',
+        arrival: '2027-07-01',
+        departure: '2027-07-03',
         adults,
       });
 
@@ -472,29 +489,30 @@ describe('booking worker fetch handler', () => {
       providerClient.getAvailability.mockResolvedValue([
         {
           product_id: PRODUCT,
-          intervals: [{ start: '2026-07-01', end: '2026-07-05', status: 'available' }],
+          intervals: [{ start: '2027-07-01', end: '2027-07-05', status: 'available' }],
         },
       ]);
       providerClient.search.mockResolvedValue([]);
 
-      const kv = mockBookingStateKv();
+      const apiLimit = mockRateLimitBinding();
+      vi.mocked(apiLimit.limit)
+        .mockResolvedValueOnce({ success: true })
+        .mockResolvedValueOnce({ success: false });
       const env: BookingWorkerEnv = {
         ...writeReadyEnv('false'),
-        BOOKING_STATE: kv,
-        BOOKING_RATE_LIMIT_MAX: '1',
-        BOOKING_RATE_LIMIT_WINDOW_MS: '60000',
+        BOOKING_API_RATE_LIMIT: apiLimit,
       };
 
       const first = await postAvailability(env, {
-        arrival: '2026-07-01',
-        departure: '2026-07-03',
+        arrival: '2027-07-01',
+        departure: '2027-07-03',
         adults: 2,
       });
       expect(first.response.status).toBe(200);
 
       const second = await postAvailability(env, {
-        arrival: '2026-07-01',
-        departure: '2026-07-03',
+        arrival: '2027-07-01',
+        departure: '2027-07-03',
         adults: 2,
       });
       expect(second.response.status).toBe(429);

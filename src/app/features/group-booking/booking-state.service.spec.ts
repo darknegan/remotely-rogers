@@ -13,6 +13,10 @@ import {
   startOfDay,
   toDateKey,
 } from '../../core/utils/date-utils';
+import {
+  loadBookingStatusToken,
+  saveBookingStatusToken,
+} from '../../core/booking/booking-status-token.store';
 import { BookingStateService } from './booking-state.service';
 import { useFrozenClock } from '../../testing/frozen-clock';
 
@@ -530,5 +534,88 @@ describe('BookingStateService booking write policy', () => {
     });
 
     expect(createCheckout).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('BookingStateService booking status token', () => {
+  let service: BookingStateService;
+  let getBookingStatus: ReturnType<typeof vi.fn>;
+  let createCheckout: ReturnType<typeof vi.fn>;
+  const assignSpy = vi.fn();
+
+  beforeEach(() => {
+    getBookingStatus = vi.fn(() =>
+      of({
+        reference: 'REF-99',
+        paymentRecorded: true,
+        bookingConfirmed: false,
+        cancelled: false,
+        updatedAt: new Date().toISOString(),
+        verified: true,
+      }),
+    );
+    createCheckout = vi.fn(() =>
+      of({
+        reference: 'REF-99',
+        statusToken: 'worker-status-secret',
+        paymentUrl: 'https://www.bookingmood.com/pay/test',
+      }),
+    );
+
+    vi.stubGlobal('location', { ...window.location, assign: assignSpy });
+
+    TestBed.configureTestingModule({
+      providers: [
+        BookingStateService,
+        provideRouter([]),
+        {
+          provide: BookingApiService,
+          useValue: {
+            getConfig: () => CABIN_CONFIG,
+            fetchAvailability: vi.fn(() => of({ cabins: [], bookingEnabled: true })),
+            createCheckout,
+            getBookingStatus,
+            resetCheckoutIdempotencyKey: vi.fn(),
+          },
+        },
+      ],
+    });
+
+    sessionStorage.clear();
+    service = TestBed.inject(BookingStateService);
+    assignSpy.mockClear();
+  });
+
+  it('persists statusToken in sessionStorage before payment redirect (not in the URL)', () => {
+    service.availabilityMap.set({ 1: sampleQuote(1) });
+    service.replaceCabinSelections({
+      1: {
+        cabinId: 1,
+        arrival: parseDateKey('2026-08-01'),
+        departure: parseDateKey('2026-08-03'),
+      },
+    });
+    service.bookingEnabled.set(true);
+
+    service.submitCheckout({
+      firstName: 'A',
+      lastName: 'B',
+      email: 'a@example.com',
+    });
+
+    expect(assignSpy).toHaveBeenCalled();
+    expect(loadBookingStatusToken('REF-99')).toBe('worker-status-secret');
+  });
+
+  it('loads status from sessionStorage by reference after an external redirect', () => {
+    saveBookingStatusToken('REF-99', 'stored-token');
+    service.loadCheckoutReference('REF-99');
+    expect(getBookingStatus).toHaveBeenCalledWith('REF-99', 'stored-token');
+  });
+
+  it('shows a friendly error when sessionStorage has no token for the reference', () => {
+    service.loadCheckoutReference('REF-UNKNOWN');
+    expect(getBookingStatus).not.toHaveBeenCalled();
+    expect(service.checkoutError()).toMatch(/could not verify/i);
   });
 });

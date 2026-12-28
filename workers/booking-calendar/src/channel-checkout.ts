@@ -2,6 +2,7 @@ import { assertBookingmoodChannelAllowed } from '../../../src/app/core/booking/c
 import { BOOKINGMOOD_PUBLIC_API_BASE } from '../../../src/app/core/booking/channel/bookingmood-channel-client';
 import { BookingmoodCartItemRequest } from '../../../src/app/core/booking/channel/bookingmood-channel.types';
 import { BookingWorkerEnv, isBookingWriteEnabled } from './booking-config';
+import { assertValidChannelCheckoutItems } from './channel-checkout-validation';
 import { HttpError } from './bookingmood-client';
 
 export interface ChannelCheckoutRequestBody {
@@ -36,13 +37,7 @@ export async function createChannelBookingCheckout(
     throw new HttpError(403, 'This booking channel is not allowed.');
   }
 
-  const items = body.items;
-  if (!Array.isArray(items) || items.length === 0) {
-    throw new HttpError(400, 'Cart items are required.');
-  }
-  if (items.length > 6) {
-    throw new HttpError(400, 'Too many cabins in one checkout request.');
-  }
+  const items = assertValidChannelCheckoutItems(body.items);
 
   const url = `${BOOKINGMOOD_PUBLIC_API_BASE}/channels/${encodeURIComponent(channelId)}/cart/checkout`;
   const response = await fetchImpl(url, {
@@ -72,11 +67,18 @@ export async function createChannelBookingCheckout(
     throw new HttpError(429, 'Too many requests. Please wait and try again.');
   }
   if (!response.ok) {
-    const message =
-      typeof (parsed as { message?: string })?.message === 'string'
-        ? (parsed as { message: string }).message
-        : 'Unable to start checkout.';
-    throw new HttpError(response.status >= 400 && response.status < 500 ? response.status : 502, message);
+    console.error('bookingmood_channel_checkout_failed', {
+      status: response.status,
+      body: typeof parsed === 'string' ? parsed.slice(0, 200) : parsed,
+    });
+    if (response.status >= 400 && response.status < 500) {
+      const message =
+        typeof (parsed as { message?: string })?.message === 'string'
+          ? (parsed as { message: string }).message
+          : 'Unable to start checkout.';
+      throw new HttpError(response.status, message);
+    }
+    throw new HttpError(502, 'Unable to start checkout.');
   }
 
   return parsed as BookingmoodChannelCheckoutResult;

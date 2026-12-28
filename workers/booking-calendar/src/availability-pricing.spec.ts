@@ -18,8 +18,8 @@ describe('quoteStaySubtotalsViaCartValidate', () => {
     const map = await quoteStaySubtotalsViaCartValidate(
       client,
       ENV,
-      '2026-12-07',
-      '2026-12-09',
+      '2027-12-07',
+      '2027-12-09',
       { [ENV.BOOKINGMOOD_CAPACITY_GROUP_ID!]: 2 },
       [
         { cabinId: 1, productId: '936c1ff7-2900-410b-9ced-cc2cf6ec3b65' },
@@ -44,8 +44,8 @@ describe('quoteStaySubtotalsViaCartValidate', () => {
     const map = await quoteStaySubtotalsViaCartValidate(
       client,
       ENV,
-      '2026-12-07',
-      '2026-12-09',
+      '2027-12-07',
+      '2027-12-09',
       { [ENV.BOOKINGMOOD_CAPACITY_GROUP_ID!]: 2 },
       [
         { cabinId: 1, productId: '936c1ff7-2900-410b-9ced-cc2cf6ec3b65' },

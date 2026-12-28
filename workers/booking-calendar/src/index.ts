@@ -3,13 +3,23 @@ import { PublicBookingStatus } from '../../../src/app/core/models/booking.models
 import { BookingWorkerEnv, isBookingWriteEnabled } from './booking-config';
 import { buildAvailabilityResponse, listPublicProducts } from './availability';
 import { handleBookingmoodWebhook } from './bookingmood-webhook';
-import { getPublicBookingStatusFromCoordinator } from './booking-status-coordinator';
+import {
+  getPublicBookingStatusFromCoordinator,
+  seedPublicBookingStatus,
+} from './booking-status-coordinator';
+import {
+  assertValidBookingReference,
+  issueBookingStatusToken,
+  verifyBookingStatusToken,
+} from './booking-status-token';
 import { BookingmoodClient, HttpError, requireBookingmoodClient } from './bookingmood-client';
 import { createChannelBookingCheckout } from './channel-checkout';
+import { readJsonObjectBody } from './read-json-body';
+import { responseErrorForClient, GENERIC_SERVICE_UNAVAILABLE } from './safe-client-error';
 import {
-  clientIp,
+  assertTrustedClientIp,
+  enforceApiRateLimit,
   enforceCheckoutRateLimit,
-  enforceRateLimit,
   strictRateLimitClientIp,
 } from './rate-limit';
 import { verifyTurnstileToken } from './turnstile';
@@ -21,6 +31,25 @@ const FRAME_ANCESTORS =
   "frame-ancestors 'self' https://remotelyrogers.com https://www.remotelyrogers.com";
 
 const SITE_WORKER_ORIGIN = 'https://remotely-rogers-web.drakedavisdev.workers.dev';
+const PRODUCTS_CACHE_MAX_AGE_SEC = 120;
+
+const STATUS_TOKEN_HEADER = 'X-Booking-Status-Token';
+
+async function matchDefaultCache(request: Request): Promise<Response | undefined> {
+  try {
+    return (await caches.default.match(request)) ?? undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+async function putDefaultCache(request: Request, response: Response): Promise<void> {
+  try {
+    await caches.default.put(request, response);
+  } catch {
+    // Cache API is optional in local tests.
+  }
+}
 
 function isAllowedBrowserOrigin(origin: string): boolean {
   return (
@@ -38,7 +67,7 @@ function corsHeaders(request: Request): Record<string, string> {
   return {
     'Access-Control-Allow-Origin': allowed ? origin : 'https://remotelyrogers.com',
     'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
-    'Access-Control-Allow-Headers': 'Content-Type, Idempotency-Key',
+    'Access-Control-Allow-Headers': `Content-Type, Idempotency-Key, ${STATUS_TOKEN_HEADER}`,
   };
 }
 
@@ -81,8 +110,28 @@ function requestOrigin(request: Request): string {
   return new URL(request.url).origin;
 }
 
+function rateLimitDeniedResponse(
+  request: Request,
+  result: { retryAfterSeconds?: number; serviceUnavailable?: boolean },
+): Response {
+  if (result.serviceUnavailable) {
+    return json(request, { error: GENERIC_SERVICE_UNAVAILABLE }, 503);
+  }
+
+  return json(
+    request,
+    { error: 'Too many requests.' },
+    429,
+    result.retryAfterSeconds ? { 'Retry-After': String(result.retryAfterSeconds) } : undefined,
+  );
+}
+
 export default {
-  async fetch(request: Request, env: BookingWorkerEnv): Promise<Response> {
+  async fetch(
+    request: Request,
+    env: BookingWorkerEnv,
+    ctx?: ExecutionContext,
+  ): Promise<Response> {
     const url = new URL(request.url);
 
     if (request.method === 'OPTIONS' && url.pathname.startsWith('/api/')) {
@@ -91,35 +140,62 @@ export default {
 
     try {
       if (url.pathname === '/api/availability' && request.method === 'POST') {
-        const rate = await enforceRateLimit(env, clientIp(request), 'availability');
+        const clientKey = assertTrustedClientIp(request);
+        const rate = await enforceApiRateLimit(env, clientKey, 'availability');
         if (!rate.allowed) {
-          return json(
-            request,
-            { error: 'Too many requests.' },
-            429,
-            rate.retryAfterSeconds
-              ? { 'Retry-After': String(rate.retryAfterSeconds) }
-              : undefined,
-          );
+          return rateLimitDeniedResponse(request, rate);
         }
 
-        const body = (await request.json()) as {
-          arrival: string;
-          departure: string;
-          adults: number;
-        };
+        const body = await readJsonObjectBody(request);
+        const arrival = String(body['arrival'] ?? '');
+        const departure = String(body['departure'] ?? '');
+        const adultsRaw = body['adults'];
+        if (typeof adultsRaw !== 'number' || !Number.isInteger(adultsRaw)) {
+          throw new HttpError(400, 'Guest count must be a whole number.');
+        }
+        const adults = adultsRaw;
 
         const client = env.BOOKINGMOOD_API_KEY?.trim()
           ? requireBookingmoodClient(env.BOOKINGMOOD_API_KEY)
           : new BookingmoodClient('offline');
-        const result = await buildAvailabilityResponse(body, client, env, requestOrigin(request));
+        const result = await buildAvailabilityResponse(
+          { arrival, departure, adults },
+          client,
+          env,
+          requestOrigin(request),
+        );
         return json(request, result);
       }
 
       if (url.pathname === '/api/products' && request.method === 'GET') {
+        const clientKey = assertTrustedClientIp(request);
+        const rate = await enforceApiRateLimit(env, clientKey, 'products');
+        if (!rate.allowed) {
+          return rateLimitDeniedResponse(request, rate);
+        }
+
+        const cacheKey = new Request(`${url.origin}${url.pathname}`, { method: 'GET' });
+        const cached = await matchDefaultCache(cacheKey);
+        if (cached) {
+          const headers = new Headers(cached.headers);
+          for (const [key, value] of Object.entries(corsHeaders(request))) {
+            headers.set(key, value);
+          }
+          return new Response(cached.body, { status: cached.status, headers });
+        }
+
         const client = requireBookingmoodClient(env.BOOKINGMOOD_API_KEY);
         const products = await listPublicProducts(client, env);
-        return json(request, { products });
+        const response = json(request, { products }, 200, {
+          'Cache-Control': `public, max-age=${PRODUCTS_CACHE_MAX_AGE_SEC}`,
+        });
+        const cacheWrite = putDefaultCache(cacheKey, response.clone());
+        if (ctx) {
+          ctx.waitUntil(cacheWrite);
+        } else {
+          void cacheWrite;
+        }
+        return response;
       }
 
       if (url.pathname === '/api/booking/public-config' && request.method === 'GET') {
@@ -129,16 +205,33 @@ export default {
       }
 
       if (url.pathname === '/api/booking/status' && request.method === 'GET') {
-        const reference = url.searchParams.get('reference')?.trim() ?? '';
+        const clientKey = assertTrustedClientIp(request);
+        const rate = await enforceApiRateLimit(env, clientKey, 'booking-status');
+        if (!rate.allowed) {
+          return rateLimitDeniedResponse(request, rate);
+        }
+
+        const referenceParam = url.searchParams.get('reference') ?? '';
+        const reference = referenceParam.trim()
+          ? assertValidBookingReference(referenceParam)
+          : null;
         if (!reference) {
           throw new HttpError(400, 'reference query parameter is required.');
         }
 
+        const statusToken = request.headers.get(STATUS_TOKEN_HEADER)?.trim() ?? '';
+        if (!statusToken) {
+          throw new HttpError(401, 'Booking status token is required.');
+        }
+
+        const tokenValid = await verifyBookingStatusToken(env, reference, statusToken);
+        if (!tokenValid) {
+          throw new HttpError(403, 'Invalid booking status token.');
+        }
+
         if (!env.BOOKING_COORDINATOR) {
-          throw new HttpError(
-            503,
-            'Booking status lookup requires BOOKING_COORDINATOR durable object binding.',
-          );
+          console.error('booking_worker_missing_booking_coordinator');
+          throw new HttpError(503, 'Booking service is temporarily unavailable.');
         }
 
         const status = await getPublicBookingStatusFromCoordinator(env, reference);
@@ -176,6 +269,9 @@ export default {
 
         const rate = await enforceCheckoutRateLimit(env, clientKey, 'channel-checkout');
         if (!rate.allowed) {
+          if (rate.serviceUnavailable) {
+            return json(request, { error: GENERIC_SERVICE_UNAVAILABLE }, 503);
+          }
           return json(
             request,
             { error: 'Too many checkout attempts. Please wait and try again.' },
@@ -186,23 +282,13 @@ export default {
           );
         }
 
-        let body: {
-          channelId?: string;
-          items?: unknown;
-          turnstileToken?: string;
-        };
-        try {
-          body = (await request.json()) as typeof body;
-        } catch {
-          throw new HttpError(400, 'Invalid JSON request body.');
-        }
-        if (body === null || typeof body !== 'object' || Array.isArray(body)) {
-          throw new HttpError(400, 'Invalid JSON request body.');
-        }
+        const body = await readJsonObjectBody(request);
+        const turnstileToken =
+          typeof body['turnstileToken'] === 'string' ? body['turnstileToken'] : undefined;
 
         const turnstile = await verifyTurnstileToken(
           env,
-          body.turnstileToken,
+          turnstileToken,
           clientKey,
           url.hostname,
         );
@@ -212,13 +298,30 @@ export default {
 
         const result = await createChannelBookingCheckout(
           {
-            channelId: body.channelId ?? '',
-            items: (body.items ?? []) as BookingmoodCartItemRequest[],
+            channelId: String(body['channelId'] ?? ''),
+            items: body['items'] as BookingmoodCartItemRequest[],
           },
           env,
         );
 
-        return json(request, result);
+        let statusToken: string | undefined;
+        const reference = result.reference?.trim();
+        if (reference) {
+          try {
+            await seedPublicBookingStatus(env, reference);
+            statusToken = await issueBookingStatusToken(env, reference);
+          } catch (error) {
+            console.error('booking_status_token_issue_failed', {
+              reference,
+              message: error instanceof Error ? error.message : String(error),
+            });
+          }
+        }
+
+        return json(request, {
+          ...result,
+          ...(statusToken ? { statusToken } : {}),
+        });
       }
 
       if (url.pathname === '/api/bookingmood/webhook' && request.method === 'POST') {
@@ -238,9 +341,7 @@ export default {
         throw new HttpError(410, 'Legacy checkout session route is retired.');
       }
     } catch (error) {
-      const status = error instanceof HttpError ? error.status : 500;
-      const message =
-        error instanceof Error ? error.message : 'Unable to process the booking request.';
+      const { status, message } = responseErrorForClient(error);
       return json(request, { error: message }, status);
     }
 

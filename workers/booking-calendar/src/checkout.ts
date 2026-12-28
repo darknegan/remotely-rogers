@@ -29,12 +29,37 @@ import { sanitizePaymentUrl } from './payment-url';
 import { shortCabinName } from './checkout-format';
 import { assertAdultsAllowed } from './guest-adults';
 import { assertMinimumStayForCabinLine } from './min-stay';
+import {
+  assertValidStayDateRange,
+  DATE_KEY_PATTERN,
+} from './booking-date-validation';
 
 const INDETERMINATE_CHECKOUT_MESSAGE =
   'A previous checkout attempt for these dates is still processing. Please wait a couple of minutes or contact the host before trying again.';
 
-const DATE_KEY = /^\d{4}-\d{2}-\d{2}$/;
 const UPSTREAM_TIMEOUT_MS = 25_000;
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+function assertGuestFieldLengths(guest: {
+  firstName: string;
+  lastName: string;
+  email: string;
+  phone?: string;
+  notes?: string;
+}): void {
+  if (guest.firstName.length > 100 || guest.lastName.length > 100) {
+    throw new HttpError(400, 'Guest name fields are too long.');
+  }
+  if (guest.email.length > 254 || !EMAIL_PATTERN.test(guest.email)) {
+    throw new HttpError(400, 'A valid email address is required.');
+  }
+  if ((guest.phone?.length ?? 0) > 30) {
+    throw new HttpError(400, 'Phone number is too long.');
+  }
+  if ((guest.notes?.length ?? 0) > 1000) {
+    throw new HttpError(400, 'Notes are too long.');
+  }
+}
 
 export interface BookingCheckoutResponse {
   paymentUrl: string | null;
@@ -52,17 +77,11 @@ export async function createBookingCheckout(
   idempotencyKey?: string,
 ): Promise<BookingCheckoutResponse> {
   if (!isBookingWriteEnabled(env)) {
-    throw new HttpError(
-      503,
-      'Booking checkout is disabled until Bookingmood API, product map, form services, BOOKING_STATE KV, and BOOKING_COORDINATOR are configured.',
-    );
+    throw new HttpError(503, 'Live booking checkout is disabled on this worker.');
   }
 
   if (!hasDurableBookingStorage(env)) {
-    throw new HttpError(
-      503,
-      'Booking checkout requires BOOKING_STATE KV and BOOKING_COORDINATOR durable object bindings.',
-    );
+    throw new HttpError(503, 'Booking service is temporarily unavailable.');
   }
 
   const guest = request.guest;
@@ -80,6 +99,16 @@ export async function createBookingCheckout(
   if (cabins.length === 0) {
     throw new HttpError(400, 'Select at least one cabin.');
   }
+  if (cabins.length > 6) {
+    throw new HttpError(400, 'Too many cabins in one checkout request.');
+  }
+
+  const cabinIds = cabins.map((line) => line.cabinId);
+  if (new Set(cabinIds).size !== cabinIds.length) {
+    throw new HttpError(400, 'Duplicate cabin selections are not allowed.');
+  }
+
+  assertGuestFieldLengths({ firstName, lastName, email, phone, notes });
 
   const adults = await assertAdultsAllowed(request.adults, client, env);
 
@@ -109,9 +138,10 @@ export async function createBookingCheckout(
       throw new HttpError(400, `Unknown cabin ${line.cabinId}.`);
     }
 
-    if (!DATE_KEY.test(line.arrival) || !DATE_KEY.test(line.departure)) {
+    if (!DATE_KEY_PATTERN.test(line.arrival) || !DATE_KEY_PATTERN.test(line.departure)) {
       throw new HttpError(400, 'Arrival and departure must be YYYY-MM-DD.');
     }
+    assertValidStayDateRange(line.arrival, line.departure);
 
     await assertMinimumStayForCabinLine(
       client,

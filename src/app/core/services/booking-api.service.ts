@@ -39,9 +39,13 @@ export class BookingApiService {
     );
   }
 
-  getBookingStatus(reference: string): Observable<BookingStatusResponse> {
+  getBookingStatus(reference: string, statusToken: string): Observable<BookingStatusResponse> {
+    const headers = new HttpHeaders({
+      'X-Booking-Status-Token': statusToken,
+    });
     return this.http.get<BookingStatusResponse>(`${environment.apiBaseUrl}/api/booking/status`, {
       params: { reference },
+      headers,
     });
   }
 

@@ -11,7 +11,7 @@ import { BookingmoodClient } from './bookingmood-client';
 
 const CAPACITY = 'f8558449-6548-4559-8f5d-31448942969d';
 const PRODUCT_IDS = Object.values(BOOKINGMOOD_PRODUCT_IDS);
-const INTERVAL = { start: '2026-12-07', end: '2026-12-09' };
+const INTERVAL = { start: '2027-12-07', end: '2027-12-09' };
 
 const MCP_SEARCH_DUMP = resolve(
   '/home/ubuntu/.cursor/projects/agent-repos-remotely-rogers/agent-tools/4700a70e-51f6-47d5-aa38-0d30a85e0530.txt',

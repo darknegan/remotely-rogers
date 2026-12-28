@@ -98,6 +98,8 @@ export interface BookingCheckoutResponse {
   reference: string;
   bookingId: string;
   indeterminate?: boolean;
+  /** Worker-issued secret for webhook status polling (`X-Booking-Status-Token`). */
+  statusToken?: string;
 }
 
 export interface PublicBookingStatus {

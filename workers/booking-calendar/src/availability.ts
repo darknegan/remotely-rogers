@@ -29,6 +29,7 @@ import {
   enforceMinimumStayForQuoteWhenVerified,
   minStayRulesForCabin,
 } from './min-stay';
+import { assertValidStayDateRange } from './booking-date-validation';
 import { HttpError } from './bookingmood-client';
 
 export interface AvailabilityRequest {
@@ -46,11 +47,13 @@ export async function buildAvailabilityResponse(
   env: BookingWorkerEnv,
   origin: string,
 ): Promise<{ cabins: CabinAvailability[]; bookingEnabled: boolean; minStayVerified: boolean }> {
-  const arrival = parseDateKey(request.arrival);
-  const departure = parseDateKey(request.departure);
   if (!request.arrival?.trim() || !request.departure?.trim()) {
     throw new HttpError(400, 'Arrival and departure are required.');
   }
+
+  assertValidStayDateRange(request.arrival.trim(), request.departure.trim());
+  const arrival = parseDateKey(request.arrival.trim());
+  const departure = parseDateKey(request.departure.trim());
 
   await assertAdultsAllowed(request.adults, client, env);
 
