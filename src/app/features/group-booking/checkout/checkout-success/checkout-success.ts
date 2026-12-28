@@ -24,9 +24,8 @@ export class CheckoutSuccessPage {
   constructor() {
     const route = inject(ActivatedRoute).snapshot.queryParamMap;
     const reference = route.get('reference') ?? route.get('booking_reference');
-    const statusToken = route.get('statusToken');
     if (reference) {
-      this.state.loadCheckoutReference(reference, statusToken);
+      this.state.loadCheckoutReference(reference);
     }
   }
 }

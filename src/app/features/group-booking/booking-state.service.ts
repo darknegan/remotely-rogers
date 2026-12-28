@@ -24,6 +24,10 @@ import {
 } from '../../core/utils/date-utils';
 import { findNextOpenStay, formatNextOpenLabel } from './booking-next-open';
 import { chargeNightPrice } from '../../core/utils/night-price';
+import {
+  loadBookingStatusToken,
+  saveBookingStatusToken,
+} from '../../core/booking/booking-status-token.store';
 
 const MAX_AUTO_FILL_GAP_DAYS = 5;
 const CART_STORAGE_KEY = 'rr-group-booking-cart';
@@ -556,6 +560,10 @@ export class BookingStateService {
 
           this.api.resetCheckoutIdempotencyKey();
 
+          if (response.reference && response.statusToken) {
+            saveBookingStatusToken(response.reference, response.statusToken);
+          }
+
           const paymentUrl = response.paymentUrl ?? response.url;
           if (typeof window !== 'undefined' && paymentUrl) {
             window.location.assign(paymentUrl);
@@ -564,10 +572,7 @@ export class BookingStateService {
 
           if (typeof window !== 'undefined' && response.reference) {
             void this.router.navigate(['/group-booking/checkout/success'], {
-              queryParams: {
-                reference: response.reference,
-                ...(response.statusToken ? { statusToken: response.statusToken } : {}),
-              },
+              queryParams: { reference: response.reference },
               queryParamsHandling: 'merge',
             });
             return;
@@ -595,7 +600,7 @@ export class BookingStateService {
     this.checkoutLoading.set(true);
     this.checkoutError.set(null);
 
-    const token = statusToken?.trim();
+    const token = statusToken?.trim() ?? loadBookingStatusToken(reference);
     if (!token) {
       this.checkoutLoading.set(false);
       this.checkoutError.set(

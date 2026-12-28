@@ -26,10 +26,11 @@ export function assertValidChannelCheckoutItems(items: unknown): BookingmoodCart
     if (!UUID.test(productId)) {
       throw new HttpError(400, 'Each cart item must include a valid product_id.');
     }
-    if (seenProducts.has(productId)) {
+    const productKey = productId.toLowerCase();
+    if (seenProducts.has(productKey)) {
       throw new HttpError(400, 'Duplicate cabin product in checkout cart.');
     }
-    seenProducts.add(productId);
+    seenProducts.add(productKey);
 
     const interval = row['interval'];
     if (!interval || typeof interval !== 'object' || Array.isArray(interval)) {

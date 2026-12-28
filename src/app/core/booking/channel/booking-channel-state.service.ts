@@ -19,6 +19,7 @@ import {
 } from '../../utils/date-utils';
 import { minStayAtArrival } from '../min-stay-at-arrival';
 import { buildCartKey } from './booking-channel-cart-key';
+import { saveBookingStatusToken } from '../booking-status-token.store';
 import {
   assertAllowedPaymentUrl,
 } from './booking-payment-url';
@@ -1508,7 +1509,13 @@ export class BookingChannelStateService {
   }
 
   private rememberBooking(
-    result: { booking_id: string; secret?: string; reference?: string; payment_expiry_timestamp?: number | null },
+    result: {
+      booking_id: string;
+      secret?: string;
+      reference?: string;
+      payment_expiry_timestamp?: number | null;
+      statusToken?: string;
+    },
     cartKey: string,
   ): void {
     this.bookingId.set(result.booking_id);
@@ -1518,6 +1525,9 @@ export class BookingChannelStateService {
     this.bookingExpiresAt = normalizeExpiryMs(result.payment_expiry_timestamp);
     this.bookingCreatedAt = this.now();
     this.persistBooking();
+    if (result.reference && result.statusToken) {
+      saveBookingStatusToken(result.reference, result.statusToken);
+    }
   }
 
   private persistBooking(): void {

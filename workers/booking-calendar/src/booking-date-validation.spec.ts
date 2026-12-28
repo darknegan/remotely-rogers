@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
+  MAX_BOOKING_HORIZON_DAYS,
+  MAX_STAY_NIGHTS,
   assertValidStayDateRange,
   todayDateKeyInChicago,
 } from './booking-date-validation';
@@ -34,4 +36,42 @@ describe('assertValidStayDateRange', () => {
   it('accepts a stay within the horizon', () => {
     expect(() => assertValidStayDateRange('2027-07-10', '2027-07-12')).not.toThrow();
   });
+
+  it('rejects absurdly wide ranges without building night arrays', () => {
+    expect(() => assertValidStayDateRange('0001-01-01', '9999-12-31')).toThrow(HttpError);
+  });
+
+  it('rejects stays longer than the maximum night cap', () => {
+    const today = todayDateKeyInChicago();
+    const arrival = today;
+    const tooManyNights = new Date(parseStrictArrival(arrival));
+    tooManyNights.setDate(tooManyNights.getDate() + MAX_STAY_NIGHTS + 1);
+    const departure = formatKey(tooManyNights);
+    expect(() => assertValidStayDateRange(arrival, departure)).toThrow(/cannot exceed/i);
+  });
+
+  it('rejects departure beyond the booking horizon', () => {
+    const today = todayDateKeyInChicago();
+    const pastHorizon = new Date(parseStrictArrival(today));
+    pastHorizon.setDate(pastHorizon.getDate() + MAX_BOOKING_HORIZON_DAYS + 1);
+    const departure = formatKey(pastHorizon);
+    expect(() => assertValidStayDateRange(today, departure)).toThrow(/booking window/i);
+  });
+
+  it('trims whitespace before comparing to today and horizon', () => {
+    expect(() => assertValidStayDateRange(' 2027-07-10 ', ' 2027-07-12 ')).not.toThrow();
+    expect(() => assertValidStayDateRange(' 2027-06-30 ', ' 2027-07-02 ')).toThrow(HttpError);
+  });
 });
+
+function parseStrictArrival(key: string): Date {
+  const [year, month, day] = key.split('-').map(Number);
+  return new Date(year, month - 1, day);
+}
+
+function formatKey(date: Date): string {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}

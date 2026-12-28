@@ -1,4 +1,4 @@
-import { eachNight, parseDateKey, toDateKey } from '../../../src/app/core/utils/date-utils';
+import { parseDateKey, toDateKey } from '../../../src/app/core/utils/date-utils';
 import { HttpError } from './bookingmood-client';
 
 export const DATE_KEY_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
@@ -49,8 +49,11 @@ export function calendarDaysBetween(fromKey: string, toKey: string): number {
 }
 
 export function assertValidStayDateRange(arrivalKey: string, departureKey: string): void {
-  const arrival = parseStrictDateKey(arrivalKey);
-  const departure = parseStrictDateKey(departureKey);
+  const trimmedArrival = arrivalKey.trim();
+  const trimmedDeparture = departureKey.trim();
+
+  const arrival = parseStrictDateKey(trimmedArrival);
+  const departure = parseStrictDateKey(trimmedDeparture);
 
   if (!arrival || !departure) {
     throw new HttpError(400, 'Arrival and departure must be valid YYYY-MM-DD dates.');
@@ -60,19 +63,22 @@ export function assertValidStayDateRange(arrivalKey: string, departureKey: strin
     throw new HttpError(400, 'Departure must be after arrival.');
   }
 
-  const nights = eachNight(arrival, departure).length;
-  if (nights > MAX_STAY_NIGHTS) {
-    throw new HttpError(400, `Stays cannot exceed ${MAX_STAY_NIGHTS} nights.`);
-  }
-
   const todayKey = todayDateKeyInChicago();
-  if (arrivalKey < todayKey) {
+  if (trimmedArrival < todayKey) {
     throw new HttpError(400, 'Arrival cannot be in the past.');
   }
 
   const horizonEnd = addDaysToDateKey(todayKey, MAX_BOOKING_HORIZON_DAYS);
-  if (departureKey > horizonEnd) {
+  if (trimmedDeparture > horizonEnd) {
     throw new HttpError(400, 'Selected dates are outside the booking window.');
+  }
+
+  const nights = calendarDaysBetween(trimmedArrival, trimmedDeparture);
+  if (!Number.isFinite(nights) || nights <= 0) {
+    throw new HttpError(400, 'Departure must be after arrival.');
+  }
+  if (nights > MAX_STAY_NIGHTS) {
+    throw new HttpError(400, `Stays cannot exceed ${MAX_STAY_NIGHTS} nights.`);
   }
 }
 

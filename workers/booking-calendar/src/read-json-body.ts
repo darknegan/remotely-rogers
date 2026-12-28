@@ -21,8 +21,13 @@ export async function readJsonObjectBody(
   try {
     raw = await readRequestBodyUtf8(request, maxBytes);
   } catch (error) {
-    if (error instanceof HttpError && error.status === 413) {
-      throw new HttpError(413, 'Request body is too large.');
+    if (error instanceof HttpError) {
+      if (error.status === 413) {
+        throw new HttpError(413, 'Request body is too large.');
+      }
+      if (error.status === 400) {
+        throw new HttpError(400, 'Request body must be valid UTF-8.');
+      }
     }
     throw error;
   }

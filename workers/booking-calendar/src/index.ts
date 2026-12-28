@@ -174,7 +174,7 @@ export default {
           return rateLimitDeniedResponse(request, rate);
         }
 
-        const cacheKey = new Request(url.toString(), { method: 'GET' });
+        const cacheKey = new Request(`${url.origin}${url.pathname}`, { method: 'GET' });
         const cached = await matchDefaultCache(cacheKey);
         if (cached) {
           const headers = new Headers(cached.headers);
@@ -307,8 +307,15 @@ export default {
         let statusToken: string | undefined;
         const reference = result.reference?.trim();
         if (reference) {
-          await seedPublicBookingStatus(env, reference);
-          statusToken = await issueBookingStatusToken(env, reference);
+          try {
+            await seedPublicBookingStatus(env, reference);
+            statusToken = await issueBookingStatusToken(env, reference);
+          } catch (error) {
+            console.error('booking_status_token_issue_failed', {
+              reference,
+              message: error instanceof Error ? error.message : String(error),
+            });
+          }
         }
 
         return json(request, {
