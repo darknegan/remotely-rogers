@@ -35,12 +35,12 @@ const SERVICE = '33333333-3333-4333-8333-333333333333';
 const checkoutRequest = {
   guest: { firstName: 'A', lastName: 'B', email: 'a@example.com' },
   adults: 2,
-  cabins: [{ cabinId: 1, arrival: '2026-07-01', departure: '2026-07-03' }],
+  cabins: [{ cabinId: 1, arrival: '2027-07-01', departure: '2027-07-03' }],
 };
 
 const openAvailability = {
   product_id: PRODUCT,
-  intervals: [{ start: '2026-07-01T00:00', end: '2026-07-05T00:00', status: 'available' }],
+  intervals: [{ start: '2027-07-01T00:00', end: '2027-07-05T00:00', status: 'available' }],
 };
 
 const validCartRow = {
@@ -100,7 +100,7 @@ describe('createBookingCheckout', () => {
         {
           guest: { firstName: 'A', lastName: 'B', email: 'a@example.com' },
           adults: 2,
-          cabins: [{ cabinId: 1, arrival: '2026-07-01', departure: '2026-07-03' }],
+          cabins: [{ cabinId: 1, arrival: '2027-07-01', departure: '2027-07-03' }],
         },
         client,
         { ...env, BOOKINGMOOD_BOOKING_ENABLED: 'false' },
@@ -119,7 +119,7 @@ describe('createBookingCheckout', () => {
         {
           product_id: PRODUCT,
           intervals: [
-            { start: '2026-07-01T00:00', end: '2026-07-05T00:00', status: 'available' },
+            { start: '2027-07-01T00:00', end: '2027-07-05T00:00', status: 'available' },
           ],
         },
       ]),
@@ -139,7 +139,7 @@ describe('createBookingCheckout', () => {
         {
           guest: { firstName: 'A', lastName: 'B', email: 'a@example.com' },
           adults: 2,
-          cabins: [{ cabinId: 1, arrival: '2026-07-01', departure: '2026-07-03' }],
+          cabins: [{ cabinId: 1, arrival: '2027-07-01', departure: '2027-07-03' }],
         },
         client,
         env,
@@ -165,7 +165,7 @@ describe('createBookingCheckout', () => {
         {
           guest: { firstName: 'A', lastName: 'B', email: 'a@example.com' },
           adults,
-          cabins: [{ cabinId: 1, arrival: '2026-07-01', departure: '2026-07-03' }],
+          cabins: [{ cabinId: 1, arrival: '2027-07-01', departure: '2027-07-03' }],
         },
         client,
         env,
@@ -190,7 +190,7 @@ describe('createBookingCheckout', () => {
         {
           guest: { firstName: 'A', lastName: 'B', email: 'a@example.com' },
           adults: '3' as unknown as number,
-          cabins: [{ cabinId: 1, arrival: '2026-07-01', departure: '2026-07-03' }],
+          cabins: [{ cabinId: 1, arrival: '2027-07-01', departure: '2027-07-03' }],
         },
         client,
         env,
@@ -203,7 +203,7 @@ describe('createBookingCheckout', () => {
         {
           guest: { firstName: 'A', lastName: 'B', email: 'a@example.com' },
           adults: undefined as unknown as number,
-          cabins: [{ cabinId: 1, arrival: '2026-07-01', departure: '2026-07-03' }],
+          cabins: [{ cabinId: 1, arrival: '2027-07-01', departure: '2027-07-03' }],
         },
         client,
         env,
@@ -231,7 +231,7 @@ describe('createBookingCheckout', () => {
       {
         guest: { firstName: 'A', lastName: 'B', email: 'a@example.com' },
         adults: 2,
-        cabins: [{ cabinId: 1, arrival: '2026-07-01', departure: '2026-07-02' }],
+        cabins: [{ cabinId: 1, arrival: '2027-07-01', departure: '2027-07-02' }],
       },
       client,
       env,
@@ -254,7 +254,7 @@ describe('createBookingCheckout', () => {
         {
           guest: { firstName: 'A', lastName: 'B', email: 'a@example.com' },
           adults: 2,
-          cabins: [{ cabinId: 1, arrival: '2026-07-01', departure: '2026-07-02' }],
+          cabins: [{ cabinId: 1, arrival: '2027-07-01', departure: '2027-07-02' }],
         },
         client,
         env,
@@ -273,7 +273,7 @@ describe('createBookingCheckout', () => {
         {
           product_id: PRODUCT,
           intervals: [
-            { start: '2026-07-01T00:00', end: '2026-07-05T00:00', status: 'available' },
+            { start: '2027-07-01T00:00', end: '2027-07-05T00:00', status: 'available' },
           ],
         },
       ]),
@@ -297,7 +297,7 @@ describe('createBookingCheckout', () => {
       {
         guest: { firstName: 'A', lastName: 'B', email: 'a@example.com' },
         adults: 2,
-        cabins: [{ cabinId: 1, arrival: '2026-07-01', departure: '2026-07-03' }],
+        cabins: [{ cabinId: 1, arrival: '2027-07-01', departure: '2027-07-03' }],
       },
       client,
       env,
@@ -321,7 +321,7 @@ describe('createBookingCheckout', () => {
         {
           guest: { firstName: 'A', lastName: 'B', email: 'a@example.com' },
           adults: 2,
-          cabins: [{ cabinId: 1, arrival: '2026-07-01', departure: '2026-07-03' }],
+          cabins: [{ cabinId: 1, arrival: '2027-07-01', departure: '2027-07-03' }],
         },
         client,
         env,

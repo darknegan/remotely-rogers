@@ -22,11 +22,11 @@ export class CheckoutSuccessPage {
   );
 
   constructor() {
-    const reference =
-      inject(ActivatedRoute).snapshot.queryParamMap.get('reference') ??
-      inject(ActivatedRoute).snapshot.queryParamMap.get('booking_reference');
+    const route = inject(ActivatedRoute).snapshot.queryParamMap;
+    const reference = route.get('reference') ?? route.get('booking_reference');
+    const statusToken = route.get('statusToken');
     if (reference) {
-      this.state.loadCheckoutReference(reference);
+      this.state.loadCheckoutReference(reference, statusToken);
     }
   }
 }

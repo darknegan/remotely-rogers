@@ -41,9 +41,9 @@ function env(overrides: Record<string, unknown> = {}): BookingWorkerEnv {
 const blackGumBookedNov2026 = {
   product_id: PRODUCT,
   intervals: [
-    { start: '2026-11-12T00:00', end: '2026-11-13T00:00', status: 'available' as const },
-    { start: '2026-11-13T00:00', end: '2026-11-16T00:00', status: 'booked' as const },
-    { start: '2026-11-16T00:00', end: '2026-11-18T00:00', status: 'available' as const },
+    { start: '2027-11-12T00:00', end: '2027-11-13T00:00', status: 'available' as const },
+    { start: '2027-11-13T00:00', end: '2027-11-16T00:00', status: 'booked' as const },
+    { start: '2027-11-16T00:00', end: '2027-11-18T00:00', status: 'available' as const },
   ],
 };
 
@@ -60,7 +60,7 @@ describe('iCal import safety (no Airbnb overlay)', () => {
     } as unknown as BookingmoodClient;
 
     const quote = await buildAvailabilityResponse(
-      { arrival: '2026-11-13', departure: '2026-11-16', adults: 2 },
+      { arrival: '2027-11-13', departure: '2027-11-16', adults: 2 },
       quoteClient,
       env(),
       'https://example.com',
@@ -79,7 +79,7 @@ describe('iCal import safety (no Airbnb overlay)', () => {
         {
           guest: { firstName: 'A', lastName: 'B', email: 'a@example.com' },
           adults: 2,
-          cabins: [{ cabinId: 1, arrival: '2026-11-13', departure: '2026-11-16' }],
+          cabins: [{ cabinId: 1, arrival: '2027-11-13', departure: '2027-11-16' }],
         },
         checkoutClient,
         env(),
@@ -103,7 +103,7 @@ describe('iCal import safety (no Airbnb overlay)', () => {
       getAvailability: vi.fn().mockResolvedValue([
         {
           product_id: PRODUCT,
-          intervals: [{ start: '2026-11-09T00:00', end: '2026-11-12T00:00', status: 'available' }],
+          intervals: [{ start: '2027-11-09T00:00', end: '2027-11-12T00:00', status: 'available' }],
         },
       ]),
       search: vi.fn().mockResolvedValue([]),
@@ -112,7 +112,7 @@ describe('iCal import safety (no Airbnb overlay)', () => {
     } as unknown as BookingmoodClient;
 
     const result = await buildAvailabilityResponse(
-      { arrival: '2026-11-09', departure: '2026-11-12', adults: 2 },
+      { arrival: '2027-11-09', departure: '2027-11-12', adults: 2 },
       client,
       env({ AIRBNB_PREVIEW_ENABLED: 'true', AIRBNB_WEB_API_KEY: 'stale' }),
       'https://example.com',

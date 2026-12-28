@@ -11,6 +11,9 @@ export interface BookingWorkerEnv {
   BOOKINGMOOD_BOOKING_ENABLED?: string;
   BOOKING_STATE?: KVNamespace;
   BOOKING_COORDINATOR?: DurableObjectNamespace;
+  /** Cloudflare Workers Rate Limiting bindings (see wrangler `ratelimits`). */
+  BOOKING_API_RATE_LIMIT?: RateLimit;
+  BOOKING_CHECKOUT_RATE_LIMIT?: RateLimit;
   /** Seconds to block duplicate checkout for the same cart fingerprint after an indeterminate attempt. */
   BOOKING_INDETERMINATE_BLOCK_SEC?: string;
   BOOKING_RATE_LIMIT_WINDOW_MS?: string;

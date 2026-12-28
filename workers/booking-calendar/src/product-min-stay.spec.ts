@@ -22,7 +22,7 @@ describe('product-min-stay', () => {
         { min_duration: 1, intervals: '{[2020-01-01,2026-01-01)}' },
         { min_duration: 3, intervals: '{[2026-01-01,2032-01-01)}' },
       ],
-      '2026-07-01',
+      '2027-07-01',
       BOOKINGMOOD_MIN_STAY_FLOOR,
     );
     expect(min).toBe(3);
@@ -69,7 +69,7 @@ describe('product-min-stay', () => {
       listProducts: vi.fn().mockResolvedValue([{ id: PRODUCT, price_calendar_entries: [] }]),
     } as unknown as BookingmoodClient;
 
-    await expect(lookupProductMinStayAtCheckIn(client, PRODUCT, '2026-07-01')).resolves.toEqual({
+    await expect(lookupProductMinStayAtCheckIn(client, PRODUCT, '2027-07-01')).resolves.toEqual({
       minNights: 1,
       verified: false,
     });
@@ -84,8 +84,8 @@ describe('product-min-stay', () => {
     ]);
     const client = { listProducts } as unknown as BookingmoodClient;
 
-    await lookupProductMinStayAtCheckIn(client, PRODUCT, '2026-07-01');
-    await lookupProductMinStayAtCheckIn(client, PRODUCT, '2026-07-01');
+    await lookupProductMinStayAtCheckIn(client, PRODUCT, '2027-07-01');
+    await lookupProductMinStayAtCheckIn(client, PRODUCT, '2027-07-01');
     expect(listProducts).toHaveBeenCalledTimes(1);
   });
 
@@ -93,8 +93,8 @@ describe('product-min-stay', () => {
     const listProducts = vi.fn().mockResolvedValue([{ id: PRODUCT, price_calendar_entries: [] }]);
     const client = { listProducts } as unknown as BookingmoodClient;
 
-    await lookupProductMinStayAtCheckIn(client, PRODUCT, '2026-07-01');
-    await lookupProductMinStayAtCheckIn(client, PRODUCT, '2026-07-01');
+    await lookupProductMinStayAtCheckIn(client, PRODUCT, '2027-07-01');
+    await lookupProductMinStayAtCheckIn(client, PRODUCT, '2027-07-01');
     expect(listProducts).toHaveBeenCalledTimes(2);
   });
 
@@ -112,7 +112,7 @@ describe('product-min-stay', () => {
       listProducts: vi.fn().mockRejectedValue(new Error('down')),
     } as unknown as BookingmoodClient;
 
-    await expect(lookupProductMinStayAtCheckIn(client, PRODUCT, '2026-07-01')).resolves.toEqual({
+    await expect(lookupProductMinStayAtCheckIn(client, PRODUCT, '2027-07-01')).resolves.toEqual({
       minNights: 1,
       verified: false,
     });

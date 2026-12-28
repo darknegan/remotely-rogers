@@ -19,7 +19,7 @@ describe('mapIntervalStatus', () => {
 
 describe('mapAvailabilityRowsToDays', () => {
   const productId = '11111111-1111-4111-8111-111111111111';
-  const windowNights = eachNight(parseDateKey('2026-06-10'), parseDateKey('2026-06-14'));
+  const windowNights = eachNight(parseDateKey('2027-06-10'), parseDateKey('2027-06-14'));
 
   it('paints available and booked nights with exclusive departure', () => {
     const days = mapAvailabilityRowsToDays(
@@ -27,8 +27,8 @@ describe('mapAvailabilityRowsToDays', () => {
         {
           product_id: productId,
           intervals: [
-            { start: '2026-06-10T00:00', end: '2026-06-12T00:00', status: 'available' },
-            { start: '2026-06-12T00:00', end: '2026-06-14T00:00', status: 'booked' },
+            { start: '2027-06-10T00:00', end: '2027-06-12T00:00', status: 'available' },
+            { start: '2027-06-12T00:00', end: '2027-06-14T00:00', status: 'booked' },
           ],
         },
       ],
@@ -36,11 +36,11 @@ describe('mapAvailabilityRowsToDays', () => {
       windowNights,
     );
 
-    expect(days['2026-06-10']).toBe('available');
-    expect(days['2026-06-11']).toBe('available');
-    expect(days['2026-06-12']).toBe('booked');
-    expect(isStayAvailable(days, '2026-06-10', '2026-06-12')).toBe(true);
-    expect(isStayAvailable(days, '2026-06-11', '2026-06-13')).toBe(false);
+    expect(days['2027-06-10']).toBe('available');
+    expect(days['2027-06-11']).toBe('available');
+    expect(days['2027-06-12']).toBe('booked');
+    expect(isStayAvailable(days, '2027-06-10', '2027-06-12')).toBe(true);
+    expect(isStayAvailable(days, '2027-06-11', '2027-06-13')).toBe(false);
   });
 
   it('returns unknown when product row missing', () => {

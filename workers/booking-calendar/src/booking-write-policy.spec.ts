@@ -72,7 +72,7 @@ describe('BOOKINGMOOD_BOOKING_ENABLED write gate', () => {
         {
           guest: { firstName: 'A', lastName: 'B', email: 'a@example.com' },
           adults: 2,
-          cabins: [{ cabinId: 1, arrival: '2026-07-01', departure: '2026-07-03' }],
+          cabins: [{ cabinId: 1, arrival: '2027-07-01', departure: '2027-07-03' }],
         },
         client,
         { ...baseWriteEnv, BOOKINGMOOD_BOOKING_ENABLED: 'false' },
@@ -96,8 +96,8 @@ describe('BOOKINGMOOD_BOOKING_ENABLED write gate', () => {
           guest: { firstName: 'A', lastName: 'B', email: 'a@example.com' },
           adults: 2,
           cabins: [
-            { cabinId: 1, arrival: '2026-07-01', departure: '2026-07-03' },
-            { cabinId: 2, arrival: '2026-07-05', departure: '2026-07-07' },
+            { cabinId: 1, arrival: '2027-07-01', departure: '2027-07-03' },
+            { cabinId: 2, arrival: '2027-07-05', departure: '2027-07-07' },
           ],
         },
         client,
@@ -121,7 +121,7 @@ describe('BOOKINGMOOD_BOOKING_ENABLED write gate', () => {
     } as unknown as BookingmoodClient;
 
     const result = await buildAvailabilityResponse(
-      { arrival: '2026-07-01', departure: '2026-07-03', adults: 2 },
+      { arrival: '2027-07-01', departure: '2027-07-03', adults: 2 },
       client,
       baseWriteEnv,
       'https://example.com',
@@ -131,10 +131,10 @@ describe('BOOKINGMOOD_BOOKING_ENABLED write gate', () => {
   });
 
   it('missing product availability stays unknown and isStayAvailable is false', () => {
-    const nights = eachNight(parseDateKey('2026-06-10'), parseDateKey('2026-06-14'));
+    const nights = eachNight(parseDateKey('2027-06-10'), parseDateKey('2027-06-14'));
     const days = mapAvailabilityRowsToDays([], PRODUCT, nights);
     expect(Object.values(days).every((s) => s === 'unknown')).toBe(true);
-    expect(isStayAvailable(days, '2026-06-10', '2026-06-14')).toBe(false);
+    expect(isStayAvailable(days, '2027-06-10', '2027-06-14')).toBe(false);
   });
 
   it('webhook inactive without signing secret (503)', async () => {

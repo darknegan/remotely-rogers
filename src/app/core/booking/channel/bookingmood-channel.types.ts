@@ -150,6 +150,8 @@ export interface BookingmoodCheckoutResult {
   reference?: string;
   payment_expiry_timestamp?: number | null;
   payment_url?: string | null;
+  /** Worker-issued secret for GET /api/booking/status (header `X-Booking-Status-Token`). */
+  statusToken?: string;
 }
 
 export interface BookingmoodBookingRecord {

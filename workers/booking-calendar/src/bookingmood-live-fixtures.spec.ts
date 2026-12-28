@@ -17,6 +17,7 @@ import { RECORDED_VALIDATE_TWO_NIGHT_ITEM } from '../../../src/app/core/booking/
 const CAPACITY = 'f8558449-6548-4559-8f5d-31448942969d';
 const PRODUCT_IDS = Object.values(BOOKINGMOOD_PRODUCT_IDS);
 const INTERVAL = { start: '2026-12-07', end: '2026-12-09' };
+const FUTURE_AVAILABILITY_INTERVAL = { start: '2027-12-07', end: '2027-12-09' };
 
 describe('captured Bookingmood worker fixtures (Dec 2026)', () => {
   it('keeps the recorded two-night validate item in the app fixtures identical to the capture', () => {
@@ -60,13 +61,15 @@ describe('captured Bookingmood worker fixtures (Dec 2026)', () => {
   });
 
   it('buildAvailabilityResponse prices cabin 1 from captured search body', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-11-27T12:00:00.000Z'));
     const searchRows = normalizeSearchResults(searchFixture.responseBody);
     const client = {
       listProducts: listProductsMinStayMock(PRODUCT_IDS[0], CABIN_CONFIG.minNights),
       getAvailability: vi.fn().mockResolvedValue([
         {
           product_id: PRODUCT_IDS[0],
-          intervals: [{ start: '2026-12-07', end: '2026-12-10', status: 'available' }],
+          intervals: [{ start: FUTURE_AVAILABILITY_INTERVAL.start, end: '2027-12-10', status: 'available' }],
         },
       ]),
       search: vi.fn().mockResolvedValue(searchRows),
@@ -75,7 +78,11 @@ describe('captured Bookingmood worker fixtures (Dec 2026)', () => {
     } as unknown as BookingmoodClient;
 
     const result = await buildAvailabilityResponse(
-      { arrival: INTERVAL.start, departure: INTERVAL.end, adults: 2 },
+      {
+        arrival: FUTURE_AVAILABILITY_INTERVAL.start,
+        departure: FUTURE_AVAILABILITY_INTERVAL.end,
+        adults: 2,
+      },
       client,
       {
         ASSETS: {} as Fetcher,
@@ -87,6 +94,7 @@ describe('captured Bookingmood worker fixtures (Dec 2026)', () => {
     );
 
     expect(result.cabins.find((c) => c.cabinId === 1)?.totalPrice).toBe(264);
+    vi.useRealTimers();
   });
 });
 
@@ -104,7 +112,7 @@ describe('silent $0 pricing logs', () => {
       getAvailability: vi.fn().mockResolvedValue([
         {
           product_id: PRODUCT_IDS[0],
-          intervals: [{ start: '2026-12-07', end: '2026-12-10', status: 'available' }],
+          intervals: [{ start: '2027-12-07', end: '2027-12-10', status: 'available' }],
         },
       ]),
       search: vi.fn().mockResolvedValue(
@@ -117,7 +125,11 @@ describe('silent $0 pricing logs', () => {
     } as unknown as BookingmoodClient;
 
     await buildAvailabilityResponse(
-      { arrival: INTERVAL.start, departure: INTERVAL.end, adults: 2 },
+      {
+        arrival: FUTURE_AVAILABILITY_INTERVAL.start,
+        departure: FUTURE_AVAILABILITY_INTERVAL.end,
+        adults: 2,
+      },
       client,
       {
         ASSETS: {} as Fetcher,

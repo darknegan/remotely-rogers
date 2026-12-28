@@ -297,7 +297,8 @@ export class HttpError extends Error {
 export function requireBookingmoodClient(apiKey: string | undefined): BookingmoodClient {
   const trimmed = apiKey?.trim();
   if (!trimmed) {
-    throw new HttpError(503, 'BOOKINGMOOD_API_KEY is not configured on the booking worker.');
+    console.error('booking_worker_missing_bookingmood_api_key');
+    throw new HttpError(503, 'Booking service is temporarily unavailable.');
   }
 
   return new BookingmoodClient(trimmed);

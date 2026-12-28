@@ -46,7 +46,7 @@ describe('buildAvailabilityResponse', () => {
 
     await expect(
       buildAvailabilityResponse(
-        { arrival: '2026-07-01', departure: '2026-07-03', adults },
+        { arrival: '2027-07-01', departure: '2027-07-03', adults },
         client,
         {
           ASSETS: {} as Fetcher,
@@ -76,7 +76,7 @@ describe('buildAvailabilityResponse', () => {
 
     await expect(
       buildAvailabilityResponse(
-        { arrival: '2026-07-01', departure: '2026-07-03', adults: '3' as unknown as number },
+        { arrival: '2027-07-01', departure: '2027-07-03', adults: '3' as unknown as number },
         client,
         env,
         'https://example.com',
@@ -85,7 +85,7 @@ describe('buildAvailabilityResponse', () => {
 
     await expect(
       buildAvailabilityResponse(
-        { arrival: '2026-07-01', departure: '2026-07-03', adults: undefined as unknown as number },
+        { arrival: '2027-07-01', departure: '2027-07-03', adults: undefined as unknown as number },
         client,
         env,
         'https://example.com',
@@ -101,14 +101,14 @@ describe('buildAvailabilityResponse', () => {
       getAvailability: vi.fn().mockResolvedValue([
         {
           product_id: PRODUCT,
-          intervals: [{ start: '2026-07-01', end: '2026-07-05', status: 'available' }],
+          intervals: [{ start: '2027-07-01', end: '2027-07-05', status: 'available' }],
         },
       ]),
       search: vi.fn().mockResolvedValue([]),
     } as unknown as BookingmoodClient;
 
     await buildAvailabilityResponse(
-      { arrival: '2026-07-01', departure: '2026-07-03', adults: 4 },
+      { arrival: '2027-07-01', departure: '2027-07-03', adults: 4 },
       client,
       {
         ASSETS: {} as Fetcher,
@@ -128,7 +128,7 @@ describe('buildAvailabilityResponse', () => {
       getAvailability: vi.fn().mockResolvedValue([
         {
           product_id: PRODUCT,
-          intervals: [{ start: '2026-07-01', end: '2026-07-02', status: 'available' }],
+          intervals: [{ start: '2027-07-01', end: '2027-07-02', status: 'available' }],
         },
       ]),
       search: vi.fn().mockResolvedValue([]),
@@ -137,7 +137,7 @@ describe('buildAvailabilityResponse', () => {
     } as unknown as BookingmoodClient;
 
     const result = await buildAvailabilityResponse(
-      { arrival: '2026-07-01', departure: '2026-07-02', adults: 2 },
+      { arrival: '2027-07-01', departure: '2027-07-02', adults: 2 },
       client,
       {
         ASSETS: {} as Fetcher,
@@ -158,7 +158,7 @@ describe('buildAvailabilityResponse', () => {
       getAvailability: vi.fn().mockResolvedValue([
         {
           product_id: PRODUCT,
-          intervals: [{ start: '2026-07-01', end: '2026-07-05', status: 'available' }],
+          intervals: [{ start: '2027-07-01', end: '2027-07-05', status: 'available' }],
         },
       ]),
       search: vi.fn().mockResolvedValue([]),
@@ -167,7 +167,7 @@ describe('buildAvailabilityResponse', () => {
     } as unknown as BookingmoodClient;
 
     const result = await buildAvailabilityResponse(
-      { arrival: '2026-07-01', departure: '2026-07-02', adults: 2 },
+      { arrival: '2027-07-01', departure: '2027-07-02', adults: 2 },
       client,
       {
         ASSETS: {} as Fetcher,
@@ -191,7 +191,7 @@ describe('buildAvailabilityResponse', () => {
 
     await expect(
       buildAvailabilityResponse(
-        { arrival: '2026-07-01', departure: '2026-07-02', adults: 2 },
+        { arrival: '2027-07-01', departure: '2027-07-02', adults: 2 },
         client,
         {
           ASSETS: {} as Fetcher,
@@ -216,7 +216,7 @@ describe('buildAvailabilityResponse', () => {
     } as unknown as BookingmoodClient;
 
     const result = await buildAvailabilityResponse(
-      { arrival: '2026-07-01', departure: '2026-07-03', adults: 2 },
+      { arrival: '2027-07-01', departure: '2027-07-03', adults: 2 },
       client,
       env(),
       'https://example.com',
@@ -238,9 +238,9 @@ describe('buildAvailabilityResponse', () => {
         {
           product_id: PRODUCT,
           intervals: [
-            { start: '2026-11-01T00:00', end: '2026-11-13T00:00', status: 'available' },
-            { start: '2026-11-13T00:00', end: '2026-11-16T00:00', status: 'booked' },
-            { start: '2026-11-16T00:00', end: '2026-12-01T00:00', status: 'available' },
+            { start: '2027-11-01T00:00', end: '2027-11-13T00:00', status: 'available' },
+            { start: '2027-11-13T00:00', end: '2027-11-16T00:00', status: 'booked' },
+            { start: '2027-11-16T00:00', end: '2027-12-01T00:00', status: 'available' },
           ],
         },
       ]),
@@ -252,7 +252,7 @@ describe('buildAvailabilityResponse', () => {
     } as unknown as BookingmoodClient;
 
     const result = await buildAvailabilityResponse(
-      { arrival: '2026-11-09', departure: '2026-11-12', adults: 2 },
+      { arrival: '2027-11-09', departure: '2027-11-12', adults: 2 },
       client,
       env({
         AIRBNB_PREVIEW_ENABLED: 'true',
@@ -270,8 +270,8 @@ describe('buildAvailabilityResponse', () => {
 
     const blackGum = result.cabins.find((cabin) => cabin.cabinId === 1)!;
     expect(blackGum.availabilityState).toBe('ok');
-    expect(blackGum.days['2026-11-09']).toBe('available');
-    expect(blackGum.days['2026-11-13']).toBe('booked');
+    expect(blackGum.days['2027-11-09']).toBe('available');
+    expect(blackGum.days['2027-11-13']).toBe('booked');
     expect(blackGum.available).toBe(true);
     expect(blackGum.totalPrice).toBe(200);
     expect(blackGum.nightlyRate).toBeCloseTo(200 / 3);
@@ -287,7 +287,7 @@ describe('buildAvailabilityResponse', () => {
         {
           product_id: PRODUCT,
           intervals: [
-            { start: '2026-11-09T00:00', end: '2026-11-12T00:00', status: 'available' },
+            { start: '2027-11-09T00:00', end: '2027-11-12T00:00', status: 'available' },
           ],
         },
       ]),
@@ -297,7 +297,7 @@ describe('buildAvailabilityResponse', () => {
     } as unknown as BookingmoodClient;
 
     const result = await buildAvailabilityResponse(
-      { arrival: '2026-11-09', departure: '2026-11-12', adults: 2 },
+      { arrival: '2027-11-09', departure: '2027-11-12', adults: 2 },
       client,
       env({
         BOOKING_STATE: {} as KVNamespace,
@@ -323,7 +323,7 @@ describe('buildAvailabilityResponse', () => {
         {
           product_id: PRODUCT,
           intervals: [
-            { start: '2026-07-01', end: '2026-07-03', status: 'available' },
+            { start: '2027-07-01', end: '2027-07-03', status: 'available' },
           ],
         },
       ]),
@@ -342,7 +342,7 @@ describe('buildAvailabilityResponse', () => {
     } as unknown as BookingmoodClient;
 
     const result = await buildAvailabilityResponse(
-      { arrival: '2026-07-01', departure: '2026-07-03', adults: 2 },
+      { arrival: '2027-07-01', departure: '2027-07-03', adults: 2 },
       client,
       {
         ASSETS: {} as Fetcher,
@@ -356,9 +356,9 @@ describe('buildAvailabilityResponse', () => {
     const cabin = result.cabins.find((c) => c.cabinId === 1)!;
     expect(cabin.nightlyRate).toBe(132);
     expect(cabin.totalPrice).toBe(264);
-    expect(cabin.dayRates['2026-07-01']?.price).toBe(132);
-    expect(cabin.dayRates['2026-07-02']?.price).toBe(132);
-    expect(cabin.dayRates['2026-07-01']?.minStay).toBe(CABIN_CONFIG.minNights);
+    expect(cabin.dayRates['2027-07-01']?.price).toBe(132);
+    expect(cabin.dayRates['2027-07-02']?.price).toBe(132);
+    expect(cabin.dayRates['2027-07-01']?.minStay).toBe(CABIN_CONFIG.minNights);
     expect(cabin.minNights).toBe(CABIN_CONFIG.minNights);
     expect(client.search).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -374,15 +374,15 @@ describe('buildAvailabilityResponse', () => {
         {
           id: PRODUCT,
           price_calendar_entries: [
-            { min_duration: 2, intervals: '{[2026-07-01,2026-07-03)}' },
-            { min_duration: 4, intervals: '{[2026-07-03,2026-07-10)}' },
+            { min_duration: 2, intervals: '{[2027-07-01,2027-07-03)}' },
+            { min_duration: 4, intervals: '{[2027-07-03,2027-07-10)}' },
           ],
         },
       ]),
       getAvailability: vi.fn().mockResolvedValue([
         {
           product_id: PRODUCT,
-          intervals: [{ start: '2026-07-01', end: '2026-07-06', status: 'available' }],
+          intervals: [{ start: '2027-07-01', end: '2027-07-06', status: 'available' }],
         },
       ]),
       search: vi.fn().mockResolvedValue([]),
@@ -391,7 +391,7 @@ describe('buildAvailabilityResponse', () => {
     } as unknown as BookingmoodClient;
 
     const result = await buildAvailabilityResponse(
-      { arrival: '2026-07-01', departure: '2026-07-06', adults: 2 },
+      { arrival: '2027-07-01', departure: '2027-07-06', adults: 2 },
       client,
       {
         ASSETS: {} as Fetcher,
@@ -405,11 +405,11 @@ describe('buildAvailabilityResponse', () => {
     const cabin = result.cabins.find((c) => c.cabinId === 1)!;
     // The quote's own minimum is for its arrival (Jul 1) ...
     expect(cabin.minNights).toBe(2);
-    expect(cabin.dayRates['2026-07-01']?.minStay).toBe(2);
-    expect(cabin.dayRates['2026-07-02']?.minStay).toBe(2);
+    expect(cabin.dayRates['2027-07-01']?.minStay).toBe(2);
+    expect(cabin.dayRates['2027-07-02']?.minStay).toBe(2);
     // ... and a check-in in the next season carries that season's rule.
-    expect(cabin.dayRates['2026-07-03']?.minStay).toBe(4);
-    expect(cabin.dayRates['2026-07-05']?.minStay).toBe(4);
+    expect(cabin.dayRates['2027-07-03']?.minStay).toBe(4);
+    expect(cabin.dayRates['2027-07-05']?.minStay).toBe(4);
   });
 
   it('keeps each night\'s minimum stay when the price comes from the cart-validate fallback', async () => {
@@ -418,15 +418,15 @@ describe('buildAvailabilityResponse', () => {
         {
           id: PRODUCT,
           price_calendar_entries: [
-            { min_duration: 2, intervals: '{[2026-12-07,2026-12-08)}' },
-            { min_duration: 4, intervals: '{[2026-12-08,2027-01-10)}' },
+            { min_duration: 2, intervals: '{[2027-12-07,2027-12-08)}' },
+            { min_duration: 4, intervals: '{[2027-12-08,2027-01-10)}' },
           ],
         },
       ]),
       getAvailability: vi.fn().mockResolvedValue([
         {
           product_id: PRODUCT,
-          intervals: [{ start: '2026-12-07', end: '2026-12-12', status: 'available' }],
+          intervals: [{ start: '2027-12-07', end: '2027-12-12', status: 'available' }],
         },
       ]),
       search: vi.fn().mockResolvedValue([]),
@@ -443,7 +443,7 @@ describe('buildAvailabilityResponse', () => {
     } as unknown as BookingmoodClient;
 
     const result = await buildAvailabilityResponse(
-      { arrival: '2026-12-07', departure: '2026-12-11', adults: 2 },
+      { arrival: '2027-12-07', departure: '2027-12-11', adults: 2 },
       client,
       {
         ASSETS: {} as Fetcher,
@@ -458,12 +458,12 @@ describe('buildAvailabilityResponse', () => {
     expect(client.cartValidate).toHaveBeenCalled();
     // Priced by the fallback ...
     expect(cabin.nightlyRate).toBe(132);
-    expect(cabin.dayRates['2026-12-07']?.price).toBe(132);
-    expect(cabin.dayRates['2026-12-10']?.price).toBe(132);
+    expect(cabin.dayRates['2027-12-07']?.price).toBe(132);
+    expect(cabin.dayRates['2027-12-10']?.price).toBe(132);
     // ... and every night still carries the rule for its own check-in.
-    expect(cabin.dayRates['2026-12-07']?.minStay).toBe(2);
-    expect(cabin.dayRates['2026-12-08']?.minStay).toBe(4);
-    expect(cabin.dayRates['2026-12-10']?.minStay).toBe(4);
+    expect(cabin.dayRates['2027-12-07']?.minStay).toBe(2);
+    expect(cabin.dayRates['2027-12-08']?.minStay).toBe(4);
+    expect(cabin.dayRates['2027-12-10']?.minStay).toBe(4);
   });
 
   describe('Bookingmood product reads for minimum stay', () => {
@@ -491,7 +491,7 @@ describe('buildAvailabilityResponse', () => {
 
     const quote = (client: BookingmoodClient) =>
       buildAvailabilityResponse(
-        { arrival: '2026-07-01', departure: '2026-07-04', adults: 2 },
+        { arrival: '2027-07-01', departure: '2027-07-04', adults: 2 },
         client,
         {
           ASSETS: {} as Fetcher,
@@ -543,7 +543,7 @@ describe('buildAvailabilityResponse', () => {
       getAvailability: vi.fn().mockResolvedValue([
         {
           product_id: PRODUCT,
-          intervals: [{ start: '2026-12-07', end: '2026-12-10', status: 'available' }],
+          intervals: [{ start: '2027-12-07', end: '2027-12-10', status: 'available' }],
         },
       ]),
       search: vi.fn().mockResolvedValue([
@@ -569,7 +569,7 @@ describe('buildAvailabilityResponse', () => {
     } as unknown as BookingmoodClient;
 
     const result = await buildAvailabilityResponse(
-      { arrival: '2026-12-07', departure: '2026-12-09', adults: 2 },
+      { arrival: '2027-12-07', departure: '2027-12-09', adults: 2 },
       client,
       {
         ASSETS: {} as Fetcher,
@@ -599,7 +599,7 @@ describe('buildAvailabilityResponse', () => {
       getAvailability: vi.fn().mockResolvedValue([
         {
           product_id: PRODUCT,
-          intervals: [{ start: '2026-12-07', end: '2026-12-10', status: 'available' }],
+          intervals: [{ start: '2027-12-07', end: '2027-12-10', status: 'available' }],
         },
       ]),
       search: vi.fn().mockResolvedValue([]),
@@ -616,7 +616,7 @@ describe('buildAvailabilityResponse', () => {
     } as unknown as BookingmoodClient;
 
     await buildAvailabilityResponse(
-      { arrival: '2026-12-07', departure: '2026-12-09', adults: 2 },
+      { arrival: '2027-12-07', departure: '2027-12-09', adults: 2 },
       client,
       {
         ASSETS: {} as Fetcher,
@@ -637,9 +637,9 @@ describe('buildAvailabilityResponse', () => {
         {
           product_id: PRODUCT,
           intervals: [
-            { start: '2026-11-12T00:00', end: '2026-11-13T00:00', status: 'available' },
-            { start: '2026-11-13T00:00', end: '2026-11-16T00:00', status: 'booked' },
-            { start: '2026-11-16T00:00', end: '2026-11-18T00:00', status: 'available' },
+            { start: '2027-11-12T00:00', end: '2027-11-13T00:00', status: 'available' },
+            { start: '2027-11-13T00:00', end: '2027-11-16T00:00', status: 'booked' },
+            { start: '2027-11-16T00:00', end: '2027-11-18T00:00', status: 'available' },
           ],
         },
       ]),
@@ -649,16 +649,16 @@ describe('buildAvailabilityResponse', () => {
     } as unknown as BookingmoodClient;
 
     const result = await buildAvailabilityResponse(
-      { arrival: '2026-11-13', departure: '2026-11-16', adults: 2 },
+      { arrival: '2027-11-13', departure: '2027-11-16', adults: 2 },
       client,
       env(),
       'https://example.com',
     );
 
     const blackGum = result.cabins.find((cabin) => cabin.cabinId === 1)!;
-    expect(blackGum.days['2026-11-13']).toBe('booked');
-    expect(blackGum.days['2026-11-14']).toBe('booked');
-    expect(blackGum.days['2026-11-15']).toBe('booked');
+    expect(blackGum.days['2027-11-13']).toBe('booked');
+    expect(blackGum.days['2027-11-14']).toBe('booked');
+    expect(blackGum.days['2027-11-15']).toBe('booked');
     expect(blackGum.available).toBe(false);
     expect(client.getAvailability).toHaveBeenCalledWith({
       productIds: [PRODUCT],
@@ -679,7 +679,7 @@ describe('isCabinRangeAvailable', () => {
         {
           product_id: PRODUCT,
           intervals: [
-            { start: '2026-11-13T00:00', end: '2026-11-16T00:00', status: 'booked' },
+            { start: '2027-11-13T00:00', end: '2027-11-16T00:00', status: 'booked' },
           ],
         },
       ]),
@@ -693,8 +693,8 @@ describe('isCabinRangeAvailable', () => {
         AIRBNB_WEB_API_KEY: 'stale-key',
       }),
       1,
-      '2026-11-13',
-      '2026-11-16',
+      '2027-11-13',
+      '2027-11-16',
     );
 
     expect(open).toBe(false);
@@ -714,8 +714,8 @@ describe('isCabinRangeAvailable', () => {
       client,
       env(),
       1,
-      '2026-11-13',
-      '2026-11-16',
+      '2027-11-13',
+      '2027-11-16',
     );
 
     expect(open).toBe(false);

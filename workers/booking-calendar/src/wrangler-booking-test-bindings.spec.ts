@@ -8,6 +8,8 @@ interface WranglerTestConfig {
   kv_namespaces: Array<{ binding: string; id: string; preview_id?: string }>;
   durable_objects: { bindings: Array<{ name: string; class_name: string }> };
   migrations: Array<{ tag: string; new_sqlite_classes?: string[] }>;
+  ratelimits?: Array<{ name: string; namespace_id: string; simple: { limit: number; period: number } }>;
+  observability?: { enabled?: boolean; redact_query_string?: boolean };
 }
 
 function parseJsonc(raw: string): WranglerTestConfig {
@@ -71,6 +73,13 @@ describe('wrangler.booking-test.jsonc bindings', () => {
         }),
       ]),
     );
+  });
+
+  it('configures Workers Rate Limiting bindings for API and checkout routes', () => {
+    const names = new Set(config.ratelimits?.map((row) => row.name));
+    expect(names.has('BOOKING_API_RATE_LIMIT')).toBe(true);
+    expect(names.has('BOOKING_CHECKOUT_RATE_LIMIT')).toBe(true);
+    expect(config.observability?.redact_query_string).toBe(true);
   });
 
   it('uses dedicated test KV ids separate from production BOOKING_STATE', () => {

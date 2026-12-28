@@ -564,7 +564,10 @@ export class BookingStateService {
 
           if (typeof window !== 'undefined' && response.reference) {
             void this.router.navigate(['/group-booking/checkout/success'], {
-              queryParams: { reference: response.reference },
+              queryParams: {
+                reference: response.reference,
+                ...(response.statusToken ? { statusToken: response.statusToken } : {}),
+              },
               queryParamsHandling: 'merge',
             });
             return;
@@ -582,7 +585,7 @@ export class BookingStateService {
       });
   }
 
-  loadCheckoutReference(reference: string): void {
+  loadCheckoutReference(reference: string, statusToken?: string | null): void {
     if (!reference) {
       return;
     }
@@ -592,7 +595,16 @@ export class BookingStateService {
     this.checkoutLoading.set(true);
     this.checkoutError.set(null);
 
-    this.api.getBookingStatus(reference).subscribe({
+    const token = statusToken?.trim();
+    if (!token) {
+      this.checkoutLoading.set(false);
+      this.checkoutError.set(
+        'We could not verify this booking yet. Open the confirmation link from checkout or contact the host.',
+      );
+      return;
+    }
+
+    this.api.getBookingStatus(reference, token).subscribe({
       next: (status) => {
         this.bookingStatus.set(status);
         this.checkoutLoading.set(false);

@@ -52,8 +52,7 @@ describe('createChannelBookingCheckout', () => {
         items: [
           {
             product_id: PRODUCT,
-            arrival: '2026-07-01',
-            departure: '2026-07-03',
+            interval: { start: '2027-07-01', end: '2027-07-03' },
             occupancy: { [CAPACITY]: 2 },
             form_values: {},
           },
