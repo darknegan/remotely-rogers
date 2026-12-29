@@ -163,6 +163,7 @@ export class ChannelCabinBookingSource extends CabinBookingSource {
   private readonly state = inject(BookingChannelStateService);
   private readonly router = inject(Router);
   private readonly cabinId = signal<number | null>(null);
+  private readonly connectedCabin = signal<CabinListing | null>(null);
   /** Worker day statuses/rates seen so far for this cabin, so a stay quote doesn't wipe the window. */
   private readonly workerCache = signal<Pick<CabinAvailability, 'days' | 'dayRates'>>({
     days: {},
@@ -253,6 +254,13 @@ export class ChannelCabinBookingSource extends CabinBookingSource {
   );
   readonly canContinue = computed(() => !this.state.reservationsOff() && this.state.pricingReady());
   readonly continueHref = signal<string | null>(null).asReadonly();
+  override readonly bookWithoutDatesHref = computed(() => {
+    const cabin = this.connectedCabin();
+    if (!cabin || this.state.reservationsOff()) {
+      return null;
+    }
+    return cabinCheckoutHref(cabin, null);
+  });
   readonly stayTotal = computed(() => {
     if (!this.state.pricingReady()) {
       return null;
@@ -269,6 +277,7 @@ export class ChannelCabinBookingSource extends CabinBookingSource {
       this.refusedNotice.set(null);
     }
     this.cabinId.set(cabin.id);
+    this.connectedCabin.set(cabin);
     this.state.calendarWindowMonths.set(CABIN_CALENDAR_MONTHS);
     this.state.setSingleProductForCabin(cabin.id);
     this.state.loadChannel();

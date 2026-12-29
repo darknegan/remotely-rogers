@@ -4,49 +4,6 @@
       <app-reservations-off-banner />
     }
 
-    <div class="rr-cd-mcar-wrap" aria-label="Cabin photos">
-      <app-cabin-photo-carousel
-        class="rr-cd-mcar"
-        [photos]="mobileCarouselPhotos()"
-        [label]="cabin.name + ' photos'"
-        [eager]="true"
-      />
-      <button type="button" class="rr-cd-mcar__all" (click)="openPhotoTour()">
-        Show all photos
-      </button>
-    </div>
-
-    <section
-      class="rr-gallery rr-gallery--mosaic"
-      [attr.data-count]="mosaic().length"
-      aria-label="Cabin photos"
-    >
-      @for (photo of mosaic(); track photo.id; let i = $index) {
-        <button type="button" class="rr-gallery__tile" aria-haspopup="dialog" (click)="openPhotoTour()">
-          <img
-            [src]="photo.large"
-            [srcset]="srcsetFor(photo)"
-            [sizes]="i === 0 ? sizesForHero() : sizesForTile()"
-            [width]="photo.largeWidth"
-            [height]="photo.largeHeight"
-            [alt]="cabin.name + ' — ' + photo.alt"
-            [attr.loading]="i === 0 ? 'eager' : 'lazy'"
-            [attr.fetchpriority]="i === 0 ? 'high' : null"
-            decoding="async"
-          />
-        </button>
-      }
-      <button
-        type="button"
-        class="rr-gallery__all"
-        aria-haspopup="dialog"
-        (click)="openPhotoTour()"
-      >
-        <i class="pi pi-th-large" aria-hidden="true"></i>
-        Show all {{ detail.allPhotos.length }} photos
-      </button>
-    </section>
-
     <nav class="rr-cd-crumbs" aria-label="Breadcrumb">
       <ol>
         <li><a routerLink="/cabins">Cabins</a></li>
@@ -81,19 +38,68 @@
       }
     </nav>
 
+    <section
+      class="rr-gallery rr-gallery--mosaic"
+      [attr.data-count]="mosaic().length"
+      aria-label="Cabin photos"
+    >
+      @for (photo of mosaic(); track photo.large; let i = $index) {
+        <button type="button" class="rr-gallery__tile" aria-haspopup="dialog" (click)="openPhotoTour()">
+          <img
+            [src]="photo.large"
+            [srcset]="srcsetFor(photo)"
+            [sizes]="i === 0 ? sizesForHero() : sizesForTile()"
+            [width]="photo.largeWidth"
+            [height]="photo.largeHeight"
+            [alt]="cabin.name + ' — ' + photo.alt"
+            [attr.loading]="i === 0 ? 'eager' : 'lazy'"
+            [attr.fetchpriority]="i === 0 ? 'high' : null"
+            decoding="async"
+          />
+        </button>
+      }
+      <button
+        type="button"
+        class="rr-gallery__all"
+        aria-haspopup="dialog"
+        (click)="openPhotoTour()"
+      >
+        <i class="pi pi-th-large" aria-hidden="true"></i>
+        Show all {{ detail.allPhotos.length }} photos
+      </button>
+    </section>
+
+    <div class="rr-cd-mcar-wrap" aria-label="Cabin photos">
+      <app-cabin-photo-carousel
+        class="rr-cd-mcar"
+        [photos]="mobileCarouselPhotos()"
+        [label]="cabin.name + ' photos'"
+        [eager]="true"
+        indicator="pill"
+        [showNav]="false"
+      />
+      <button type="button" class="rr-cd-mcar__all" (click)="openPhotoTour()">
+        Show all photos
+      </button>
+    </div>
+
+    <header class="rr-cd-mtitle">
+      <p class="rr-cd-eyebrow">
+        Vacation home · Cabin {{ pad(cabin.number) }} of {{ pad(cabinCount) }}
+      </p>
+      <h1>{{ cabin.name }}</h1>
+    </header>
+
     <div class="rr-cd-wrap">
       <div class="rr-cd-main">
         <header class="rr-cd-tb">
-          <p class="rr-cd-eyebrow">
+          <p class="rr-cd-eyebrow rr-cd-eyebrow--desk">
             Vacation home · Cabin {{ pad(cabin.number) }} of {{ pad(cabinCount) }}
           </p>
-          <h1>{{ cabin.name }}</h1>
+          <h1 class="rr-cd-tb__h1">{{ cabin.name }}</h1>
           <div class="rr-cd-badges">
             @if (detail.guestFavorite) {
               <span class="rr-cd-badge">Guest favorite</span>
-            }
-            @if (detail.qualityBadge; as badge) {
-              <span class="rr-cd-badge">{{ badge }}</span>
             }
           </div>
           <ul class="rr-cd-facts" aria-label="Cabin facts">
@@ -110,6 +116,11 @@
               <app-rr-icon name="bath" /><b>{{ cabin.baths }}</b
               ><span>{{ cabin.baths === 1 ? 'bathroom' : 'bathrooms' }}</span>
             </li>
+            @if (cabin.squareFeet) {
+              <li>
+                <app-rr-icon name="aframe" /><b>{{ cabin.squareFeet }}</b><span>sq ft</span>
+              </li>
+            }
           </ul>
           <div class="rr-cd-chips">
             <a
@@ -135,6 +146,7 @@
         >
           <h2 class="rr-cd-vh" id="rr-cd-h-overview">Overview</h2>
           <p class="rr-cd-lead">{{ cabin.description.lead }}</p>
+          <p class="rr-cd-acreage">{{ detail.acreage }} wooded acres on the property.</p>
           <p class="rr-cd-body">{{ cabin.description.body }}</p>
           @if (cabin.description.dogsNote; as dogsNote) {
             <aside class="rr-cd-note" aria-label="Good to know">
@@ -242,10 +254,9 @@
             <article class="rr-cd-pr__col">
               <h3>House rules</h3>
               <ul>
-                <li>Up to 4 overnight guests.</li>
-                <li>No parties or events.</li>
-                <li>No commercial photography.</li>
-                <li>Smoking prohibited; a $300 cleaning fee may apply.</li>
+                @for (rule of houseRules; track rule) {
+                  <li>{{ rule }}</li>
+                }
                 @if (detail.quietHours; as qh) {
                   <li>Quiet hours: {{ qh }}.</li>
                 }
@@ -254,10 +265,6 @@
                   {{ policies.checkInTime.meridiem }} · Check-out by
                   {{ policies.checkOutTime.value }} {{ policies.checkOutTime.meridiem }}.
                 </li>
-                <li>Explore {{ detail.acreage }} wooded acres respectfully during your stay.</li>
-                @if (cabin.squareFeet) {
-                  <li>About {{ cabin.squareFeet }} square feet.</li>
-                }
               </ul>
             </article>
           </div>
@@ -346,8 +353,6 @@
                 </button>
               </div>
             }
-          } @else {
-            <p class="rr-cd-body">Guest reviews from our stored Airbnb collection will appear here.</p>
           }
         </section>
 
@@ -365,9 +370,11 @@
           [reviewCount]="airbnbReviewCount()"
           [reviewsHref]="sectionPath() + '#reviews'"
         />
-        <p class="rr-cd-aside__multi">
-          <a routerLink="/group-booking">Book several cabins</a>
-        </p>
+        @if (!booking.bookingOff()) {
+          <p class="rr-cd-aside__multi">
+            <a routerLink="/group-booking">Book several cabins</a>
+          </p>
+        }
       </aside>
     </div>
 
@@ -438,7 +445,6 @@
         [cabinName]="cabin.name"
         [photos]="detail.allPhotos"
         [tour]="detail.tour"
-        [tourNote]="detail.tourNote"
         [opener]="dialogOpener()"
         (closed)="tourOpen.set(false)"
       />
@@ -467,8 +473,8 @@
 
     @if (reviewsOpen()) {
       <app-modal-dialog
-        [heading]="'Reviews on file'"
-        [subtitle]="cabin.name + ' · ' + storedReviewCount() + ' stored reviews'"
+        heading="Reviews"
+        [subtitle]="cabin.name + ' · ' + storedReviewCount() + ' reviews'"
         closeLabel="Close reviews"
         [opener]="dialogOpener()"
         (closed)="reviewsOpen.set(false)"

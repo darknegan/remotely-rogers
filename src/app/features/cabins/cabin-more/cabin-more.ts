@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, input } from '@angular/co
 import { RouterLink } from '@angular/router';
 
 import { CABIN_LISTINGS, CabinListing, padCabinNumber } from '../../../core/content/cabin-catalog';
-import { CabinDetailRecord, cabinDetailBySlug } from '../../../core/content/cabin-detail-data';
+import { CabinDetailRecord, cabinDetailMetaBySlug } from '../../../core/content/cabin-detail-data';
 import { RrIcon } from '../../../shared/rr-icon/rr-icon';
 
 /** Cross-sell band ("Book this cabin with others on one calendar") and the other five cabins. */
@@ -24,11 +24,11 @@ export class CabinMore {
   );
 
   ratingFor(slug: string): string {
-    return cabinDetailBySlug(slug)?.airbnbRatingLabel ?? '—';
+    return cabinDetailMetaBySlug(slug)?.airbnbRatingLabel ?? '—';
   }
 
   reviewsFor(slug: string): number {
-    return cabinDetailBySlug(slug)?.airbnbReviewCount ?? 0;
+    return cabinDetailMetaBySlug(slug)?.airbnbReviewCount ?? 0;
   }
 
   pad(value: number): string {

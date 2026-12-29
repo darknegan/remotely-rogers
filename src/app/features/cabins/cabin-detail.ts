@@ -1,4 +1,4 @@
-import { CurrencyPipe, DOCUMENT, isPlatformBrowser } from '@angular/common';
+import { DOCUMENT, isPlatformBrowser } from '@angular/common';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -26,6 +26,7 @@ import {
   padCabinNumber,
 } from '../../core/content/cabin-catalog';
 import {
+  CABIN_HOUSE_RULES,
   cabinDetailBySlug,
   sizesForHero,
   sizesForTile,
@@ -123,7 +124,6 @@ const DIRECTIONS_URL =
   styleUrl: './cabin-detail.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
-    CurrencyPipe,
     RouterLink,
     CabinPhotoCarousel,
     CabinPhotoTour,
@@ -177,6 +177,7 @@ export class CabinDetail {
 
   readonly sections = CABIN_SECTIONS;
   readonly policies = CABIN_POLICIES;
+  readonly houseRules = CABIN_HOUSE_RULES;
   readonly srcsetFor = srcsetFor;
   readonly sizesForHero = sizesForHero;
   readonly sizesForTile = sizesForTile;

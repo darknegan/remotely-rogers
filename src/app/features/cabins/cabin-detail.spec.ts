@@ -134,9 +134,11 @@ describe('CabinDetail photo header', () => {
     expect(document.activeElement).toBe(all);
   });
 
-  it('puts the cabin name and facts after the photo header in the document', () => {
+  it('puts breadcrumbs above the mosaic and the desktop title after the gallery', () => {
+    const crumbs = el.querySelector('.rr-cd-crumbs')!;
     const gallery = el.querySelector('.rr-gallery')!;
-    const h1 = el.querySelector('h1')!;
+    const h1 = el.querySelector('.rr-cd-tb__h1')!;
+    expect(crumbs.compareDocumentPosition(gallery) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(gallery.compareDocumentPosition(h1) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 });
@@ -246,7 +248,11 @@ describe('CabinDetail redesign', () => {
     vi.useRealTimers();
   });
 
-  it('promises only stored review count in show-all control', () => {
+  it('lists Children welcome in house rules from data', () => {
+    expect(fixture.componentInstance.houseRules.join(' ')).toContain('Children welcome');
+  });
+
+  it('promises only on-site review count in show-all control', () => {
     const slug = CABIN_LISTINGS[0]!.slug;
     const stored = reviewsForCabin(slug).length;
     const button = el.querySelector<HTMLButtonElement>('button[data-open="reviews"]');
@@ -254,6 +260,47 @@ describe('CabinDetail redesign', () => {
       expect(button?.textContent).toContain(`Show all ${stored} reviews`);
     }
   });
+});
+
+const PROTOTYPE_PHRASES = [
+  'confirm with Hong',
+  'Review note',
+  'Grouped for the site',
+  'stored reviews',
+  'Reviews on file',
+];
+
+describe('CabinDetail all six slugs', () => {
+  for (const cabin of CABIN_LISTINGS) {
+    it(`omits prototype scaffolding on ${cabin.name}`, async () => {
+      await TestBed.configureTestingModule({
+        imports: [CabinDetail],
+        providers: [
+          SearchState,
+          provideRouter([]),
+          provideHttpClient(),
+          provideHttpClientTesting(),
+          {
+            provide: ActivatedRoute,
+            useValue: {
+              paramMap: of(convertToParamMap({ slug: cabin.slug })),
+              snapshot: { queryParamMap: convertToParamMap({}) },
+            },
+          },
+        ],
+      }).compileComponents();
+      const fixture = TestBed.createComponent(CabinDetail);
+      const el = fixture.nativeElement;
+      document.body.appendChild(el);
+      fixture.detectChanges();
+      const text = (el.textContent ?? '').toLowerCase();
+      for (const phrase of PROTOTYPE_PHRASES) {
+        expect(text).not.toContain(phrase.toLowerCase());
+      }
+      expect(el.querySelector('.rr-cd-aside .rr-cd-book__price')).toBeNull();
+      el.remove();
+    });
+  }
 });
 
 describe('compactRange', () => {

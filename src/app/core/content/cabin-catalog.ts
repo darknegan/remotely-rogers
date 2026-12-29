@@ -2,7 +2,8 @@ import { CABIN_CONFIG } from '../../../environments/cabin-config';
 import { environment } from '../../../environments/environment';
 import { CHECKOUT_CANCELLATION_POLICY_PLACEHOLDER } from '../booking/channel/booking-channel-guest-messages';
 import { shortCabinName } from '../utils/reviews';
-import { cabinDetailBySlug } from './cabin-detail-data';
+import { CABIN_DETAIL_DEFAULTS } from './cabin-detail-defaults';
+import { cabinDetailMetaBySlug } from './cabin-detail-data';
 
 /** Overview copy, split so the page can show a lead sentence, the body and a "Good to know" card. */
 export interface CabinDescription {
@@ -93,14 +94,12 @@ const SHARED_SQUARE_FEET: number | null = null;
 
 export const CABIN_LISTINGS: CabinListing[] = CABIN_CONFIG.cabins.map((cabin, index) => {
   const key = photoKey(cabin.slug);
-  const detail = cabinDetailBySlug(cabin.slug);
-  const fallbackImage = PHOTO[key];
-  const imageUrl = detail?.heroPhoto.large ?? fallbackImage;
-  const gallery =
-    detail?.gallery ??
-    [imageUrl, ...SHARED_GALLERY.filter((src) => src !== imageUrl)];
+  const detail = cabinDetailMetaBySlug(cabin.slug);
+  const defaults = CABIN_DETAIL_DEFAULTS[cabin.slug];
+  const imageUrl = PHOTO[key];
+  const gallery = [imageUrl, ...SHARED_GALLERY.filter((src) => src !== imageUrl)];
   const rooms =
-    detail?.sleeping.map((space) => ({
+    defaults?.sleeping.map((space) => ({
       name: space.name,
       bedType: space.beds,
     })) ?? SHARED_ROOMS.map((room) => ({ ...room }));
@@ -111,7 +110,7 @@ export const CABIN_LISTINGS: CabinListing[] = CABIN_CONFIG.cabins.map((cabin, in
     name: shortCabinName(cabin.name),
     imageUrl,
     gallery: [...gallery],
-    guests: detail?.guests ?? cabin.maxGuests,
+    guests: cabin.maxGuests,
     bedrooms: detail?.bedrooms ?? 2,
     beds: detail?.beds ?? 3,
     baths: detail?.baths ?? 1,
@@ -276,7 +275,8 @@ const AMENITY_ICONS: Record<string, RrIconName> = {
 
 /** Icon for an amenity item string from `AMENITY_GROUPS`; falls back to its group icon. */
 export function amenityIcon(item: string): RrIconName {
-  const direct = AMENITY_ICONS[item];
+  const base = item.replace(/ \(shared game room in the main house\)$/, '');
+  const direct = AMENITY_ICONS[base] ?? AMENITY_ICONS[item];
   if (direct) {
     return direct;
   }
@@ -291,18 +291,8 @@ export interface CabinHighlight {
 }
 
 /** Highlights strip. Titles come from the listing flags; descriptions are placeholders. */
-export function cabinHighlights(cabin: CabinListing): CabinHighlight[] {
-  const detail = cabinDetailBySlug(cabin.slug);
-  if (!detail?.qualityBadge) {
-    return [];
-  }
-  return [
-    {
-      title: detail.qualityBadge,
-      icon: 'star',
-      description: 'Highly ranked based on Airbnb ratings, reviews, and reliability.',
-    },
-  ];
+export function cabinHighlights(_cabin: CabinListing): CabinHighlight[] {
+  return [];
 }
 
 export interface HouseRule {

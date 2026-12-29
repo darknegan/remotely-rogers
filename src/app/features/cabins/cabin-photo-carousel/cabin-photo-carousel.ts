@@ -27,6 +27,10 @@ export class CabinPhotoCarousel {
   readonly available = input(false);
   /** Load the first slide eagerly (first row above the fold). */
   readonly eager = input(false);
+  /** Dots + fraction (listings) or a bottom-left pill only (cabin detail mobile). */
+  readonly indicator = input<'dots' | 'pill'>('dots');
+  /** Previous/next arrow controls. */
+  readonly showNav = input(true);
 
   readonly index = signal(0);
   readonly count = computed(() => this.photos().length);

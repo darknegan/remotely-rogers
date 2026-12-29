@@ -1,6 +1,5 @@
 <app-modal-dialog
   [heading]="cabinName() + ' · ' + photoCount() + ' photos'"
-  [subtitle]="tourNote()"
   closeLabel="Close photo tour"
   [opener]="opener()"
   (closed)="closed.emit()"
@@ -26,7 +25,7 @@
       role="tabpanel"
       [attr.aria-label]="tab() === 'All' ? 'All photos' : tab()"
     >
-      @for (photo of visiblePhotos(); track photo.id; let i = $index) {
+      @for (photo of visiblePhotos(); track photo.large; let i = $index) {
         <button
           type="button"
           class="rr-tour__cell"

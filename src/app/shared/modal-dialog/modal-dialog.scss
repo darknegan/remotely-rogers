@@ -77,7 +77,15 @@
   }
   .rr-dlg__box {
     width: 100%;
-    max-height: 92%;
+    max-height: min(92%, 92dvh);
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+  }
+  .rr-dlg__body {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow: auto;
   }
   .rr-dlg__head {
     padding: 16px 14px 14px 20px;

@@ -29,7 +29,6 @@ export class CabinPhotoTour {
   readonly cabinName = input.required<string>();
   readonly photos = input.required<readonly CabinGalleryPhoto[]>();
   readonly tour = input.required<Readonly<Record<string, readonly CabinGalleryPhoto[]>>>();
-  readonly tourNote = input<string | null>(null);
   readonly opener = input<HTMLElement | null>(null);
   readonly closed = output<void>();
 
@@ -70,7 +69,7 @@ export class CabinPhotoTour {
     if (!photo) {
       return;
     }
-    const globalIndex = this.photos().findIndex((p) => p.id === photo.id);
+    const globalIndex = this.photos().findIndex((p) => p.large === photo.large);
     this.lightboxIndex.set(globalIndex >= 0 ? globalIndex : 0);
     this.lightboxOpen.set(true);
   }

@@ -40,19 +40,24 @@
     </div>
   }
 
-  @if (count() > 1) {
+  @if (showNav() && count() > 1) {
     <button type="button" class="rr-car__btn rr-car__btn--prev" aria-label="Previous photo" (click)="go(-1)">
       <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M10 3 5 8l5 5" /></svg>
     </button>
     <button type="button" class="rr-car__btn rr-car__btn--next" aria-label="Next photo" (click)="go(1)">
       <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="m6 3 5 5-5 5" /></svg>
     </button>
-    <div class="rr-car__ind">
-      <span class="rr-car__dots" aria-hidden="true">
-        @for (photo of photos(); track photo.src; let i = $index) {
-          <i [class.rr-car__dot--on]="i === index()"></i>
-        }
-      </span>
+  }
+
+  @if (count() > 0 && (indicator() === 'pill' || count() > 1)) {
+    <div class="rr-car__ind" [class.rr-car__ind--pill]="indicator() === 'pill'">
+      @if (indicator() === 'dots') {
+        <span class="rr-car__dots" aria-hidden="true">
+          @for (photo of photos(); track photo.src; let i = $index) {
+            <i [class.rr-car__dot--on]="i === index()"></i>
+          }
+        </span>
+      }
       <span aria-live="polite">{{ index() + 1 }} / {{ count() }}</span>
     </div>
   }
