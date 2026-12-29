@@ -1,10 +1,18 @@
 <div class="rr-cd-book" [class.rr-cd-book--compact]="compact()">
-  <p class="rr-cd-book__price">
-    <span>From</span>
-    <b>{{ nightlyFrom() | currency: 'USD' : 'symbol' : '1.0-0' }}</b>
-    <span>per night</span>
-  </p>
-  <p class="rr-cd-book__vary">Prices vary by date</p>
+  @if (cabinName(); as name) {
+    <p class="rr-cd-book__name">{{ name }}</p>
+    @if (guestFavorite()) {
+      <p class="rr-cd-book__gf">Guest favorite</p>
+    }
+  }
+  @if (!hidePricing()) {
+    <p class="rr-cd-book__price">
+      <span>From</span>
+      <b>{{ nightlyFrom() | currency: 'USD' : 'symbol' : '1.0-0' }}</b>
+      <span>per night</span>
+    </p>
+    <p class="rr-cd-book__vary">Prices vary by date</p>
+  }
 
   <div class="rr-cd-book__dw">
     <div class="rr-cd-book__dates" role="group" aria-label="Dates">
@@ -165,7 +173,11 @@
   @if (reviewCount() > 0 && !compact()) {
     <a class="rr-cd-book__rv" [attr.href]="reviewsHref()" (click)="goToReviews($event)">
       <app-rr-icon name="star" />
-      {{ rating().toFixed(1) }} · {{ reviewCount() }} reviews
+      @if (ratingLabel(); as label) {
+        {{ label }} · {{ reviewCount() }} reviews · Airbnb
+      } @else {
+        {{ rating().toFixed(1) }} · {{ reviewCount() }} reviews
+      }
     </a>
   }
 </div>

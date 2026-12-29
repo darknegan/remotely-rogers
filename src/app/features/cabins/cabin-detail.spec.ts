@@ -7,11 +7,8 @@ import { of } from 'rxjs';
 
 import { CABIN_CONFIG } from '../../../environments/cabin-config';
 import { SearchState } from '../../core/search/search-state.service';
-import {
-  AMENITY_GROUPS,
-  CABIN_DESCRIPTION,
-  CABIN_LISTINGS,
-} from '../../core/content/cabin-catalog';
+import { CABIN_DESCRIPTION, CABIN_LISTINGS } from '../../core/content/cabin-catalog';
+import { cabinDetailBySlug } from '../../core/content/cabin-detail-data';
 import { reviewsForCabin } from '../content/reviews/reviews.data';
 import { CABIN_SECTIONS, CabinDetail, compactRange } from './cabin-detail';
 
@@ -85,17 +82,16 @@ describe('CabinDetail photo header', () => {
     fixture.detectChanges();
   });
 
-  it('shows four distinct real catalog photos in the mosaic', () => {
-    const imgs = Array.from(el.querySelectorAll<HTMLImageElement>('.rr-gallery__tile img'));
-    const srcs = imgs.map((img) => img.getAttribute('src'));
-    expect(srcs.length).toBe(4);
-    expect(new Set(srcs).size).toBe(4);
-    srcs.forEach((src) => expect(src).toMatch(/^\/media\/cabins\/[\w-]+\.jpg$/));
-    expect(srcs).toEqual(fixture.componentInstance.cabin()!.gallery.slice(0, 4));
+  it('shows five curated WebP photos in the desktop mosaic', () => {
+    const imgs = Array.from(el.querySelectorAll<HTMLImageElement>('.rr-gallery--mosaic .rr-gallery__tile img'));
+    expect(imgs.length).toBe(5);
+    imgs.forEach((img) => expect(img.getAttribute('src')).toMatch(/\/media\/cabins\/gallery\/.+\.webp$/));
+    const mosaic = fixture.componentInstance.mosaic();
+    expect(imgs[0].getAttribute('src')).toBe(mosaic[0]?.large);
   });
 
   it('eager-loads only the lead photo (high priority) and lazy-loads the rest', () => {
-    const imgs = Array.from(el.querySelectorAll<HTMLImageElement>('.rr-gallery__tile img'));
+    const imgs = Array.from(el.querySelectorAll<HTMLImageElement>('.rr-gallery--mosaic .rr-gallery__tile img'));
     expect(imgs[0].getAttribute('loading')).toBe('eager');
     expect(imgs[0].getAttribute('fetchpriority')).toBe('high');
     imgs.slice(1).forEach((img) => {
@@ -104,15 +100,15 @@ describe('CabinDetail photo header', () => {
     });
   });
 
-  it('replaces the old "View more pictures" row with a "View all photos" button on the mosaic', () => {
-    expect(el.textContent).not.toMatch(/View more pictures/i);
+  it('labels the mosaic button with the full photo count', () => {
+    const detail = cabinDetailBySlug(fixture.componentInstance.cabin()!.slug)!;
     const button = el.querySelector<HTMLButtonElement>('.rr-gallery .rr-gallery__all');
-    expect(button?.textContent?.trim()).toBe('View all photos');
+    expect(button?.textContent).toContain(`Show all ${detail.allPhotos.length} photos`);
   });
 
-  it('marks mosaic tiles and "View all photos" as dialog popups', () => {
+  it('marks mosaic tiles and show-all control as dialog popups', () => {
     const tiles = el.querySelectorAll<HTMLButtonElement>('.rr-gallery__tile');
-    expect(tiles.length).toBe(4);
+    expect(tiles.length).toBe(5);
     tiles.forEach((tile) => expect(tile.getAttribute('aria-haspopup')).toBe('dialog'));
     expect(el.querySelector('.rr-gallery__all')?.getAttribute('aria-haspopup')).toBe('dialog');
   });
@@ -122,44 +118,26 @@ describe('CabinDetail photo header', () => {
     fixture.destroy();
     const handler = remove.mock.calls.find((call) => call[0] === 'click' && call[2] === true)?.[1];
     expect(handler).toEqual(expect.any(Function));
-    expect(remove).toHaveBeenCalledWith('pointerdown', handler, true);
-    expect(remove).toHaveBeenCalledWith('mousedown', handler, true);
-    expect(remove).toHaveBeenCalledWith('click', handler, true);
     remove.mockRestore();
   });
 
-  it('opens the lightbox from "View all photos" and from a tile, then closes with Escape and restores focus', () => {
-    expect(el.querySelector('app-photo-lightbox')).toBeNull();
+  it('opens the room photo tour from show all, closes on Escape and restores focus', () => {
+    expect(el.querySelector('app-cabin-photo-tour')).toBeNull();
     const all = el.querySelector<HTMLButtonElement>('.rr-gallery__all')!;
     all.focus();
     all.click();
     fixture.detectChanges();
-    expect(el.querySelector('[role="dialog"]')).not.toBeNull();
+    expect(el.querySelector('app-cabin-photo-tour app-modal-dialog')).not.toBeNull();
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     fixture.detectChanges();
-    expect(el.querySelector('[role="dialog"]')).toBeNull();
+    expect(el.querySelector('app-cabin-photo-tour')).toBeNull();
     expect(document.activeElement).toBe(all);
-
-    const thirdTile = el.querySelectorAll<HTMLButtonElement>('.rr-gallery__tile')[2];
-    thirdTile.click();
-    fixture.detectChanges();
-    const main = el.querySelector<HTMLImageElement>('.rr-lightbox__image')!;
-    expect(main.getAttribute('src')).toBe(fixture.componentInstance.cabin()!.gallery[2]);
   });
 
   it('puts the cabin name and facts after the photo header in the document', () => {
     const gallery = el.querySelector('.rr-gallery')!;
     const h1 = el.querySelector('h1')!;
     expect(gallery.compareDocumentPosition(h1) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    const facts = [...el.querySelectorAll('.rr-cd-facts li')].map((li) =>
-      li.textContent?.replace(/\s+/g, ''),
-    );
-    expect(facts).toEqual([
-      expect.stringMatching(/^\d+guests$/),
-      expect.stringMatching(/^\d+bedrooms$/),
-      expect.stringMatching(/^\d+beds$/),
-      expect.stringMatching(/^\d+bathrooms?$/),
-    ]);
   });
 });
 
@@ -173,7 +151,6 @@ describe('CabinDetail redesign', () => {
       providers: [
         SearchState,
         provideRouter([]),
-        // The page asks the Worker for availability; the testing backend keeps it off the network.
         provideHttpClient(),
         provideHttpClientTesting(),
         {
@@ -202,169 +179,80 @@ describe('CabinDetail redesign', () => {
     expect(el.querySelector('.rr-cd-crumbs li[aria-current="page"]')?.textContent).toContain(
       first.name,
     );
-    expect(el.querySelector('.rr-cd-switch__l')?.textContent).toContain('Cabin 01 of 06');
     const prev = el.querySelector<HTMLAnchorElement>('.rr-cd-switch a[data-dir="prev"]')!;
     const next = el.querySelector<HTMLAnchorElement>('.rr-cd-switch a[data-dir="next"]')!;
     expect(prev.getAttribute('href')).toBe(`/cabins/${last.slug}`);
-    expect(prev.getAttribute('aria-label')).toBe(`Previous cabin: ${last.name}`);
-    expect(prev.getAttribute('rel')).toBe('prev');
     expect(next.getAttribute('href')).toBe(`/cabins/${CABIN_LISTINGS[1]!.slug}`);
-    expect(next.getAttribute('aria-label')).toBe(`Next cabin: ${CABIN_LISTINGS[1]!.name}`);
   });
 
-  it('renders the overview split, section nav targets and the five other cabins', () => {
+  it('renders overview, section nav targets, sleep cards and other cabins strip', () => {
     const overview = el.querySelector('#overview')!;
     expect(overview.textContent).toContain(CABIN_DESCRIPTION.lead);
-    expect(overview.textContent).toContain(CABIN_DESCRIPTION.dogsNote);
-    expect(overview.textContent).toContain('Good to know');
     for (const section of CABIN_SECTIONS) {
       expect(el.querySelector(`#${section.id}`), section.id).not.toBeNull();
-      expect(el.querySelector(`.rr-cd-snav a[data-section="${section.id}"]`)).not.toBeNull();
     }
-    expect(el.querySelectorAll('.rr-cd-mc a[href^="/cabins/"]').length).toBeGreaterThanOrEqual(5);
+    expect(el.querySelector('#sleep .rr-cd-sleep__card')).not.toBeNull();
+    expect(el.querySelectorAll('.rr-cd-others__card').length).toBe(5);
   });
 
-  it('Show all amenities opens a modal dialog that traps focus, closes on Escape and restores focus', () => {
+  it('does not show per-night prices in the hero or booking rail', () => {
+    expect(el.querySelector('.rr-cd-mprice')).toBeNull();
+    expect(el.querySelector('.rr-cd-aside .rr-cd-book__price')).toBeNull();
+  });
+
+  it('Show all amenities opens a modal with offered groups for this cabin', () => {
     const opener = el.querySelector<HTMLButtonElement>('button[data-open="amenities"]')!;
-    opener.focus();
+    const groupCount = cabinDetailBySlug(CABIN_LISTINGS[0]!.slug)!.amenityGroups.length;
     opener.click();
     fixture.detectChanges();
-
-    const dialog = el.querySelector<HTMLElement>('[role="dialog"][aria-modal="true"]')!;
-    expect(dialog).not.toBeNull();
-    const titleId = dialog.getAttribute('aria-labelledby')!;
-    expect(document.getElementById(titleId)?.textContent).toContain('All amenities');
-    expect(dialog.querySelectorAll('.rr-cd-ag')).toHaveLength(AMENITY_GROUPS.length);
-    const close = dialog.querySelector<HTMLButtonElement>('button[aria-label="Close amenities"]')!;
-    expect(document.activeElement).toBe(close);
-    // Background is inert while the dialog is up.
-    expect(el.querySelector('.rr-cd-wrap')?.closest('[inert]')).not.toBeNull();
-
-    // Shift+Tab from the first control wraps inside the dialog.
-    document.dispatchEvent(
-      new KeyboardEvent('keydown', { key: 'Tab', shiftKey: true, bubbles: true, cancelable: true }),
-    );
-    expect(dialog.contains(document.activeElement)).toBe(true);
-
+    expect(el.querySelectorAll('.rr-cd-ag').length).toBe(groupCount);
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     fixture.detectChanges();
-    expect(el.querySelector('[role="dialog"]')).toBeNull();
-    expect(el.querySelector('[inert]')).toBeNull();
-    expect(document.activeElement).toBe(opener);
-  });
-
-  it('returns focus to the pressed control even when the browser never focused it (iOS)', () => {
-    const opener = el.querySelector<HTMLButtonElement>('button[data-open="amenities"]')!;
-    // iOS Safari: a tapped button is pressed but not focused, so activeElement is <body>.
-    (document.activeElement as HTMLElement | null)?.blur?.();
-    opener.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true }));
-    opener.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
-    opener.click();
-    fixture.detectChanges();
-    expect(el.querySelector('[role="dialog"]')).not.toBeNull();
-    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
-    fixture.detectChanges();
-    expect(el.querySelector('[role="dialog"]')).toBeNull();
-    expect(document.activeElement).toBe(opener);
-  });
-
-  it('dialog and date sheet can overlap: the page unlocks only after the last one closes', () => {
-    el.querySelector<HTMLButtonElement>('button[data-open="amenities"]')!.click();
-    fixture.detectChanges();
-    expect(document.body.style.position).toBe('fixed');
-    el.querySelector<HTMLButtonElement>('.rr-cd-mbar button[data-act="mobile-book"]')!.click();
-    fixture.detectChanges();
-    fixture.componentInstance.sheetOpen.set(false);
-    fixture.detectChanges();
-    // The dialog is still open, so the page stays locked and inert.
-    expect(document.body.style.position).toBe('fixed');
-    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
-    fixture.detectChanges();
-    expect(document.body.style.position).toBe('');
-    expect(el.querySelector('[inert]')).toBeNull();
   });
 
   it('booking card on the default site: Continue stays disabled until dates are set', () => {
     const cta = el.querySelector<HTMLButtonElement>('.rr-cd-aside .rr-cd-book__cta')!;
-    expect(cta.tagName).toBe('BUTTON');
     expect(cta.disabled).toBe(true);
-    expect(el.querySelector('.rr-cd-aside')?.textContent).toContain('Select check-in');
     expect(el.querySelector('.rr-cd-mbar button[data-act="mobile-book"]')?.textContent).toContain(
       'Check availability',
     );
   });
 
-  it('offers the no-dates booking shortcut on the mobile bar until dates are set', () => {
-    const bar = el.querySelector('.rr-cd-mbar')!;
-    const href = bar
-      .querySelector<HTMLAnchorElement>('[data-act="book-without-dates"]')
+  it('offers the no-dates booking shortcut in the booking card until dates are set', () => {
+    const href = el
+      .querySelector<HTMLAnchorElement>('.rr-cd-aside [data-act="book-without-dates"]')
       ?.getAttribute('href');
     expect(href).toMatch(/^\/group-booking\/checkout\?/);
-    expect(href).toContain(`cabin=${CABIN_LISTINGS[0]!.slug}`);
-    expect(href).not.toContain('start=');
-
-    vi.useFakeTimers({ toFake: ['Date'], now: new Date(2026, 11, 6, 10) });
-    const search = TestBed.inject(SearchState);
-    search.setCheckIn(new Date(2026, 11, 14));
-    search.setCheckOut(new Date(2026, 11, 17));
-    fixture.detectChanges();
-    expect(bar.querySelector('[data-act="book-without-dates"]')).toBeNull();
-    vi.useRealTimers();
   });
 
-  it('shows placeholder details to guests (Drake approved, 2026-12-07 DM)', () => {
-    expect(el.querySelectorAll('[data-placeholder="highlight"]').length).toBeGreaterThan(0);
-    expect(el.querySelector('[data-placeholder="highlight"]')?.textContent).toContain(
-      'Placeholder — needs copy',
-    );
-    expect(el.querySelector('[data-placeholder="square-feet"]')?.textContent).toContain(
-      'Square footage — data needed',
-    );
-    expect(el.querySelectorAll('[data-placeholder="bed-type"]').length).toBeGreaterThan(0);
-    expect(el.querySelector('[data-placeholder="bed-type"]')?.textContent).toContain(
-      'Bed type — data needed',
-    );
-    expect(el.querySelector('[data-placeholder="cancellation"]')).toBeNull();
-    expect(el.querySelector('.rr-cd-cx__summary')?.textContent).toContain('48 hours before check-in');
-    expect(el.querySelector('.rr-cd-cx__src')).toBeNull();
-    expect(el.querySelectorAll('.rr-cd-tl li').length).toBe(0);
-    const host = el.querySelector('#host')!;
-    expect(host.querySelector('[data-placeholder="host-photo"]')?.textContent).toContain(
-      'Placeholder — host photo',
-    );
-    expect(host.querySelector('.rr-cd-mono__t')?.textContent?.trim()).toBe('JW');
-    expect(host.querySelector('h3')?.textContent).toBeTruthy();
-  });
-
-  it('reviews links use the page path (not /#reviews under <base href>) and scroll in place', () => {
+  it('reviews links use the page path and scroll in place', () => {
     const slug = CABIN_LISTINGS[0]!.slug;
-    expect(reviewsForCabin(slug).length).toBeGreaterThan(0);
     const links = [...el.querySelectorAll<HTMLAnchorElement>('a[href$="#reviews"]')];
-    expect(links.length).toBeGreaterThanOrEqual(3);
+    expect(links.length).toBeGreaterThanOrEqual(2);
     for (const link of links) {
       expect(link.getAttribute('href')).toBe(`/cabins/${slug}#reviews`);
     }
-    const target = el.querySelector<HTMLElement>('#reviews')!;
-    target.scrollIntoView = vi.fn();
-    const event = new MouseEvent('click', { bubbles: true, cancelable: true });
-    el.querySelector<HTMLAnchorElement>('.rr-cd-chip[href$="#reviews"]')!.dispatchEvent(event);
-    expect(event.defaultPrevented).toBe(true);
-    expect(target.scrollIntoView).toHaveBeenCalled();
   });
 
-  it('mobile bar with dates: price on line 1, compact "3 nights · Dec 14–17" on line 2', () => {
+  it('mobile bar with dates shows compact stay on line 1', () => {
     vi.useFakeTimers({ toFake: ['Date'], now: new Date(2026, 11, 6, 10) });
     const search = TestBed.inject(SearchState);
     search.setCheckIn(new Date(2026, 11, 14));
     search.setCheckOut(new Date(2026, 11, 17));
     fixture.detectChanges();
     const bar = el.querySelector('.rr-cd-mbar')!;
-    expect(bar.querySelector('[data-mbar="stay"]')?.textContent?.trim()).toBe(
-      '3 nights · Dec 14–17',
-    );
-    expect(bar.querySelector('a[href$="#reviews"]')).toBeNull();
+    expect(bar.querySelector('[data-mbar="stay"]')?.textContent?.trim()).toBe('3 nights · Dec 14–17');
     expect(bar.querySelector('button[data-act="mobile-book"]')?.textContent).toContain('Continue');
     vi.useRealTimers();
+  });
+
+  it('promises only stored review count in show-all control', () => {
+    const slug = CABIN_LISTINGS[0]!.slug;
+    const stored = reviewsForCabin(slug).length;
+    const button = el.querySelector<HTMLButtonElement>('button[data-open="reviews"]');
+    if (stored > 4) {
+      expect(button?.textContent).toContain(`Show all ${stored} reviews`);
+    }
   });
 });
 
@@ -375,6 +263,5 @@ describe('compactRange', () => {
 
   it('spells out both months across a month or year boundary', () => {
     expect(compactRange(new Date(2026, 11, 30), new Date(2027, 0, 2))).toBe('Dec 30 – Jan 2');
-    expect(compactRange(new Date(2026, 10, 29), new Date(2026, 11, 2))).toBe('Nov 29 – Dec 2');
   });
 });

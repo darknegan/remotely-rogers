@@ -18,22 +18,23 @@ import { Drawer } from 'primeng/drawer';
 
 import {
   AMENITY_GROUPS,
-  CABIN_GLASS_WALL_PHOTO,
-  CABIN_GLASS_WALL_QUOTE,
   CABIN_LISTINGS,
   CABIN_POLICIES,
-  FEATURED_AMENITIES,
   amenityIcon,
   cabinBySlug,
-  cabinHighlights,
   neighbourCabins,
   padCabinNumber,
 } from '../../core/content/cabin-catalog';
+import {
+  cabinDetailBySlug,
+  sizesForHero,
+  sizesForTile,
+  srcsetFor,
+} from '../../core/content/cabin-detail-data';
 import { SITE_ADDRESS, SITE_EMAIL_MAILTO } from '../../core/content/site-nav';
 import { BookingChannelStateService } from '../../core/booking/channel/booking-channel-state.service';
 import { SearchState } from '../../core/search/search-state.service';
 import { startOfDay } from '../../core/utils/date-utils';
-import { averageRating } from '../../core/utils/reviews';
 import { reviewsForCabin } from '../content/reviews/reviews.data';
 import { environment } from '../../../environments/environment';
 import { customBookingReservationsOff } from '../../core/booking/booking-reservations-off';
@@ -65,7 +66,9 @@ import {
   scrollToSection,
 } from './cabin-section-nav/cabin-section-nav';
 import { resolveOpener, trackOpener } from '../../shared/modal/modal-helpers';
-import { PhotoLightbox, attachLightboxOpenerCapture } from './photo-lightbox/photo-lightbox';
+import { attachLightboxOpenerCapture } from './photo-lightbox/photo-lightbox';
+import { CabinPhotoCarousel } from './cabin-photo-carousel/cabin-photo-carousel';
+import { CabinPhotoTour } from './cabin-photo-tour/cabin-photo-tour';
 
 const RANGE_MONTH = new Intl.DateTimeFormat('en-US', { month: 'short' });
 
@@ -86,9 +89,9 @@ export const VISIBLE_CABIN_REVIEWS = 4;
 
 export const CABIN_SECTIONS: CabinSection[] = [
   { id: 'overview', label: 'Overview' },
+  { id: 'sleep', label: 'Sleep' },
   { id: 'amenities', label: 'Amenities' },
-  { id: 'rooms', label: 'Rooms' },
-  { id: 'rules', label: 'Rules' },
+  { id: 'pets-rules', label: 'Pets & rules' },
   { id: 'location', label: 'Location' },
   { id: 'reviews', label: 'Reviews' },
   { id: 'policies', label: 'Policies' },
@@ -122,7 +125,8 @@ const DIRECTIONS_URL =
   imports: [
     CurrencyPipe,
     RouterLink,
-    PhotoLightbox,
+    CabinPhotoCarousel,
+    CabinPhotoTour,
     Drawer,
     ReservationsOffBanner,
     MapEmbed,
@@ -153,13 +157,13 @@ export class CabinDetail {
   });
 
   readonly cabin = computed(() => cabinBySlug(this.slug()));
+  readonly detail = computed(() => cabinDetailBySlug(this.slug()));
   readonly cabinCount = CABIN_LISTINGS.length;
   readonly neighbours = computed(() => neighbourCabins(this.slug()));
   readonly pad = padCabinNumber;
-  /** Mosaic shows at most four photos; "View all photos" opens the full gallery. */
-  readonly tiles = computed(() => this.cabin()?.gallery.slice(0, 4) ?? []);
-  readonly galleryOpen = signal(false);
-  readonly galleryIndex = signal(0);
+  readonly mosaic = computed(() => this.detail()?.mosaic ?? []);
+  readonly mobileCarousel = computed(() => this.detail()?.mobileCarousel ?? []);
+  readonly tourOpen = signal(false);
   readonly drawerOpen = signal(false);
   readonly sheetOpen = signal(false);
   readonly sheetField = signal<RangeCalendarField>('check-in');
@@ -172,14 +176,10 @@ export class CabinDetail {
   readonly minDate = startOfDay(new Date());
 
   readonly sections = CABIN_SECTIONS;
-  readonly amenityGroups = AMENITY_GROUPS;
-  readonly featuredAmenities = FEATURED_AMENITIES.map((label) => ({
-    label,
-    icon: amenityIcon(label),
-  }));
-  readonly glassWallQuote = CABIN_GLASS_WALL_QUOTE;
-  readonly glassWallPhoto = CABIN_GLASS_WALL_PHOTO;
   readonly policies = CABIN_POLICIES;
+  readonly srcsetFor = srcsetFor;
+  readonly sizesForHero = sizesForHero;
+  readonly sizesForTile = sizesForTile;
   readonly addressLines = SITE_ADDRESS.split(', Rogers').map((part, index) =>
     index === 0 ? part : `Rogers${part}`,
   );
@@ -188,15 +188,25 @@ export class CabinDetail {
   readonly useCustomBooking = useCustomBookingComponents;
   readonly reservationsOffPreview = customBookingReservationsOff();
 
-  readonly highlights = computed(() => {
-    const cabin = this.cabin();
-    return cabin ? cabinHighlights(cabin) : [];
+  readonly featuredAmenities = computed(() => {
+    const detail = this.detail();
+    if (!detail) {
+      return [];
+    }
+    return detail.featuredAmenities.map((row) => ({
+      ...row,
+      icon: amenityIcon(row.label),
+    }));
   });
+
+  readonly amenityGroups = computed(() => this.detail()?.amenityGroups ?? AMENITY_GROUPS);
+  readonly amenityCount = computed(() => this.detail()?.amenityCount ?? 0);
 
   readonly reviews = computed(() => reviewsForCabin(this.slug() ?? ''));
   readonly visibleReviews = computed(() => this.reviews().slice(0, VISIBLE_CABIN_REVIEWS));
-  readonly rating = computed(() => averageRating(this.reviews()));
-  readonly ratingLabel = computed(() => this.rating().toFixed(1));
+  readonly storedReviewCount = computed(() => this.reviews().length);
+  readonly airbnbRatingLabel = computed(() => this.detail()?.airbnbRatingLabel ?? '—');
+  readonly airbnbReviewCount = computed(() => this.detail()?.airbnbReviewCount ?? 0);
 
   readonly sectionPath = computed(() => `/cabins/${this.slug() ?? ''}`);
 
@@ -251,10 +261,17 @@ export class CabinDetail {
     });
   }
 
-  showPhoto(index: number): void {
-    this.galleryIndex.set(index);
-    this.galleryOpen.set(true);
+  openPhotoTour(): void {
+    this.dialogOpener.set(resolveOpener(this.doc, this.openers));
+    this.tourOpen.set(true);
   }
+
+  readonly mobileCarouselPhotos = computed(() =>
+    this.mobileCarousel().map((photo) => ({
+      src: photo.large,
+      alt: `${this.cabin()?.name ?? 'Cabin'} — ${photo.alt}`,
+    })),
+  );
 
   /** Mobile bar: dates first (sheet), then the booking drawer for guests and Continue. */
   onMobileBook(): void {
