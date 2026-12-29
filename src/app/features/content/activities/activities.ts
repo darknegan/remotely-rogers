@@ -17,6 +17,7 @@ import {
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [FormsModule, RouterLink, SelectButton],
   templateUrl: './activities.html',
+  styleUrl: './activities.page.scss',
 })
 export class Activities {
   readonly categoryOptions = [

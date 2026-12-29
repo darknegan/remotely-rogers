@@ -500,6 +500,13 @@ button.rr-rcal__d--check-out:focus-visible {
   text-align: left;
 }
 
+.rr-rcal-pop:not(.rr-rcal-pop--sheet) {
+  box-sizing: border-box;
+  max-height: calc(100dvh - var(--rr-header-h) - 24px);
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+
 .rr-rcal-pop--below-start {
   top: calc(100% + 12px);
   left: 0;

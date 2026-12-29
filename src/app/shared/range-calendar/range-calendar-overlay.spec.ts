@@ -322,6 +322,35 @@ describe('RangeCalendarOverlay', () => {
     expect(day('2026-12-17').classList).toContain('rr-rcal__d--check-out');
   });
 
+  it('desktop popover: applies viewport shift on open and clears transform on close', async () => {
+    const innerHeightSpy = vi.spyOn(window, 'innerHeight', 'get').mockReturnValue(600);
+    const rectSpy = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({
+      top: 120,
+      bottom: 700,
+      left: 0,
+      right: 400,
+      width: 400,
+      height: 580,
+      x: 0,
+      y: 120,
+      toJSON: () => ({}),
+    } as DOMRect);
+
+    host.open.set(true);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const dialog = root.querySelector<HTMLElement>('[role="dialog"]')!;
+    expect(dialog.style.transform).toMatch(/translateY\(-/);
+
+    host.open.set(false);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(dialog.style.transform).toBe('');
+
+    innerHeightSpy.mockRestore();
+    rectSpy.mockRestore();
+  });
+
   it('draft helpers: the check-out field keeps the check-in; the next pick follows the draft', () => {
     expect(initialDraft(d(14), d(17), 'check-out')).toEqual({ checkIn: d(14), checkOut: null });
     expect(initialDraft(d(14), d(17), 'check-in')).toEqual({ checkIn: d(14), checkOut: d(17) });

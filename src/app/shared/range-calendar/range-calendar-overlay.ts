@@ -27,6 +27,7 @@ import {
   trackOpener,
 } from '../modal/modal-helpers';
 import { RangeCalendar } from './range-calendar';
+import { shiftToFitPopoverInViewport } from './range-calendar-viewport';
 import {
   EMPTY_RANGE,
   RangeCalendarDays,
@@ -145,6 +146,8 @@ export class RangeCalendarOverlay {
   private unlockScroll: (() => void) | null = null;
   private releaseInert: (() => void) | null = null;
   private inertFor: HTMLElement | null = null;
+  private popoverResizeObserver: ResizeObserver | null = null;
+  private lastPopoverObservedHeight = -1;
 
   readonly isSheet = computed(() => {
     const layout = this.layout();
@@ -242,6 +245,16 @@ export class RangeCalendarOverlay {
       untracked(() => this.mountSheet(layer));
     });
 
+    effect(() => {
+      const isOpen = this.open();
+      const isSheet = this.isSheet();
+      if (!isOpen || isSheet) {
+        untracked(() => this.stopPopoverViewportFit());
+        return;
+      }
+      untracked(() => this.startPopoverViewportFit());
+    });
+
     if (isPlatformBrowser(this.platformId)) {
       const onPointerDown = (event: Event) => this.onDocumentPointerDown(event);
       this.document.addEventListener('pointerdown', onPointerDown, true);
@@ -251,6 +264,7 @@ export class RangeCalendarOverlay {
       this.destroyRef.onDestroy(() => {
         this.document.removeEventListener('pointerdown', onPointerDown, true);
         this.opener?.stop();
+        this.stopPopoverViewportFit();
         this.releaseModal();
         this.layer()?.nativeElement.remove();
       });
@@ -334,9 +348,97 @@ export class RangeCalendarOverlay {
 
   private onClosed(): void {
     this.calendar()?.clearNotices();
+    this.stopPopoverViewportFit();
     // Closed by the host (for example after Apply) rather than through close().
     this.releaseModal();
     this.restoreFocus();
+  }
+
+  private startPopoverViewportFit(): void {
+    if (!isPlatformBrowser(this.platformId)) {
+      return;
+    }
+    afterNextRender(
+      () => {
+        const panel = this.panel()?.nativeElement;
+        if (!panel || !this.open() || this.isSheet()) {
+          return;
+        }
+        this.disconnectPopoverResizeObserver();
+        this.lastPopoverObservedHeight = -1;
+        this.applyPopoverShift();
+        if (typeof ResizeObserver !== 'function') {
+          return;
+        }
+        this.popoverResizeObserver = new ResizeObserver((entries) => {
+          for (const entry of entries) {
+            if (entry.target !== panel || !this.open() || this.isSheet()) {
+              continue;
+            }
+            const size = entry.borderBoxSize;
+            const height =
+              size?.length && size[0].blockSize > 0
+                ? size[0].blockSize
+                : entry.contentRect.height;
+            if (
+              this.lastPopoverObservedHeight >= 0 &&
+              Math.abs(height - this.lastPopoverObservedHeight) < 1
+            ) {
+              continue;
+            }
+            this.lastPopoverObservedHeight = height;
+            this.applyPopoverShift();
+          }
+        });
+        this.popoverResizeObserver.observe(panel);
+      },
+      { injector: this.injector },
+    );
+  }
+
+  private disconnectPopoverResizeObserver(): void {
+    this.popoverResizeObserver?.disconnect();
+    this.popoverResizeObserver = null;
+  }
+
+  private stopPopoverViewportFit(): void {
+    this.disconnectPopoverResizeObserver();
+    this.lastPopoverObservedHeight = -1;
+    this.clearPopoverShift();
+  }
+
+  private clearPopoverShift(): void {
+    const panel = this.panel()?.nativeElement;
+    if (panel) {
+      panel.style.transform = '';
+    }
+  }
+
+  private applyPopoverShift(): void {
+    if (!this.open() || this.isSheet() || !isPlatformBrowser(this.platformId)) {
+      return;
+    }
+    const panel = this.panel()?.nativeElement;
+    const view = this.document.defaultView;
+    if (!panel || !view) {
+      return;
+    }
+    panel.style.transform = '';
+    const headerPx =
+      Number.parseFloat(
+        getComputedStyle(this.document.documentElement).getPropertyValue('--rr-header-h'),
+      ) || 78;
+    const shift = shiftToFitPopoverInViewport(
+      panel.getBoundingClientRect(),
+      view.innerHeight,
+      headerPx,
+    );
+    if (shift > 0) {
+      panel.style.transform = `translateY(-${shift}px)`;
+    }
+    if (this.lastPopoverObservedHeight < 0) {
+      this.lastPopoverObservedHeight = panel.getBoundingClientRect().height;
+    }
   }
 
   private restoreFocus(): void {

@@ -125,6 +125,23 @@ a {
 .rr-btn--brass {
   background: var(--rr-brass);
   color: var(--rr-ink);
+
+  &:hover,
+  &:active {
+    background: var(--rr-brass-hover);
+    color: var(--rr-ink);
+  }
+
+  &:focus-visible {
+    color: var(--rr-ink);
+    outline: 2px solid var(--rr-ivory);
+    outline-offset: 2px;
+  }
+}
+
+/* `.rr-footer a` sets link colour on the brass CTA; beat it without touching other footer links. */
+.rr-footer a.rr-btn--brass {
+  color: var(--rr-ink);
 }
 
 .rr-mobile-bar {
@@ -276,6 +293,12 @@ a {
   font-size: clamp(40px, 6vw, 92px);
   line-height: 1.02;
   letter-spacing: -0.015em;
+}
+
+.rr-display--fit {
+  min-width: 0;
+  max-width: 100%;
+  font-size: min(clamp(42px, 5vw, 72px), 9vw);
 }
 
 .rr-section {
