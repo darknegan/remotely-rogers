@@ -17,7 +17,6 @@ import { map } from 'rxjs';
 import { Drawer } from 'primeng/drawer';
 
 import {
-  AMENITY_GROUPS,
   CABIN_LISTINGS,
   CABIN_POLICIES,
   amenityIcon,
@@ -98,24 +97,6 @@ export const CABIN_SECTIONS: CabinSection[] = [
   { id: 'policies', label: 'Policies' },
 ];
 
-/** "Shower, towels, hair dryer, shampoo, conditioner, body soap. Linens, extra pillows and room-darkening shades." */
-export function bathroomLine(): string {
-  const items = AMENITY_GROUPS.find((group) => group.title === 'Bathroom & laundry')?.items ?? [];
-  const lower = (value: string) => value.charAt(0).toLowerCase() + value.slice(1);
-  const bath = items.slice(0, 6);
-  const linens = items.slice(6, 9);
-  const sentence = (list: string[]) =>
-    list.length > 1
-      ? `${list.slice(0, -1).join(', ')} and ${list[list.length - 1]}`
-      : (list[0] ?? '');
-  const first = bath.map((item, index) => (index === 0 ? item : lower(item))).join(', ');
-  const second = sentence(linens.map((item, index) => (index === 0 ? item : lower(item))));
-  return [first, second]
-    .filter(Boolean)
-    .map((part) => `${part}.`)
-    .join(' ');
-}
-
 const DIRECTIONS_URL =
   'https://www.google.com/maps/dir/?api=1&destination=11611+Lindy+Lane+Rogers+AR+72756';
 
@@ -185,7 +166,6 @@ export class CabinDetail {
     index === 0 ? part : `Rogers${part}`,
   );
   readonly directionsUrl = DIRECTIONS_URL;
-  readonly bathroomLine = bathroomLine();
   readonly useCustomBooking = useCustomBookingComponents;
   readonly reservationsOffPreview = customBookingReservationsOff();
 
@@ -200,7 +180,7 @@ export class CabinDetail {
     }));
   });
 
-  readonly amenityGroups = computed(() => this.detail()?.amenityGroups ?? AMENITY_GROUPS);
+  readonly amenityGroups = computed(() => this.detail()?.amenityGroups ?? []);
   readonly amenityCount = computed(() => this.detail()?.amenityCount ?? 0);
 
   readonly reviews = computed(() => reviewsForCabin(this.slug() ?? ''));

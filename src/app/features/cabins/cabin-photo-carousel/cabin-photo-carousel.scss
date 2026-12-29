@@ -114,11 +114,6 @@
   background: var(--rr-brass-soft);
 }
 
-.rr-car__ind--pill {
-  left: 12px;
-  right: auto;
-}
-
 .rr-car__ind {
   position: absolute;
   right: 16px;
@@ -132,6 +127,14 @@
   font: 600 11px/1 var(--rr-font-sans);
   letter-spacing: 0.1em;
   color: var(--rr-ivory);
+}
+
+.rr-car__ind--pill {
+  left: 12px;
+  right: auto;
+  gap: 0;
+  padding: 6px 10px;
+  border-radius: 999px;
 }
 
 .rr-car__dots {

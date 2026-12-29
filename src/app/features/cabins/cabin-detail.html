@@ -97,10 +97,28 @@
             Vacation home · Cabin {{ pad(cabin.number) }} of {{ pad(cabinCount) }}
           </p>
           <h1 class="rr-cd-tb__h1">{{ cabin.name }}</h1>
-          <div class="rr-cd-badges">
-            @if (detail.guestFavorite) {
-              <span class="rr-cd-badge">Guest favorite</span>
-            }
+          <div class="rr-cd-tb__meta">
+            <div class="rr-cd-badges">
+              @if (detail.guestFavorite) {
+                <span class="rr-cd-badge">Guest favorite</span>
+              }
+              @if (detail.qualityBadge; as badge) {
+                <span class="rr-cd-badge">{{ badge }}</span>
+              }
+            </div>
+            <div class="rr-cd-chips">
+              <a
+                class="rr-cd-chip"
+                [attr.href]="sectionPath() + '#reviews'"
+                (click)="goToSection($event, 'reviews')"
+              >
+                <app-rr-icon name="star" />{{ airbnbRatingLabel() }} ·
+                {{ airbnbReviewCount() }} reviews · Airbnb
+              </a>
+              @if (cabin.pets) {
+                <span class="rr-cd-chip"><app-rr-icon name="paw" />1 pet allowed</span>
+              }
+            </div>
           </div>
           <ul class="rr-cd-facts" aria-label="Cabin facts">
             <li>
@@ -122,19 +140,6 @@
               </li>
             }
           </ul>
-          <div class="rr-cd-chips">
-            <a
-              class="rr-cd-chip"
-              [attr.href]="sectionPath() + '#reviews'"
-              (click)="goToSection($event, 'reviews')"
-            >
-              <app-rr-icon name="star" />{{ airbnbRatingLabel() }} ·
-              {{ airbnbReviewCount() }} reviews · Airbnb
-            </a>
-            @if (cabin.pets) {
-              <span class="rr-cd-chip"><app-rr-icon name="paw" />1 pet allowed</span>
-            }
-          </div>
         </header>
 
         <app-cabin-section-nav [sections]="sections" [path]="sectionPath()" />
@@ -192,7 +197,6 @@
             <app-rr-icon name="bath" />
             <div>
               <b>{{ cabin.baths }} {{ cabin.baths === 1 ? 'bathroom' : 'bathrooms' }}</b>
-              <p>{{ bathroomLine }}</p>
             </div>
           </div>
         </section>
@@ -206,15 +210,17 @@
             @for (amenity of featuredAmenities(); track amenity.label) {
               <li>
                 <app-rr-icon [name]="amenity.icon" />
-                <span class="rr-cd-am__row">
-                  @if (amenity.standout) {
-                    <span class="rr-cd-am__tag">Standout</span>
+                <div class="rr-cd-am__body">
+                  <span class="rr-cd-am__row">
+                    {{ amenity.label }}
+                    @if (amenity.standout) {
+                      <span class="rr-cd-am__tag">Standout</span>
+                    }
+                  </span>
+                  @if (amenity.sublabel) {
+                    <span class="rr-cd-am__sub">{{ amenity.sublabel }}</span>
                   }
-                  {{ amenity.label }}
-                </span>
-                @if (amenity.sublabel) {
-                  <span class="rr-cd-am__sub">{{ amenity.sublabel }}</span>
-                }
+                </div>
               </li>
             }
           </ul>
@@ -370,11 +376,9 @@
           [reviewCount]="airbnbReviewCount()"
           [reviewsHref]="sectionPath() + '#reviews'"
         />
-        @if (!booking.bookingOff()) {
-          <p class="rr-cd-aside__multi">
-            <a routerLink="/group-booking">Book several cabins</a>
-          </p>
-        }
+        <p class="rr-cd-aside__multi">
+          <a routerLink="/group-booking">Book several cabins</a>
+        </p>
       </aside>
     </div>
 
@@ -388,6 +392,11 @@
           <a [attr.href]="sectionPath() + '#reviews'" (click)="goToSection($event, 'reviews')">
             <app-rr-icon name="star" />{{ airbnbRatingLabel() }} · {{ airbnbReviewCount() }} reviews
           </a>
+        }
+        @if (!mobileStay() && booking.bookWithoutDatesHref(); as bookHref) {
+          <a class="rr-cd-mbar__alt" data-act="book-without-dates" [attr.href]="bookHref"
+            >Or continue to booking without dates</a
+          >
         }
       </div>
       <button

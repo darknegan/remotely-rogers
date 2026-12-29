@@ -7,7 +7,6 @@ import {
   CABIN_POLICIES,
   FEATURED_AMENITIES,
   amenityIcon,
-  cabinHighlights,
   fillFromPrice,
   neighbourCabins,
   padCabinNumber,
@@ -53,7 +52,6 @@ describe('Cabin catalog: cabin details data split', () => {
     const whiteOak = CABIN_LISTINGS.find((c) => c.slug.includes('white-oak'))!;
     expect(whiteOak.privateEntrance).toBe(true);
     expect(whiteOak.beds).toBe(3);
-    expect(cabinHighlights(postOak)).toEqual([]);
     expect(CABIN_POLICIES.host.photoUrl).toBeNull();
     expect(CABIN_POLICIES.host.initials).toBe('JW');
     expect(CABIN_POLICIES.cancellation.placeholder).toBe(false);

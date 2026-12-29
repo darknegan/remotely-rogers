@@ -3,7 +3,7 @@ import { environment } from '../../../environments/environment';
 import { CHECKOUT_CANCELLATION_POLICY_PLACEHOLDER } from '../booking/channel/booking-channel-guest-messages';
 import { shortCabinName } from '../utils/reviews';
 import { CABIN_DETAIL_DEFAULTS } from './cabin-detail-defaults';
-import { cabinDetailMetaBySlug } from './cabin-detail-data';
+import { cabinDetailMetaBySlug } from './cabin-detail-meta';
 
 /** Overview copy, split so the page can show a lead sentence, the body and a "Good to know" card. */
 export interface CabinDescription {
@@ -281,18 +281,6 @@ export function amenityIcon(item: string): RrIconName {
     return direct;
   }
   return AMENITY_GROUPS.find((group) => group.items.includes(item))?.icon ?? 'info';
-}
-
-export interface CabinHighlight {
-  title: string;
-  icon: RrIconName;
-  /** PLACEHOLDER: highlight copy is still owed. `null` renders a "Highlight copy needed" box. */
-  description: string | null;
-}
-
-/** Highlights strip. Titles come from the listing flags; descriptions are placeholders. */
-export function cabinHighlights(_cabin: CabinListing): CabinHighlight[] {
-  return [];
 }
 
 export interface HouseRule {

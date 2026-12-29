@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { CABIN_LISTINGS } from './cabin-catalog';
 import { CABIN_DETAIL_DEFAULTS } from './cabin-detail-defaults';
 import { cabinDetailBySlug } from './cabin-detail-data';
+import { CABIN_PHOTO_LAYOUT } from './cabin-gallery-layout';
 
 describe('cabin-detail-data', () => {
   it('covers every catalog slug with five mosaic photos and a tour', () => {
@@ -22,6 +23,24 @@ describe('cabin-detail-data', () => {
       const detail = cabinDetailBySlug(cabin.slug)!;
       const listed = detail.amenityGroups.reduce((sum, group) => sum + group.items.length, 0);
       expect(detail.amenityCount).toBe(listed);
+    }
+  });
+
+  it('keeps sleeping, mosaic, carousel and tour keys on each cabin photo set', () => {
+    for (const cabin of CABIN_LISTINGS) {
+      const layout = CABIN_PHOTO_LAYOUT[cabin.slug]!;
+      const allowed = new Set(layout.allPhotoKeys);
+      const def = CABIN_DETAIL_DEFAULTS[cabin.slug]!;
+      const keys = [
+        layout.heroKey,
+        ...layout.mosaicKeys,
+        ...layout.carouselKeys,
+        ...Object.values(layout.tour).flat(),
+        ...def.sleeping.map((s) => s.photoKey).filter(Boolean),
+      ] as string[];
+      for (const key of keys) {
+        expect(allowed.has(key), `${cabin.slug}: ${key}`).toBe(true);
+      }
     }
   });
 

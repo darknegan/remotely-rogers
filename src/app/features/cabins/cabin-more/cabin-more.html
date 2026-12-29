@@ -1,20 +1,26 @@
-<section class="rr-cd-others" aria-labelledby="rr-cd-h-others">
+<section class="rr-cd-mc rr-cd-others" aria-labelledby="rr-cd-h-others">
   <div class="rr-cd-sec__h">
     <span class="rr-cd-sec__n">Explore</span>
     <h2 id="rr-cd-h-others">Explore the other 5 cabins</h2>
   </div>
-  <ul class="rr-cd-others__list">
+  <ul class="rr-cd-mc__list">
     @for (other of others(); track other.slug) {
       <li>
-        <a class="rr-cd-others__card" [routerLink]="['/cabins', other.slug]">
-          <img
-            [src]="other.imageUrl"
-            [alt]="other.name"
-            loading="lazy"
-            decoding="async"
-          />
+        <a class="rr-cd-cc" [routerLink]="['/cabins', other.slug]">
+          @if (heroFor(other.slug); as hero) {
+            <img
+              [src]="hero.small"
+              [srcset]="srcsetFor(hero)"
+              sizes="(min-width: 1180px) 220px, (min-width: 900px) 28vw, 78vw"
+              [width]="hero.smallWidth"
+              [height]="hero.smallHeight"
+              [alt]="other.name"
+              loading="lazy"
+              decoding="async"
+            />
+          }
           <h3>{{ other.name }}</h3>
-          <p>
+          <p class="rr-cd-cc__f">
             <app-rr-icon name="star" />{{ ratingFor(other.slug) }} · {{ reviewsFor(other.slug) }}
             reviews
           </p>

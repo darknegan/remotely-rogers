@@ -2,7 +2,10 @@ import { ChangeDetectionStrategy, Component, computed, input } from '@angular/co
 import { RouterLink } from '@angular/router';
 
 import { CABIN_LISTINGS, CabinListing, padCabinNumber } from '../../../core/content/cabin-catalog';
-import { CabinDetailRecord, cabinDetailMetaBySlug } from '../../../core/content/cabin-detail-data';
+import { cabinDetailMetaBySlug } from '../../../core/content/cabin-detail-meta';
+import type { CabinDetailRecord } from '../../../core/content/cabin-detail-types';
+import { cabinHeroPhoto, gallerySrcset } from '../../../core/content/cabin-gallery-layout';
+import type { CabinGalleryPhoto } from '../../../core/content/cabin-gallery-photos';
 import { RrIcon } from '../../../shared/rr-icon/rr-icon';
 
 /** Cross-sell band ("Book this cabin with others on one calendar") and the other five cabins. */
@@ -12,7 +15,6 @@ import { RrIcon } from '../../../shared/rr-icon/rr-icon';
   imports: [RouterLink, RrIcon],
   templateUrl: './cabin-more.html',
   styleUrl: './cabin-more.scss',
-  // No box of its own: the two sections are laid out by the page like direct children.
   host: { style: 'display: contents' },
 })
 export class CabinMore {
@@ -22,6 +24,12 @@ export class CabinMore {
   readonly others = computed(() =>
     CABIN_LISTINGS.filter((other) => other.slug !== this.cabin().slug),
   );
+
+  readonly srcsetFor = gallerySrcset;
+
+  heroFor(slug: string): CabinGalleryPhoto | undefined {
+    return cabinHeroPhoto(slug);
+  }
 
   ratingFor(slug: string): string {
     return cabinDetailMetaBySlug(slug)?.airbnbRatingLabel ?? '—';

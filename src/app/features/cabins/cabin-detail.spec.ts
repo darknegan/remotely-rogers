@@ -194,7 +194,7 @@ describe('CabinDetail redesign', () => {
       expect(el.querySelector(`#${section.id}`), section.id).not.toBeNull();
     }
     expect(el.querySelector('#sleep .rr-cd-sleep__card')).not.toBeNull();
-    expect(el.querySelectorAll('.rr-cd-others__card').length).toBe(5);
+    expect(el.querySelectorAll('.rr-cd-cc').length).toBe(5);
   });
 
   it('does not show per-night prices in the hero or booking rail', () => {

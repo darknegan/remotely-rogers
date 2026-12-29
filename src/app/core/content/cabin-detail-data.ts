@@ -1,10 +1,14 @@
 import {
   CABIN_DETAIL_DEFAULTS,
   CABIN_HOUSE_RULES,
-  CABIN_PHOTO_LAYOUT,
   type CabinDetailDefaults,
 } from './cabin-detail-defaults';
-import { CABIN_GALLERY_PHOTOS, type CabinGalleryPhoto } from './cabin-gallery-photos';
+import {
+  CABIN_PHOTO_LAYOUT,
+  cabinGalleryPhoto,
+  type CabinPhotoLayout,
+} from './cabin-gallery-layout';
+import type { CabinGalleryPhoto } from './cabin-gallery-photos';
 import type {
   CabinAmenityGroup,
   CabinDetailMeta,
@@ -46,13 +50,7 @@ export function sizesForTile(): string {
   return '(min-width: 901px) 21vw, 50vw';
 }
 
-function photo(key: string): CabinGalleryPhoto {
-  const hit = CABIN_GALLERY_PHOTOS[key];
-  if (!hit) {
-    throw new Error(`Unknown gallery photo key: ${key}`);
-  }
-  return hit;
-}
+const photo = cabinGalleryPhoto;
 
 function normalizeAmenityRaw(raw: string): string {
   return raw
@@ -112,9 +110,6 @@ function buildFeatured(def: CabinDetailDefaults): CabinFeaturedAmenity[] {
     });
   };
   for (const raw of def.standout) {
-    if (raw === 'Top 5% of homes' || raw === 'Top 10% of homes') {
-      continue;
-    }
     push(raw, true);
   }
   for (const raw of def.featuredFill) {
@@ -151,6 +146,7 @@ function buildRecord(slug: string): CabinDetailRecord {
     airbnbRatingLabel: def.airbnbRatingLabel,
     airbnbReviewCount: def.airbnbReviewCount,
     guestFavorite: def.guestFavorite,
+    qualityBadge: def.qualityBadge,
     bedrooms: def.bedrooms,
     beds: def.beds,
     baths: def.baths,
@@ -192,31 +188,5 @@ export function cabinDetailBySlug(slug: string | null | undefined): CabinDetailR
   return cachedRecord(slug);
 }
 
-/** Lightweight facts for cards and cross-links without building full photo tours. */
-export function cabinDetailMetaBySlug(slug: string): CabinDetailMeta | undefined {
-  const def = CABIN_DETAIL_DEFAULTS[slug];
-  if (!def) {
-    return undefined;
-  }
-  return {
-    routeSlug: def.routeSlug,
-    name: def.name,
-    airbnbRating: def.airbnbRating,
-    airbnbRatingLabel: def.airbnbRatingLabel,
-    airbnbReviewCount: def.airbnbReviewCount,
-    guestFavorite: def.guestFavorite,
-    bedrooms: def.bedrooms,
-    beds: def.beds,
-    baths: def.baths,
-    privateEntrance: def.privateEntrance,
-    squareFeet: def.squareFeet,
-    acreage: def.acreage,
-    quietHours: def.quietHours,
-    petFeeUsd: def.petFeeUsd,
-  };
-}
-
-export function cabinDetailThumbUrl(slug: string): string | undefined {
-  const layout = CABIN_PHOTO_LAYOUT[slug];
-  return layout ? photo(layout.heroKey).small : undefined;
-}
+export { cabinDetailMetaBySlug } from './cabin-detail-meta';
+export { cabinHeroPhoto, gallerySrcset } from './cabin-gallery-layout';

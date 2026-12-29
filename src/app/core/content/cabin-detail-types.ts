@@ -25,6 +25,7 @@ export interface CabinDetailRecord {
   readonly airbnbRatingLabel: string;
   readonly airbnbReviewCount: number;
   readonly guestFavorite: boolean;
+  readonly qualityBadge: string | null;
   readonly bedrooms: number;
   readonly beds: number;
   readonly baths: number;
@@ -51,6 +52,7 @@ export interface CabinDetailMeta {
   readonly airbnbRatingLabel: string;
   readonly airbnbReviewCount: number;
   readonly guestFavorite: boolean;
+  readonly qualityBadge: string | null;
   readonly bedrooms: number;
   readonly beds: number;
   readonly baths: number;
