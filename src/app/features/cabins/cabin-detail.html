@@ -52,7 +52,7 @@
             [width]="photo.largeWidth"
             [height]="photo.largeHeight"
             [alt]="cabin.name + ' — ' + photo.alt"
-            [attr.loading]="i === 0 ? 'eager' : 'lazy'"
+            loading="eager"
             [attr.fetchpriority]="i === 0 ? 'high' : null"
             decoding="async"
           />
@@ -192,12 +192,6 @@
                 <p>{{ space.beds }}</p>
               </article>
             }
-          </div>
-          <div class="rr-cd-bath">
-            <app-rr-icon name="bath" />
-            <div>
-              <b>{{ cabin.baths }} {{ cabin.baths === 1 ? 'bathroom' : 'bathrooms' }}</b>
-            </div>
           </div>
         </section>
 
@@ -362,7 +356,11 @@
           }
         </section>
 
-        <app-cabin-policies [cabin]="cabin" [messageHostHref]="messageHostHref()" />
+        <app-cabin-policies
+          [cabin]="cabin"
+          [messageHostHref]="messageHostHref()"
+          [sectionStart]="6"
+        />
       </div>
 
       <aside class="rr-cd-aside" aria-label="Book this cabin" id="book">
@@ -376,13 +374,19 @@
           [reviewCount]="airbnbReviewCount()"
           [reviewsHref]="sectionPath() + '#reviews'"
         />
-        <p class="rr-cd-aside__multi">
-          <a routerLink="/group-booking">Book several cabins</a>
-        </p>
+        @if (!booking.bookingOff()) {
+          <p class="rr-cd-aside__multi">
+            <a routerLink="/cabins" fragment="group">Book several cabins</a>
+          </p>
+        }
       </aside>
     </div>
 
-    <app-cabin-more [cabin]="cabin" [detail]="detail" />
+    <app-cabin-more
+      [cabin]="cabin"
+      [detail]="detail"
+      [multiCabinBookingEnabled]="!booking.bookingOff()"
+    />
 
     <section class="rr-cd-mbar" [class.rr-cd-mbar--off]="booking.bookingOff()" aria-label="Book">
       <div class="rr-cd-mbar__p">

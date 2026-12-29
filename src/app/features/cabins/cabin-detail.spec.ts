@@ -90,14 +90,11 @@ describe('CabinDetail photo header', () => {
     expect(imgs[0].getAttribute('src')).toBe(mosaic[0]?.large);
   });
 
-  it('eager-loads only the lead photo (high priority) and lazy-loads the rest', () => {
+  it('eager-loads all mosaic tiles with fetchpriority high on the hero only', () => {
     const imgs = Array.from(el.querySelectorAll<HTMLImageElement>('.rr-gallery--mosaic .rr-gallery__tile img'));
-    expect(imgs[0].getAttribute('loading')).toBe('eager');
+    imgs.forEach((img) => expect(img.getAttribute('loading')).toBe('eager'));
     expect(imgs[0].getAttribute('fetchpriority')).toBe('high');
-    imgs.slice(1).forEach((img) => {
-      expect(img.getAttribute('loading')).toBe('lazy');
-      expect(img.hasAttribute('fetchpriority')).toBe(false);
-    });
+    imgs.slice(1).forEach((img) => expect(img.hasAttribute('fetchpriority')).toBe(false));
   });
 
   it('labels the mosaic button with the full photo count', () => {

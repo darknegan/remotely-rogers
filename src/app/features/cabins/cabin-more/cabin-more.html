@@ -1,6 +1,6 @@
 <section class="rr-cd-mc rr-cd-others" aria-labelledby="rr-cd-h-others">
   <div class="rr-cd-sec__h">
-    <span class="rr-cd-sec__n">Explore</span>
+    <span class="rr-cd-sec__n">More on the property</span>
     <h2 id="rr-cd-h-others">Explore the other 5 cabins</h2>
   </div>
   <ul class="rr-cd-mc__list">
@@ -28,7 +28,9 @@
       </li>
     }
   </ul>
-  <p class="rr-cd-others__multi">
-    <a routerLink="/group-booking">Book several cabins on one calendar</a>
-  </p>
+  @if (multiCabinBookingEnabled()) {
+    <p class="rr-cd-others__multi">
+      <a routerLink="/cabins" fragment="group">Book several cabins on one calendar</a>
+    </p>
+  }
 </section>

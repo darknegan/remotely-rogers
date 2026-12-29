@@ -22,6 +22,11 @@ import { RrIcon } from '../../../shared/rr-icon/rr-icon';
 export class CabinPolicies {
   readonly cabin = input.required<CabinListing>();
   readonly messageHostHref = input.required<string>();
+  /** First section index in the page flow (policies = start, host = start + 1). Default 7 preserves legacy numbering. */
+  readonly sectionStart = input(7);
+
+  readonly policiesSectionNo = computed(() => String(this.sectionStart()).padStart(2, '0'));
+  readonly hostSectionNo = computed(() => String(this.sectionStart() + 1).padStart(2, '0'));
 
   readonly policies = CABIN_POLICIES;
   readonly email = SITE_EMAIL;

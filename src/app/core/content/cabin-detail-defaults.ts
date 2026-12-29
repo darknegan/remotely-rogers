@@ -218,7 +218,7 @@ export const CABIN_DETAIL_DEFAULTS: Record<string, CabinDetailDefaults> = {
       {
         "name": "Bedroom 2",
         "beds": "1 queen bed",
-        "photoKey": "black-walnut-bungalow/10-loft-bedroom-view-d8c377a79a"
+        "photoKey": null
       }
     ],
     "amenityGroups": [
@@ -609,7 +609,7 @@ export const CABIN_DETAIL_DEFAULTS: Record<string, CabinDetailDefaults> = {
       {
         "name": "Bedroom 2",
         "beds": "1 queen bed",
-        "photoKey": "running-spring-retreat/08-loft-bedroom-windows-4fb375519f"
+        "photoKey": null
       }
     ],
     "amenityGroups": [

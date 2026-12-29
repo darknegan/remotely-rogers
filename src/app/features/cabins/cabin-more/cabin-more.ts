@@ -20,6 +20,7 @@ import { RrIcon } from '../../../shared/rr-icon/rr-icon';
 export class CabinMore {
   readonly cabin = input.required<CabinListing>();
   readonly detail = input<CabinDetailRecord | null>(null);
+  readonly multiCabinBookingEnabled = input(true);
   readonly allCabins = CABIN_LISTINGS;
   readonly others = computed(() =>
     CABIN_LISTINGS.filter((other) => other.slug !== this.cabin().slug),

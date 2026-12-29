@@ -15,7 +15,6 @@
     "test:booking-safety-ui": "ng test --watch=false --ts-config=tsconfig.booking-safety.spec.json --exclude='**/work-stays.spec.ts' --exclude='**/activities.spec.ts' --filter='BookingStateService|GuestDetailsForm|CartSummary checkout|CheckoutPage direct|CabinDetail single-cabin|Cabin catalog|CustomCheckoutSummary|ChannelGuestForm|resolveCheckoutViewState|formatStayDatesLabel|formatCheckoutMoney|checkoutFailedTitleFor'",
     "test:booking-worker": "vitest run workers/booking-calendar/src workers/site/src",
     "test:site-worker-seo": "vitest run tools/site-worker-seo.acceptance.spec.ts",
-    "test:cabin-detail-viewport": "node tools/cabin-detail-viewport.mjs",
     "capture:bookingmood-worker-fixtures": "BOOKINGMOOD_LIVE_TESTS=1 vitest run workers/booking-calendar/src/bookingmood-live-capture.integration.spec.ts",
     "scan:booking-bundle-secrets": "node tools/scan-booking-bundle-secrets.mjs",
     "build:site-worker": "node tools/ng-with-primeng-license.mjs build --configuration=site-worker && node tools/prepare-site-worker-assets.mjs",

@@ -296,8 +296,8 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
-  gap: 12px 20px;
+  justify-content: flex-start;
+  gap: 10px 16px;
   margin: 16px 0 20px;
 }
 
@@ -1133,6 +1133,7 @@ app-cabin-section-nav {
 .rr-cd-sleep__card img {
   display: block;
   width: 100%;
+  height: auto;
   aspect-ratio: 16 / 10;
   object-fit: cover;
 }

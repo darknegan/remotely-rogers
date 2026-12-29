@@ -85,7 +85,6 @@ interface InertSnapshot {
   selector: 'app-photo-lightbox',
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './photo-lightbox.html',
-  host: { '(document:keydown)': 'onKeydown($event)' },
 })
 export class PhotoLightbox implements AfterViewInit, OnDestroy {
   private readonly doc = inject(DOCUMENT);
@@ -100,6 +99,7 @@ export class PhotoLightbox implements AfterViewInit, OnDestroy {
   private inertSnapshots: InertSnapshot[] = [];
   private touchStartX: number | null = null;
   private touchStartY = 0;
+  private readonly onDocKeydown = (event: KeyboardEvent) => this.onKeydown(event);
 
   readonly images = input.required<string[]>();
   readonly title = input.required<string>();
@@ -119,9 +119,11 @@ export class PhotoLightbox implements AfterViewInit, OnDestroy {
   ngAfterViewInit(): void {
     this.setBackgroundInert();
     this.closeBtn().nativeElement.focus();
+    this.doc.addEventListener('keydown', this.onDocKeydown, true);
   }
 
   ngOnDestroy(): void {
+    this.doc.removeEventListener('keydown', this.onDocKeydown, true);
     this.clearBackgroundInert();
     this.unlockScroll();
     if (this.opener && this.doc.contains(this.opener)) {
@@ -141,6 +143,7 @@ export class PhotoLightbox implements AfterViewInit, OnDestroy {
       case 'Escape':
         event.preventDefault();
         event.stopPropagation();
+        event.stopImmediatePropagation();
         this.closed.emit();
         break;
       case 'ArrowLeft':
