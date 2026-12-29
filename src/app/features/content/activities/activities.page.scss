@@ -1,17 +1,19 @@
-/* Mobile filter chips (PrimeNG SelectButton) — wrap instead of widening the page. */
+/* Narrow screens: PrimeNG SelectButton chips wrap instead of widening the page. */
 .rr-activities-filters {
   margin-top: 28px;
   max-width: 100%;
   min-width: 0;
 }
 
-:host ::ng-deep .rr-activities-filters .p-selectbutton {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  max-width: 100%;
-}
+@media (max-width: 900px) {
+  :host ::ng-deep .rr-activities-filters .p-selectbutton {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    max-width: 100%;
+  }
 
-:host ::ng-deep .rr-activities-filters .p-togglebutton {
-  flex: 0 1 auto;
+  :host ::ng-deep .rr-activities-filters .p-togglebutton {
+    flex: 0 1 auto;
+  }
 }

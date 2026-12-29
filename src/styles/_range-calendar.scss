@@ -501,11 +501,9 @@ button.rr-rcal__d--check-out:focus-visible {
 }
 
 .rr-rcal-pop:not(.rr-rcal-pop--sheet) {
+  box-sizing: border-box;
   max-height: calc(100dvh - var(--rr-header-h) - 24px);
-}
-
-.rr-rcal-pop:not(.rr-rcal-pop--sheet) .rr-rcal-pop__scroll {
-  max-height: calc(100dvh - var(--rr-header-h) - 24px);
+  overflow-x: hidden;
   overflow-y: auto;
 }
 

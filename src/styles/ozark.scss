@@ -126,13 +126,9 @@ a {
   background: var(--rr-brass);
   color: var(--rr-ink);
 
-  &:hover {
-    background: #c9a464;
-    color: var(--rr-ink);
-  }
-
+  &:hover,
   &:active {
-    background: #c9a464;
+    background: var(--rr-brass-hover);
     color: var(--rr-ink);
   }
 
@@ -144,15 +140,7 @@ a {
 }
 
 /* `.rr-footer a` sets link colour on the brass CTA; beat it without touching other footer links. */
-.rr-footer a.rr-btn--brass,
-.rr-footer a.rr-btn--brass:hover,
-.rr-footer a.rr-btn--brass:focus-visible {
-  border-bottom: 0;
-  color: var(--rr-ink);
-}
-
-.rr-footer a.rr-btn--brass:active {
-  border-bottom: 0;
+.rr-footer a.rr-btn--brass {
   color: var(--rr-ink);
 }
 
@@ -310,7 +298,7 @@ a {
 .rr-display--fit {
   min-width: 0;
   max-width: 100%;
-  font-size: clamp(1.75rem, 8.2vw, 4.5rem);
+  font-size: min(clamp(42px, 5vw, 72px), 9vw);
 }
 
 .rr-section {
