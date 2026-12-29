@@ -36,10 +36,14 @@ describe('cabin-detail-data', () => {
         ...layout.mosaicKeys,
         ...layout.carouselKeys,
         ...Object.values(layout.tour).flat(),
-        ...def.sleeping.map((s) => s.photoKey).filter(Boolean),
-      ] as string[];
+        ...def.sleeping.map((s) => s.photoKey),
+      ];
       for (const key of keys) {
         expect(allowed.has(key), `${cabin.slug}: ${key}`).toBe(true);
+      }
+      const detail = cabinDetailBySlug(cabin.slug)!;
+      for (const space of detail.sleeping) {
+        expect(space.photo.small, `${cabin.slug}: ${space.name}`).toMatch(/\.webp$/);
       }
     }
   });

@@ -131,7 +131,7 @@ function buildRecord(slug: string): CabinDetailRecord {
   const sleeping: CabinSleepingSpace[] = def.sleeping.map((space) => ({
     name: space.name,
     beds: space.beds,
-    photo: space.photoKey ? photo(space.photoKey) : null,
+    photo: photo(space.photoKey),
   }));
   const tour: Record<string, CabinGalleryPhoto[]> = {};
   for (const [category, keys] of Object.entries(layout.tour)) {

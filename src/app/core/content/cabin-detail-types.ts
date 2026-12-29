@@ -3,7 +3,7 @@ import type { CabinGalleryPhoto } from './cabin-gallery-photos';
 export interface CabinSleepingSpace {
   readonly name: string;
   readonly beds: string;
-  readonly photo: CabinGalleryPhoto | null;
+  readonly photo: CabinGalleryPhoto;
 }
 
 export interface CabinFeaturedAmenity {

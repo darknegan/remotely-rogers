@@ -4,7 +4,7 @@ import type { CabinAmenityGroup } from './cabin-detail-types';
 export interface CabinSleepingDefault {
   readonly name: string;
   readonly beds: string;
-  readonly photoKey: string | null;
+  readonly photoKey: string;
 }
 
 export interface CabinDetailDefaults {
@@ -213,12 +213,12 @@ export const CABIN_DETAIL_DEFAULTS: Record<string, CabinDetailDefaults> = {
       {
         "name": "Bedroom 1",
         "beds": "1 queen bed",
-        "photoKey": "shared/bedroom-queen-220128294d"
+        "photoKey": "shared/bedroom-queen-f02cadbc0a"
       },
       {
         "name": "Bedroom 2",
         "beds": "1 queen bed",
-        "photoKey": null
+        "photoKey": "shared/bedroom-queen-220128294d"
       }
     ],
     "amenityGroups": [
@@ -348,7 +348,7 @@ export const CABIN_DETAIL_DEFAULTS: Record<string, CabinDetailDefaults> = {
       {
         "name": "Living room",
         "beds": "1 couch",
-        "photoKey": null
+        "photoKey": "dogwood-den/03-living-room-de0448099c"
       }
     ],
     "amenityGroups": [
@@ -475,7 +475,7 @@ export const CABIN_DETAIL_DEFAULTS: Record<string, CabinDetailDefaults> = {
       {
         "name": "Bedroom 2",
         "beds": "1 queen bed",
-        "photoKey": null
+        "photoKey": "shared/bedroom-queen-220128294d"
       }
     ],
     "amenityGroups": [
@@ -604,12 +604,12 @@ export const CABIN_DETAIL_DEFAULTS: Record<string, CabinDetailDefaults> = {
       {
         "name": "Bedroom 1",
         "beds": "1 queen bed",
-        "photoKey": "shared/bedroom-queen-220128294d"
+        "photoKey": "shared/bedroom-queen-f02cadbc0a"
       },
       {
         "name": "Bedroom 2",
         "beds": "1 queen bed",
-        "photoKey": null
+        "photoKey": "shared/bedroom-queen-220128294d"
       }
     ],
     "amenityGroups": [

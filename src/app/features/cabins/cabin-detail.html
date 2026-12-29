@@ -172,22 +172,16 @@
           <div class="rr-cd-sleep">
             @for (space of detail.sleeping; track space.name) {
               <article class="rr-cd-sleep__card">
-                @if (space.photo; as bedPhoto) {
-                  <img
-                    [src]="bedPhoto.small"
-                    [srcset]="srcsetFor(bedPhoto)"
-                    sizes="(min-width: 701px) 280px, 100vw"
-                    [width]="bedPhoto.smallWidth"
-                    [height]="bedPhoto.smallHeight"
-                    [alt]="cabin.name + ' — ' + space.name"
-                    loading="lazy"
-                    decoding="async"
-                  />
-                } @else {
-                  <div class="rr-cd-sleep__icon" aria-hidden="true">
-                    <app-rr-icon name="bed" />
-                  </div>
-                }
+                <img
+                  [src]="space.photo.small"
+                  [srcset]="srcsetFor(space.photo)"
+                  sizes="(min-width: 701px) 280px, 100vw"
+                  [width]="space.photo.smallWidth"
+                  [height]="space.photo.smallHeight"
+                  [alt]="cabin.name + ' — ' + space.name"
+                  loading="lazy"
+                  decoding="async"
+                />
                 <h3>{{ space.name }}</h3>
                 <p>{{ space.beds }}</p>
               </article>
