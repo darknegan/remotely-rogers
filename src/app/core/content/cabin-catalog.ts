@@ -2,6 +2,8 @@ import { CABIN_CONFIG } from '../../../environments/cabin-config';
 import { environment } from '../../../environments/environment';
 import { CHECKOUT_CANCELLATION_POLICY_PLACEHOLDER } from '../booking/channel/booking-channel-guest-messages';
 import { shortCabinName } from '../utils/reviews';
+import { CABIN_DETAIL_DEFAULTS } from './cabin-detail-defaults';
+import { cabinDetailMetaBySlug } from './cabin-detail-meta';
 
 /** Overview copy, split so the page can show a lead sentence, the body and a "Good to know" card. */
 export interface CabinDescription {
@@ -92,27 +94,35 @@ const SHARED_SQUARE_FEET: number | null = null;
 
 export const CABIN_LISTINGS: CabinListing[] = CABIN_CONFIG.cabins.map((cabin, index) => {
   const key = photoKey(cabin.slug);
+  const detail = cabinDetailMetaBySlug(cabin.slug);
+  const defaults = CABIN_DETAIL_DEFAULTS[cabin.slug];
   const imageUrl = PHOTO[key];
+  const gallery = [imageUrl, ...SHARED_GALLERY.filter((src) => src !== imageUrl)];
+  const rooms =
+    defaults?.sleeping.map((space) => ({
+      name: space.name,
+      bedType: space.beds,
+    })) ?? SHARED_ROOMS.map((room) => ({ ...room }));
   return {
     id: cabin.id,
     number: index + 1,
     slug: cabin.slug,
     name: shortCabinName(cabin.name),
     imageUrl,
-    gallery: [imageUrl, ...SHARED_GALLERY.filter((src) => src !== imageUrl)],
+    gallery: [...gallery],
     guests: cabin.maxGuests,
-    bedrooms: 2,
-    beds: 3,
-    baths: 1,
+    bedrooms: detail?.bedrooms ?? 2,
+    beds: detail?.beds ?? 3,
+    baths: detail?.baths ?? 1,
     nightlyFrom: 132,
     wifi: true,
     pets: true,
     parking: true,
     workspace: true,
     fireplace: true,
-    privateEntrance: true,
-    squareFeet: SHARED_SQUARE_FEET,
-    rooms: SHARED_ROOMS.map((room) => ({ ...room })),
+    privateEntrance: detail?.privateEntrance ?? false,
+    squareFeet: detail?.squareFeet ?? SHARED_SQUARE_FEET,
+    rooms,
     description: CABIN_DESCRIPTION,
     bookUrl: `${environment.siteBaseUrl}/group-booking?cabin=${cabin.slug}`,
   };
@@ -237,9 +247,20 @@ export const FEATURED_AMENITIES: readonly string[] = [
 
 const AMENITY_ICONS: Record<string, RrIconName> = {
   'Wi-Fi': 'wifi',
+  Wifi: 'wifi',
+  Kitchen: 'kitchen',
+  'Air conditioning': 'snow',
+  'Free parking on premises': 'park',
+  'Self check-in': 'lock',
+  Keypad: 'lock',
+  'Pool table': 'grid',
+  'Board games': 'grid',
+  'Indoor fireplace': 'fire',
+  'Indoor fireplace: electric': 'fire',
+  'Fire pit': 'bbq',
+  'BBQ grill': 'bbq',
   'Dedicated workspace': 'desk',
   Fireplace: 'fire',
-  'Air conditioning': 'snow',
   'Central heat': 'heat',
   'Ceiling fans': 'fan',
   Kitchenette: 'kitchen',
@@ -254,35 +275,12 @@ const AMENITY_ICONS: Record<string, RrIconName> = {
 
 /** Icon for an amenity item string from `AMENITY_GROUPS`; falls back to its group icon. */
 export function amenityIcon(item: string): RrIconName {
-  const direct = AMENITY_ICONS[item];
+  const base = item.replace(/ \(shared game room in the main house\)$/, '');
+  const direct = AMENITY_ICONS[base] ?? AMENITY_ICONS[item];
   if (direct) {
     return direct;
   }
   return AMENITY_GROUPS.find((group) => group.items.includes(item))?.icon ?? 'info';
-}
-
-export interface CabinHighlight {
-  title: string;
-  icon: RrIconName;
-  /** PLACEHOLDER: highlight copy is still owed. `null` renders a "Highlight copy needed" box. */
-  description: string | null;
-}
-
-/** Highlights strip. Titles come from the listing flags; descriptions are placeholders. */
-export function cabinHighlights(cabin: CabinListing): CabinHighlight[] {
-  const highlights: CabinHighlight[] = [
-    { title: 'Wall of glass onto the woods', icon: 'aframe', description: null },
-  ];
-  if (cabin.fireplace) {
-    highlights.push({ title: 'Fireplace', icon: 'fire', description: null });
-  }
-  if (cabin.workspace) {
-    highlights.push({ title: 'Dedicated workspace', icon: 'desk', description: null });
-  }
-  if (cabin.privateEntrance && cabin.parking) {
-    highlights.push({ title: 'Private entrance & parking', icon: 'entry', description: null });
-  }
-  return highlights;
 }
 
 export interface HouseRule {

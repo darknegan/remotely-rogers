@@ -55,6 +55,10 @@ export class CabinBookingCard {
   readonly nightlyFrom = input(0);
   readonly rating = input(0);
   readonly reviewCount = input(0);
+  readonly ratingLabel = input<string | null>(null);
+  readonly hidePricing = input(false);
+  readonly cabinName = input<string | null>(null);
+  readonly guestFavorite = input(false);
   readonly compact = input(false);
   /** Full-path reviews link (`/cabins/slug#reviews`); a bare `#reviews` resolves against `<base href>`. */
   readonly reviewsHref = input('#reviews');

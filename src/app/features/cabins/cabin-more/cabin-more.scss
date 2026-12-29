@@ -197,18 +197,31 @@
   scrollbar-width: thin;
 }
 
+.rr-cd-others__multi {
+  margin-top: 20px;
+  text-align: center;
+  font: 400 14px var(--rr-font);
+}
+
+.rr-cd-others__multi a {
+  color: var(--rr-oxblood);
+}
+
 .rr-cd-cc {
   display: flex;
   flex-direction: column;
   gap: 6px;
   min-width: 0;
   scroll-snap-align: start;
+  text-decoration: none;
+  color: inherit;
 }
 
 .rr-cd-cc img {
   display: block;
   width: 100%;
-  aspect-ratio: 4 / 3;
+  height: auto;
+  aspect-ratio: 16 / 10;
   margin-bottom: 12px;
   object-fit: cover;
 }

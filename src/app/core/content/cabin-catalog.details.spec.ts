@@ -7,7 +7,6 @@ import {
   CABIN_POLICIES,
   FEATURED_AMENITIES,
   amenityIcon,
-  cabinHighlights,
   fillFromPrice,
   neighbourCabins,
   padCabinNumber,
@@ -44,15 +43,15 @@ describe('Cabin catalog: cabin details data split', () => {
     expect(neighbourCabins('no-such-cabin')).toBeNull();
   });
 
-  it('keeps placeholder fields obvious (null until Drake supplies real values)', () => {
-    for (const cabin of CABIN_LISTINGS) {
-      expect(cabin.squareFeet).toBeNull();
-      expect(cabin.rooms.map((room) => room.name)).toEqual(['Bedroom 1', 'Bedroom 2']);
-      expect(cabin.rooms.every((room) => room.bedType === null)).toBe(true);
-      expect(cabinHighlights(cabin).every((highlight) => highlight.description === null)).toBe(
-        true,
-      );
-    }
+  it('uses Airbnb bed types from cabin detail meta while cards keep JPEG heroes', () => {
+    const postOak = CABIN_LISTINGS.find((c) => c.slug.includes('post-oak'))!;
+    expect(postOak.squareFeet).toBe(700);
+    expect(postOak.beds).toBe(2);
+    expect(postOak.rooms.every((room) => room.bedType)).toBe(true);
+    expect(postOak.imageUrl).toMatch(/\/media\/cabins\/post-oak\.jpg$/);
+    const whiteOak = CABIN_LISTINGS.find((c) => c.slug.includes('white-oak'))!;
+    expect(whiteOak.privateEntrance).toBe(true);
+    expect(whiteOak.beds).toBe(3);
     expect(CABIN_POLICIES.host.photoUrl).toBeNull();
     expect(CABIN_POLICIES.host.initials).toBe('JW');
     expect(CABIN_POLICIES.cancellation.placeholder).toBe(false);

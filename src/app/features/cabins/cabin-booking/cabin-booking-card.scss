@@ -28,6 +28,20 @@
   margin: 0;
 }
 
+.rr-cd-book__name {
+  margin: 0 0 6px;
+  font: 400 24px/1.2 var(--rr-font-display);
+  color: var(--rr-walnut);
+}
+
+.rr-cd-book__gf {
+  margin: 4px 0 18px;
+  font: 600 10px/1 var(--rr-font-sans);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--rr-muted);
+}
+
 .rr-cd-book__price {
   display: flex;
   align-items: baseline;

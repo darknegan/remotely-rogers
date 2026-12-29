@@ -1,0 +1,60 @@
+<app-modal-dialog
+  [heading]="cabinName() + ' · ' + photoCount() + ' photos'"
+  closeLabel="Close photo tour"
+  [opener]="opener()"
+  (closed)="closed.emit()"
+>
+  <div class="rr-tour">
+    <div class="rr-tour__tabs" role="tablist" aria-label="Photo categories">
+      @for (item of tabs(); track item.id) {
+        <button
+          type="button"
+          role="tab"
+          class="rr-tour__tab"
+          [class.is-active]="tab() === item.id"
+          [attr.aria-selected]="tab() === item.id"
+          (click)="setTab(item.id)"
+        >
+          {{ item.id }} <span class="rr-tour__count">{{ item.count }}</span>
+        </button>
+      }
+    </div>
+
+    <div
+      class="rr-tour__grid"
+      role="tabpanel"
+      [attr.aria-label]="tab() === 'All' ? 'All photos' : tab()"
+    >
+      @for (photo of visiblePhotos(); track photo.large; let i = $index) {
+        <button
+          type="button"
+          class="rr-tour__cell"
+          (click)="openPhoto(i, visiblePhotos())"
+        >
+          <img
+            [src]="photo.small"
+            [srcset]="srcsetFor(photo)"
+            sizes="(min-width: 901px) 50vw, 100vw"
+            [width]="photo.smallWidth"
+            [height]="photo.smallHeight"
+            [alt]="photo.alt"
+            loading="lazy"
+            decoding="async"
+          />
+          @if (captionFor(photo); as cap) {
+            <span class="rr-tour__cap">{{ cap }}</span>
+          }
+        </button>
+      }
+    </div>
+  </div>
+</app-modal-dialog>
+
+@if (lightboxOpen()) {
+  <app-photo-lightbox
+    [images]="photos().map((p) => p.large)"
+    [title]="cabinName()"
+    [(index)]="lightboxIndex"
+    (closed)="lightboxOpen.set(false)"
+  />
+}

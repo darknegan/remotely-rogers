@@ -129,6 +129,14 @@
   color: var(--rr-ivory);
 }
 
+.rr-car__ind--pill {
+  left: 12px;
+  right: auto;
+  gap: 0;
+  padding: 6px 10px;
+  border-radius: 999px;
+}
+
 .rr-car__dots {
   display: flex;
   gap: 6px;
