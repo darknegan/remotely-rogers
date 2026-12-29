@@ -27,6 +27,7 @@ import {
   trackOpener,
 } from '../modal/modal-helpers';
 import { RangeCalendar } from './range-calendar';
+import { shiftToFitPopoverInViewport } from './range-calendar-viewport';
 import {
   EMPTY_RANGE,
   RangeCalendarDays,
@@ -242,6 +243,21 @@ export class RangeCalendarOverlay {
       untracked(() => this.mountSheet(layer));
     });
 
+    effect(() => {
+      if (!this.open() || this.isSheet()) {
+        untracked(() => this.clearPopoverShift());
+        return;
+      }
+      // Re-measure when content height changes (availability, errors, min-stay legend).
+      this.state();
+      this.draft();
+      this.monthCount();
+      this.calendarHasMinStay();
+      untracked(() => {
+        afterNextRender(() => this.applyPopoverShift(), { injector: this.injector });
+      });
+    });
+
     if (isPlatformBrowser(this.platformId)) {
       const onPointerDown = (event: Event) => this.onDocumentPointerDown(event);
       this.document.addEventListener('pointerdown', onPointerDown, true);
@@ -334,9 +350,41 @@ export class RangeCalendarOverlay {
 
   private onClosed(): void {
     this.calendar()?.clearNotices();
+    this.clearPopoverShift();
     // Closed by the host (for example after Apply) rather than through close().
     this.releaseModal();
     this.restoreFocus();
+  }
+
+  private clearPopoverShift(): void {
+    const panel = this.panel()?.nativeElement;
+    if (panel) {
+      panel.style.transform = '';
+    }
+  }
+
+  private applyPopoverShift(): void {
+    if (!this.open() || this.isSheet() || !isPlatformBrowser(this.platformId)) {
+      return;
+    }
+    const panel = this.panel()?.nativeElement;
+    const view = this.document.defaultView;
+    if (!panel || !view) {
+      return;
+    }
+    panel.style.transform = '';
+    const headerPx =
+      Number.parseFloat(
+        getComputedStyle(this.document.documentElement).getPropertyValue('--rr-header-h'),
+      ) || 78;
+    const shift = shiftToFitPopoverInViewport(
+      panel.getBoundingClientRect(),
+      view.innerHeight,
+      headerPx,
+    );
+    if (shift > 0) {
+      panel.style.transform = `translateY(-${shift}px)`;
+    }
   }
 
   private restoreFocus(): void {
