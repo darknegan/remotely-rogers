@@ -57,7 +57,14 @@ describe('shouldShowRouteContentLoader', () => {
     mainHasContent: false,
     navigating: false,
     initialNavigationDone: false,
+    suppressForHydratedPrerender: false,
   };
+
+  it('never shows when hydrating a prerendered first route', () => {
+    expect(
+      shouldShowRouteContentLoader({ ...base, suppressForHydratedPrerender: true }),
+    ).toBe(false);
+  });
 
   it('never shows on the server', () => {
     expect(

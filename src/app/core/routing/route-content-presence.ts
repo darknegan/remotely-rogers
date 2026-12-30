@@ -53,11 +53,16 @@ export type RouteContentLoaderInputs = {
   mainHasContent: boolean;
   /** Server render must never show the client loader. */
   isBrowser: boolean;
+  /** First paint had prerendered route markup; hide loader until the user navigates away. */
+  suppressForHydratedPrerender: boolean;
 };
 
 /** Whether the content-area route loader should be visible. */
 export function shouldShowRouteContentLoader(input: RouteContentLoaderInputs): boolean {
   if (!input.isBrowser) {
+    return false;
+  }
+  if (input.suppressForHydratedPrerender) {
     return false;
   }
   if (input.mainHasContent) {

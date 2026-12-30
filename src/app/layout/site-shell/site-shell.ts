@@ -18,6 +18,7 @@ import { RouteContentLoader } from './route-content-loader';
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [SiteHeader, SiteFooter, RouteContentLoader],
   templateUrl: './site-shell.html',
+  styleUrl: './site-shell.scss',
 })
 export class SiteShell implements AfterViewInit {
   readonly showChrome = input(true);

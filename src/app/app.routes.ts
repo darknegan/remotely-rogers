@@ -3,37 +3,52 @@ import { Router, Routes, UrlTree } from '@angular/router';
 
 import { cabinExistsGuard } from './core/seo/cabin-exists.guard';
 import { notFoundStatusGuard } from './core/seo/not-found-status.guard';
+import { Activities } from './features/content/activities/activities';
+import { Recommendations } from './features/content/recommendations/recommendations';
+import { Reviews } from './features/content/reviews/reviews';
+import { WorkStays } from './features/content/work-stays/work-stays';
+import { Contact } from './features/contact/contact';
+import { Foundations } from './features/foundations/foundations';
+import { CabinDetail } from './features/cabins/cabin-detail';
+import { CabinListing } from './features/cabins/cabin-listing';
+import { BookingLayout } from './features/group-booking/layout/booking-layout';
+import { GroupBookingShell } from './features/group-booking/shell/shell';
+import { Home } from './features/home/home';
+import { NotFound } from './features/not-found/not-found';
 
 function redirectToCabinsGroup(): UrlTree {
   return inject(Router).createUrlTree(['/cabins'], { fragment: 'group' });
 }
 
+/**
+ * Prerendered marketing routes use eager `component` imports so client hydration
+ * matches server HTML without waiting on lazy `loadComponent` chunks.
+ */
 export const routes: Routes = [
   {
     path: '',
-    loadComponent: () => import('./features/home/home').then((m) => m.Home),
+    component: Home,
   },
   {
     path: 'cabins',
-    loadComponent: () => import('./features/cabins/cabin-listing').then((m) => m.CabinListing),
+    component: CabinListing,
   },
   {
     path: 'cabins/:slug',
     canActivate: [cabinExistsGuard],
-    loadComponent: () => import('./features/cabins/cabin-detail').then((m) => m.CabinDetail),
+    component: CabinDetail,
   },
   {
     path: 'activities',
-    loadComponent: () => import('./features/content/activities/activities').then((m) => m.Activities),
+    component: Activities,
   },
   {
     path: 'recommendations',
-    loadComponent: () =>
-      import('./features/content/recommendations/recommendations').then((m) => m.Recommendations),
+    component: Recommendations,
   },
   {
     path: 'work-stays',
-    loadComponent: () => import('./features/content/work-stays/work-stays').then((m) => m.WorkStays),
+    component: WorkStays,
   },
   {
     path: 'multi-cabin',
@@ -42,11 +57,11 @@ export const routes: Routes = [
   },
   {
     path: 'contact',
-    loadComponent: () => import('./features/contact/contact').then((m) => m.Contact),
+    component: Contact,
   },
   {
     path: 'preview/foundations',
-    loadComponent: () => import('./features/foundations/foundations').then((m) => m.Foundations),
+    component: Foundations,
   },
   { path: 'preview/activities', redirectTo: 'activities', pathMatch: 'full' },
   { path: 'preview/recommendations', redirectTo: 'recommendations', pathMatch: 'full' },
@@ -58,17 +73,15 @@ export const routes: Routes = [
   },
   {
     path: 'preview/reviews',
-    loadComponent: () => import('./features/content/reviews/reviews').then((m) => m.Reviews),
+    component: Reviews,
   },
   {
     path: 'group-booking',
-    loadComponent: () =>
-      import('./features/group-booking/layout/booking-layout').then((m) => m.BookingLayout),
+    component: BookingLayout,
     children: [
       {
         path: '',
-        loadComponent: () =>
-          import('./features/group-booking/shell/shell').then((m) => m.GroupBookingShell),
+        component: GroupBookingShell,
       },
       {
         path: 'checkout',
@@ -77,7 +90,6 @@ export const routes: Routes = [
             (m) => m.CheckoutPage,
           ),
       },
-      // Details and review are part of the single checkout page now; keep old links working.
       { path: 'checkout/guest', redirectTo: 'checkout', pathMatch: 'full' },
       { path: 'checkout/review', redirectTo: 'checkout', pathMatch: 'full' },
       {
@@ -99,13 +111,13 @@ export const routes: Routes = [
   {
     path: 'not-found',
     canActivate: [notFoundStatusGuard],
-    loadComponent: () => import('./features/not-found/not-found').then((m) => m.NotFound),
+    component: NotFound,
     data: { seoNotFound: true },
   },
   {
     path: '**',
     canActivate: [notFoundStatusGuard],
-    loadComponent: () => import('./features/not-found/not-found').then((m) => m.NotFound),
+    component: NotFound,
     data: { seoNotFound: true },
   },
 ];

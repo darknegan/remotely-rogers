@@ -25,6 +25,7 @@ export class RouteContentLoadingService {
   readonly initialNavigationDone = signal(false);
   readonly delayElapsed = signal(false);
   readonly mainHasContent = signal(false);
+  readonly suppressForHydratedPrerender = signal(false);
 
   private delayTimer: ReturnType<typeof setTimeout> | null = null;
   private mainObserver: MutationObserver | null = null;
@@ -38,6 +39,7 @@ export class RouteContentLoadingService {
       delayElapsed: this.delayElapsed(),
       mainHasContent: this.mainHasContent(),
       isBrowser: this.isBrowser,
+      suppressForHydratedPrerender: this.suppressForHydratedPrerender(),
     }),
   );
 
@@ -48,6 +50,10 @@ export class RouteContentLoadingService {
     }
     this.ensureStarted();
     this.watchedMain = main;
+    if (mainElementHasRouteContent(main)) {
+      this.suppressForHydratedPrerender.set(true);
+      this.mainHasContent.set(true);
+    }
     this.mainObserver?.disconnect();
     this.refreshMainFrom(main);
     this.mainObserver = new MutationObserver(() => this.refreshMainFrom(main));
@@ -76,6 +82,7 @@ export class RouteContentLoadingService {
 
     this.router.events.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((event) => {
       if (event instanceof NavigationStart) {
+        this.suppressForHydratedPrerender.set(false);
         this.navigating.set(true);
         this.scheduleDelay();
       } else if (

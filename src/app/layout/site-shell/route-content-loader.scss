@@ -4,10 +4,17 @@
   align-items: center;
   justify-content: center;
   gap: 1.25rem;
-  min-height: min(52vh, 28rem);
   padding: 3rem 1.5rem;
   font-family: var(--rr-font-ui);
   color: var(--rr-walnut-ink);
+}
+
+.rr-route-content-loader--overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  min-height: min(52vh, 28rem);
+  background: var(--rr-ground, var(--rr-limestone));
 }
 
 .rr-route-content-loader__mark {
