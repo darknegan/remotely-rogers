@@ -1,10 +1,32 @@
+/** Selector for the in-main route loader (must be excluded from content detection). */
+export const ROUTE_CONTENT_LOADER_SELECTOR = 'app-route-content-loader';
+
 /** Minimum non-outlet markup in `<main>` before we treat route content as present. */
 export const ROUTE_CONTENT_PRESENCE_MIN_CHARS = 80;
 
 const OUTLET_ONLY = /^<router-outlet[^>]*>\s*<\/router-outlet>$/i;
 
 /**
- * True when `main` HTML includes prerendered or hydrated route UI, not only an empty outlet.
+ * True when `main` has a routed component host in the DOM (not only outlet / loader).
+ */
+export function mainElementHasRouteContent(main: Element): boolean {
+  for (const child of Array.from(main.children)) {
+    if (!(child instanceof HTMLElement)) {
+      continue;
+    }
+    if (child.matches(ROUTE_CONTENT_LOADER_SELECTOR)) {
+      continue;
+    }
+    if (child.tagName === 'ROUTER-OUTLET') {
+      continue;
+    }
+    return true;
+  }
+  return false;
+}
+
+/**
+ * @deprecated String/HTML check — use {@link mainElementHasRouteContent} in the browser.
  */
 export function mainHtmlHasRouteContent(html: string): boolean {
   const trimmed = html.trim();
@@ -13,6 +35,7 @@ export function mainHtmlHasRouteContent(html: string): boolean {
   }
   const withoutOutlet = trimmed
     .replace(/<router-outlet[^>]*>\s*<\/router-outlet>/gi, '')
+    .replace(/<app-route-content-loader[\s\S]*?<\/app-route-content-loader>/gi, '')
     .trim();
   if (withoutOutlet.length < ROUTE_CONTENT_PRESENCE_MIN_CHARS) {
     return false;

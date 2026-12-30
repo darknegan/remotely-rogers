@@ -1,19 +1,52 @@
+/**
+ * @vitest-environment jsdom
+ */
 import { describe, expect, it } from 'vitest';
 
 import {
+  ROUTE_CONTENT_LOADER_SELECTOR,
+  mainElementHasRouteContent,
   mainHtmlHasRouteContent,
   shouldShowRouteContentLoader,
 } from './route-content-presence';
 
-describe('mainHtmlHasRouteContent', () => {
+function makeMain(children: HTMLElement[]): HTMLElement {
+  const main = document.createElement('main');
+  for (const child of children) {
+    main.appendChild(child);
+  }
+  return main;
+}
+
+describe('mainElementHasRouteContent', () => {
   it('returns false for an empty outlet only', () => {
-    expect(mainHtmlHasRouteContent('<router-outlet></router-outlet>')).toBe(false);
+    const outlet = document.createElement('router-outlet');
+    expect(mainElementHasRouteContent(makeMain([outlet]))).toBe(false);
   });
 
-  it('returns true when prerendered route markup is present', () => {
-    const html =
-      '<router-outlet></router-outlet><app-home><section class="rr-hero">Six private A-frames on 70 acres near Bentonville, Arkansas.</section></app-home>';
-    expect(mainHtmlHasRouteContent(html)).toBe(true);
+  it('returns false when only the route loader and outlet are present', () => {
+    const loader = document.createElement(ROUTE_CONTENT_LOADER_SELECTOR);
+    loader.innerHTML =
+      '<span class="rr-route-content-loader__mark"></span><span class="rr-route-content-loader__label">Loading page…</span>';
+    const outlet = document.createElement('router-outlet');
+    expect(mainElementHasRouteContent(makeMain([loader, outlet]))).toBe(false);
+  });
+
+  it('does not treat the loader markup as route content even with long innerHTML', () => {
+    const loader = document.createElement(ROUTE_CONTENT_LOADER_SELECTOR);
+    loader.textContent = 'x'.repeat(500);
+    const outlet = document.createElement('router-outlet');
+    expect(mainHtmlHasRouteContent(`${loader.outerHTML}<router-outlet></router-outlet>`)).toBe(
+      false,
+    );
+    expect(mainElementHasRouteContent(makeMain([loader, outlet]))).toBe(false);
+  });
+
+  it('returns true when a routed component host follows the outlet', () => {
+    const outlet = document.createElement('router-outlet');
+    const home = document.createElement('app-home');
+    home.innerHTML = '<section class="rr-hero">Six private A-frames on 70 acres.</section>';
+    expect(mainElementHasRouteContent(makeMain([outlet, home]))).toBe(true);
   });
 });
 

@@ -10,7 +10,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NavigationCancel, NavigationEnd, NavigationError, NavigationStart, Router } from '@angular/router';
 import { isPlatformBrowser } from '@angular/common';
 
-import { mainHtmlHasRouteContent, shouldShowRouteContentLoader } from './route-content-presence';
+import { mainElementHasRouteContent, shouldShowRouteContentLoader } from './route-content-presence';
 
 /** Delay before showing loader so fast navigations never flash (~200ms). */
 export const ROUTE_CONTENT_LOADER_DELAY_MS = 200;
@@ -28,6 +28,7 @@ export class RouteContentLoadingService {
 
   private delayTimer: ReturnType<typeof setTimeout> | null = null;
   private mainObserver: MutationObserver | null = null;
+  private watchedMain: HTMLElement | null = null;
   private started = false;
 
   readonly showLoader = computed(() =>
@@ -46,11 +47,25 @@ export class RouteContentLoadingService {
       return;
     }
     this.ensureStarted();
+    this.watchedMain = main;
     this.mainObserver?.disconnect();
     this.refreshMainFrom(main);
     this.mainObserver = new MutationObserver(() => this.refreshMainFrom(main));
-    this.mainObserver.observe(main, { childList: true, subtree: true, characterData: true });
+    this.mainObserver.observe(main, { childList: true });
     this.scheduleDelay();
+  }
+
+  /** Called from `RouterOutlet` activate when a routed component is attached. */
+  notifyOutletActivated(): void {
+    if (!this.isBrowser) {
+      return;
+    }
+    this.ensureStarted();
+    if (this.watchedMain) {
+      this.refreshMainFrom(this.watchedMain);
+    } else {
+      this.mainHasContent.set(true);
+    }
   }
 
   private ensureStarted(): void {
@@ -88,6 +103,10 @@ export class RouteContentLoadingService {
     if (!this.isBrowser) {
       return;
     }
+    if (this.watchedMain) {
+      this.refreshMainFrom(this.watchedMain);
+      return;
+    }
     const main = document.querySelector('app-site-shell main');
     if (main instanceof HTMLElement) {
       this.refreshMainFrom(main);
@@ -95,7 +114,7 @@ export class RouteContentLoadingService {
   }
 
   private refreshMainFrom(main: HTMLElement): void {
-    this.mainHasContent.set(mainHtmlHasRouteContent(main.innerHTML));
+    this.mainHasContent.set(mainElementHasRouteContent(main));
   }
 
   private scheduleDelay(): void {
