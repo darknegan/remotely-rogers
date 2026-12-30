@@ -295,13 +295,14 @@ a {
   letter-spacing: -0.015em;
 }
 
-/* Reserve display line-box height through web font swap (home hero is three lines @ 390). */
-.rr-display--lines-3 {
-  min-height: calc(3 * 1.02em);
+.rr-display--section {
+  font-family: var(--rr-font-display-section);
 }
 
-.rr-display--lines-2 {
-  min-height: calc(2 * 1.12em);
+@media (max-width: 480px) {
+  .rr-display--contact {
+    max-width: 280px;
+  }
 }
 
 .rr-display--fit {
