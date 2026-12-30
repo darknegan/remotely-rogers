@@ -3,52 +3,37 @@ import { Router, Routes, UrlTree } from '@angular/router';
 
 import { cabinExistsGuard } from './core/seo/cabin-exists.guard';
 import { notFoundStatusGuard } from './core/seo/not-found-status.guard';
-import { Activities } from './features/content/activities/activities';
-import { Recommendations } from './features/content/recommendations/recommendations';
-import { Reviews } from './features/content/reviews/reviews';
-import { WorkStays } from './features/content/work-stays/work-stays';
-import { Contact } from './features/contact/contact';
-import { Foundations } from './features/foundations/foundations';
-import { CabinDetail } from './features/cabins/cabin-detail';
-import { CabinListing } from './features/cabins/cabin-listing';
-import { BookingLayout } from './features/group-booking/layout/booking-layout';
-import { GroupBookingShell } from './features/group-booking/shell/shell';
-import { Home } from './features/home/home';
-import { NotFound } from './features/not-found/not-found';
 
 function redirectToCabinsGroup(): UrlTree {
   return inject(Router).createUrlTree(['/cabins'], { fragment: 'group' });
 }
 
-/**
- * Prerendered marketing routes use eager `component` imports so client hydration
- * matches server HTML without waiting on lazy `loadComponent` chunks.
- */
 export const routes: Routes = [
   {
     path: '',
-    component: Home,
+    loadComponent: () => import('./features/home/home').then((m) => m.Home),
   },
   {
     path: 'cabins',
-    component: CabinListing,
+    loadComponent: () => import('./features/cabins/cabin-listing').then((m) => m.CabinListing),
   },
   {
     path: 'cabins/:slug',
     canActivate: [cabinExistsGuard],
-    component: CabinDetail,
+    loadComponent: () => import('./features/cabins/cabin-detail').then((m) => m.CabinDetail),
   },
   {
     path: 'activities',
-    component: Activities,
+    loadComponent: () => import('./features/content/activities/activities').then((m) => m.Activities),
   },
   {
     path: 'recommendations',
-    component: Recommendations,
+    loadComponent: () =>
+      import('./features/content/recommendations/recommendations').then((m) => m.Recommendations),
   },
   {
     path: 'work-stays',
-    component: WorkStays,
+    loadComponent: () => import('./features/content/work-stays/work-stays').then((m) => m.WorkStays),
   },
   {
     path: 'multi-cabin',
@@ -57,11 +42,11 @@ export const routes: Routes = [
   },
   {
     path: 'contact',
-    component: Contact,
+    loadComponent: () => import('./features/contact/contact').then((m) => m.Contact),
   },
   {
     path: 'preview/foundations',
-    component: Foundations,
+    loadComponent: () => import('./features/foundations/foundations').then((m) => m.Foundations),
   },
   { path: 'preview/activities', redirectTo: 'activities', pathMatch: 'full' },
   { path: 'preview/recommendations', redirectTo: 'recommendations', pathMatch: 'full' },
@@ -73,15 +58,17 @@ export const routes: Routes = [
   },
   {
     path: 'preview/reviews',
-    component: Reviews,
+    loadComponent: () => import('./features/content/reviews/reviews').then((m) => m.Reviews),
   },
   {
     path: 'group-booking',
-    component: BookingLayout,
+    loadComponent: () =>
+      import('./features/group-booking/layout/booking-layout').then((m) => m.BookingLayout),
     children: [
       {
         path: '',
-        component: GroupBookingShell,
+        loadComponent: () =>
+          import('./features/group-booking/shell/shell').then((m) => m.GroupBookingShell),
       },
       {
         path: 'checkout',
@@ -111,13 +98,13 @@ export const routes: Routes = [
   {
     path: 'not-found',
     canActivate: [notFoundStatusGuard],
-    component: NotFound,
+    loadComponent: () => import('./features/not-found/not-found').then((m) => m.NotFound),
     data: { seoNotFound: true },
   },
   {
     path: '**',
     canActivate: [notFoundStatusGuard],
-    component: NotFound,
+    loadComponent: () => import('./features/not-found/not-found').then((m) => m.NotFound),
     data: { seoNotFound: true },
   },
 ];
