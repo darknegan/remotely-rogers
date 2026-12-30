@@ -2,8 +2,7 @@ import { bootstrapApplication } from '@angular/platform-browser';
 
 import { appConfig } from '../../app.config';
 import { App } from '../../app';
-import { routes } from '../../app.routes';
-import { prefetchPrerenderRouteChunk } from './prefetch-prerender-route';
+import { defaultClientPrefetch } from './client-boot-prefetch';
 
 export type ClientBootDeps = {
   pathname: string;
@@ -27,7 +26,9 @@ export async function runClientBoot(): Promise<void> {
   }
   await runClientBootWith({
     pathname: window.location.pathname,
-    prefetch: (pathname) => prefetchPrerenderRouteChunk(pathname, routes),
+    prefetch: async (pathname) => {
+      await defaultClientPrefetch(pathname);
+    },
     bootstrapApp: () => bootstrapApplication(App, appConfig),
   });
 }

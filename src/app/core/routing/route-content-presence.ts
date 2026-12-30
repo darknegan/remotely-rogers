@@ -1,6 +1,11 @@
 /** Selector for the in-main route loader (must be excluded from content detection). */
 export const ROUTE_CONTENT_LOADER_SELECTOR = 'app-route-content-loader';
 
+/** True when the served HTML includes Angular transfer state from prerender/SSR. */
+export function documentHasPrerenderState(doc: Document): boolean {
+  return !!doc.querySelector('script#ng-state[type="application/json"]');
+}
+
 /** Minimum non-outlet markup in `<main>` before we treat route content as present. */
 export const ROUTE_CONTENT_PRESENCE_MIN_CHARS = 80;
 
@@ -71,8 +76,5 @@ export function shouldShowRouteContentLoader(input: RouteContentLoaderInputs): b
   if (!input.delayElapsed) {
     return false;
   }
-  if (input.navigating) {
-    return true;
-  }
-  return !input.initialNavigationDone;
+  return true;
 }

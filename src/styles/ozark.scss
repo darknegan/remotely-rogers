@@ -295,6 +295,15 @@ a {
   letter-spacing: -0.015em;
 }
 
+/* Reserve display line-box height through web font swap (home hero is three lines @ 390). */
+.rr-display--lines-3 {
+  min-height: calc(3 * 1.02em);
+}
+
+.rr-display--lines-2 {
+  min-height: calc(2 * 1.12em);
+}
+
 .rr-display--fit {
   min-width: 0;
   max-width: 100%;

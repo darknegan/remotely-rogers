@@ -1,3 +1,13 @@
+:host {
+  display: block;
+}
+
+.rr-shell {
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+}
+
 .rr-shell__main-wrap {
   position: relative;
   flex: 1;
@@ -5,6 +15,14 @@
   flex-direction: column;
 }
 
+.rr-shell__main-wrap--reserve {
+  min-height: calc(100dvh - var(--rr-header-h) - 7.5rem);
+}
+
 .rr-shell__main-wrap--loading {
   min-height: min(52vh, 28rem);
+}
+
+.rr-site-footer--deferred {
+  visibility: hidden;
 }

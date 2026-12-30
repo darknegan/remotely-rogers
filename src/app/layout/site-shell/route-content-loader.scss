@@ -5,8 +5,8 @@
   justify-content: center;
   gap: 1.25rem;
   padding: 3rem 1.5rem;
-  font-family: var(--rr-font-ui);
-  color: var(--rr-walnut-ink);
+  font-family: var(--rr-font-sans);
+  color: var(--rr-walnut);
 }
 
 .rr-route-content-loader--overlay {
@@ -14,7 +14,7 @@
   inset: 0;
   z-index: 2;
   min-height: min(52vh, 28rem);
-  background: var(--rr-ground, var(--rr-limestone));
+  background: var(--rr-limestone);
 }
 
 .rr-route-content-loader__mark {
@@ -30,7 +30,7 @@
   font-weight: 600;
   letter-spacing: 0.2em;
   text-transform: uppercase;
-  color: var(--rr-bark);
+  color: var(--rr-muted);
 }
 
 @keyframes rr-route-content-loader-spin {
@@ -43,10 +43,6 @@
   .rr-route-content-loader__mark {
     animation: none;
     border-top-color: var(--rr-brass);
-    background: repeating-linear-gradient(
-      135deg,
-      rgba(62, 44, 34, 0.25) 0 1.5px,
-      transparent 1.5px 6px
-    );
+    background: var(--rr-hatch);
   }
 }

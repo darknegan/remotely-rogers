@@ -43,6 +43,11 @@ export class RouteContentLoadingService {
     }),
   );
 
+  /** Holds footer position on CSR shells until routed content mounts. */
+  readonly reserveMainShell = computed(
+    () => this.isBrowser && !this.mainHasContent() && !this.suppressForHydratedPrerender(),
+  );
+
   /** Attach after site shell `<main>` exists (browser only). */
   watchMainElement(main: HTMLElement): void {
     if (!this.isBrowser) {
@@ -58,7 +63,7 @@ export class RouteContentLoadingService {
     this.refreshMainFrom(main);
     this.mainObserver = new MutationObserver(() => this.refreshMainFrom(main));
     this.mainObserver.observe(main, { childList: true });
-    this.scheduleDelay();
+    this.resetAndScheduleDelay();
   }
 
   /** Called from `RouterOutlet` activate when a routed component is attached. */
@@ -84,7 +89,7 @@ export class RouteContentLoadingService {
       if (event instanceof NavigationStart) {
         this.suppressForHydratedPrerender.set(false);
         this.navigating.set(true);
-        this.scheduleDelay();
+        this.resetAndScheduleDelay();
       } else if (
         event instanceof NavigationEnd ||
         event instanceof NavigationCancel ||
@@ -99,9 +104,7 @@ export class RouteContentLoadingService {
     });
 
     this.destroyRef.onDestroy(() => {
-      if (this.delayTimer) {
-        clearTimeout(this.delayTimer);
-      }
+      this.clearDelayTimer();
       this.mainObserver?.disconnect();
     });
   }
@@ -124,11 +127,21 @@ export class RouteContentLoadingService {
     this.mainHasContent.set(mainElementHasRouteContent(main));
   }
 
-  private scheduleDelay(): void {
-    if (this.delayElapsed() || !this.isBrowser) {
-      return;
-    }
+  private resetAndScheduleDelay(): void {
+    this.clearDelayTimer();
+    this.delayElapsed.set(false);
+    this.scheduleDelay();
+  }
+
+  private clearDelayTimer(): void {
     if (this.delayTimer) {
+      clearTimeout(this.delayTimer);
+      this.delayTimer = null;
+    }
+  }
+
+  private scheduleDelay(): void {
+    if (!this.isBrowser) {
       return;
     }
     this.delayTimer = setTimeout(() => {

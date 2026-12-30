@@ -31,7 +31,7 @@
   --rr-radius-sm: 0px;
   --rr-shadow: 0 20px 50px rgba(62, 44, 34, 0.1);
   --rr-font: 'Spectral', Georgia, 'Times New Roman', serif;
-  --rr-font-display: 'Young Serif', Georgia, serif;
+  --rr-font-display: 'Young Serif', 'Young Serif Fallback', Georgia, serif;
   --rr-font-sans: 'Archivo', system-ui, sans-serif;
 
   /* Marketing Site DS tokens used by the checkout redesign (only the ones the repo lacked). */

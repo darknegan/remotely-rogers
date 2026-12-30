@@ -1,0 +1,9 @@
+/* Metrics-tuned local fallback so Young Serif swap does not change line count. */
+@font-face {
+  font-family: 'Young Serif Fallback';
+  src: local('Georgia');
+  size-adjust: 94%;
+  ascent-override: 88%;
+  descent-override: 22%;
+  line-gap-override: 0%;
+}
