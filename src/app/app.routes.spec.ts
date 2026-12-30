@@ -1,9 +1,18 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router, UrlTree } from '@angular/router';
 import { describe, expect, it, beforeEach } from 'vitest';
 
 import { routes } from './app.routes';
 import { SITE_LINKS } from './core/content/site-nav';
+import { getPrefetchLoadersForPath } from './core/routing/prefetch-prerender-route';
+
+const prerenderRoutesFile = path.join(
+  path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..'),
+  'tools/prerender-routes.txt',
+);
 
 function runRedirect(path: string): UrlTree {
   const route = routes.find((entry) => entry.path === path);
@@ -32,5 +41,24 @@ describe('app routes', () => {
 
   it('does not expose Multi-Cabin in primary nav links', () => {
     expect(SITE_LINKS.some((link) => link.path === '/multi-cabin')).toBe(false);
+  });
+
+  it('maps every prerender route to a client prefetch loader', () => {
+    const lines = fs
+      .readFileSync(prerenderRoutesFile, 'utf8')
+      .split('\n')
+      .map((l) => l.trim())
+      .filter(Boolean);
+
+    for (const routePath of lines) {
+      expect(
+        getPrefetchLoadersForPath(routePath, routes).length,
+        `expected prefetch for ${routePath}`,
+      ).toBeGreaterThan(0);
+    }
+  });
+
+  it('does not prefetch unknown paths that only match the catch-all', () => {
+    expect(getPrefetchLoadersForPath('/this-route-does-not-exist', routes)).toEqual([]);
   });
 });

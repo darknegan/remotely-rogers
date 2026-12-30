@@ -77,6 +77,7 @@ export const routes: Routes = [
             (m) => m.CheckoutPage,
           ),
       },
+      // Details and review are part of the single checkout page now; keep old links working.
       { path: 'checkout/guest', redirectTo: 'checkout', pathMatch: 'full' },
       { path: 'checkout/review', redirectTo: 'checkout', pathMatch: 'full' },
       {
