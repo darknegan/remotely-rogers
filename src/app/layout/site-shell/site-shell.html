@@ -2,7 +2,14 @@
   @if (showChrome()) {
     <app-site-header />
   }
-  <main>
+  <main
+    #mainEl
+    class="rr-shell__main"
+    [attr.aria-busy]="showRouteLoader() ? 'true' : null"
+  >
+    @if (showRouteLoader()) {
+      <app-route-content-loader />
+    }
     <ng-content />
   </main>
   @if (showChrome()) {
