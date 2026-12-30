@@ -1,6 +1,3 @@
-import { bootstrapApplication } from '@angular/platform-browser';
-import { appConfig } from './app/app.config';
-import { App } from './app/app';
+import { runClientBoot } from './app/core/routing/client-boot';
 
-bootstrapApplication(App, appConfig)
-  .catch((err) => console.error(err));
+runClientBoot().catch((err) => console.error(err));

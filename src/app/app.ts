@@ -4,6 +4,7 @@ import { NavigationEnd, Router, RouterOutlet } from '@angular/router';
 import { filter, map, startWith } from 'rxjs';
 
 import { useCustomGroupBookingShell } from './core/booking/booking-group-flow';
+import { RouteContentLoadingService } from './core/routing/route-content-loading.service';
 import { SiteShell } from './layout/site-shell/site-shell';
 
 @Component({
@@ -14,6 +15,11 @@ import { SiteShell } from './layout/site-shell/site-shell';
 })
 export class App {
   private readonly router = inject(Router);
+  private readonly routeContentLoading = inject(RouteContentLoadingService);
+
+  onRouteActivated(): void {
+    this.routeContentLoading.notifyOutletActivated();
+  }
   readonly showChrome = toSignal(
     this.router.events.pipe(
       filter((event): event is NavigationEnd => event instanceof NavigationEnd),

@@ -2,9 +2,21 @@
   @if (showChrome()) {
     <app-site-header />
   }
-  <main>
-    <ng-content />
-  </main>
+  <div
+    class="rr-shell__main-wrap"
+    [class.rr-shell__main-wrap--loading]="showRouteLoader()"
+  >
+    <main
+      #mainEl
+      class="rr-shell__main"
+      [attr.aria-busy]="showRouteLoader() ? 'true' : null"
+    >
+      <ng-content />
+    </main>
+    @if (showRouteLoader()) {
+      <app-route-content-loader class="rr-route-content-loader--overlay" />
+    }
+  </div>
   @if (showChrome()) {
     <app-site-footer />
   }

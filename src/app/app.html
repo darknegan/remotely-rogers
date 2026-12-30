@@ -1,3 +1,3 @@
 <app-site-shell [showChrome]="showChrome()">
-  <router-outlet />
+  <router-outlet (activate)="onRouteActivated()" />
 </app-site-shell>
