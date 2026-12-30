@@ -1,0 +1,27 @@
+/* Metric-tuned fallback stacks so Young Serif swap does not change line count. */
+$young-serif-fallback-local:
+  local('Georgia'),
+  local('Times New Roman'),
+  local('Noto Serif'),
+  local('DejaVu Serif'),
+  local('Liberation Serif');
+
+/* Home hero clamp(40px, 6vw, 92px). */
+@font-face {
+  font-family: 'Young Serif Fallback';
+  src: $young-serif-fallback-local;
+  size-adjust: 97%;
+  ascent-override: 90%;
+  descent-override: 24%;
+  line-gap-override: 0%;
+}
+
+/* Section headings clamp(42px, 5vw, 72px). */
+@font-face {
+  font-family: 'Young Serif Fallback Section';
+  src: $young-serif-fallback-local;
+  size-adjust: 98.75%;
+  ascent-override: 90%;
+  descent-override: 24%;
+  line-gap-override: 0%;
+}

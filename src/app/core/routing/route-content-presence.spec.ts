@@ -108,4 +108,16 @@ describe('shouldShowRouteContentLoader', () => {
       }),
     ).toBe(false);
   });
+
+  it('shows on CSR when navigation completed but main is still empty', () => {
+    expect(
+      shouldShowRouteContentLoader({
+        ...base,
+        initialNavigationDone: true,
+        navigating: false,
+        mainHasContent: false,
+        delayElapsed: true,
+      }),
+    ).toBe(true);
+  });
 });

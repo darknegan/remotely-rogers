@@ -295,6 +295,16 @@ a {
   letter-spacing: -0.015em;
 }
 
+.rr-display--section {
+  font-family: var(--rr-font-display-section);
+}
+
+@media (max-width: 480px) {
+  .rr-display--contact {
+    max-width: 280px;
+  }
+}
+
 .rr-display--fit {
   min-width: 0;
   max-width: 100%;

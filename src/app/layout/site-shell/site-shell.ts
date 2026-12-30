@@ -26,6 +26,7 @@ export class SiteShell implements AfterViewInit {
   private readonly mainRef = viewChild<ElementRef<HTMLElement>>('mainEl');
 
   readonly showRouteLoader = this.routeLoading.showLoader;
+  readonly reserveMainShell = this.routeLoading.reserveMainShell;
 
   ngAfterViewInit(): void {
     const main = this.mainRef()?.nativeElement;

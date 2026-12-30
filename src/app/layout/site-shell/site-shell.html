@@ -4,6 +4,7 @@
   }
   <div
     class="rr-shell__main-wrap"
+    [class.rr-shell__main-wrap--reserve]="reserveMainShell()"
     [class.rr-shell__main-wrap--loading]="showRouteLoader()"
   >
     <main
@@ -18,6 +19,6 @@
     }
   </div>
   @if (showChrome()) {
-    <app-site-footer />
+    <app-site-footer [class.rr-site-footer--deferred]="reserveMainShell()" />
   }
 </div>

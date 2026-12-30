@@ -15,6 +15,9 @@ import { mainElementHasRouteContent, shouldShowRouteContentLoader } from './rout
 /** Delay before showing loader so fast navigations never flash (~200ms). */
 export const ROUTE_CONTENT_LOADER_DELAY_MS = 200;
 
+/** Max time to defer footer / reserve shell on a stuck CSR navigation. */
+export const SHELL_HOLD_MAX_MS = 8000;
+
 @Injectable({ providedIn: 'root' })
 export class RouteContentLoadingService {
   private readonly router = inject(Router);
@@ -26,8 +29,11 @@ export class RouteContentLoadingService {
   readonly delayElapsed = signal(false);
   readonly mainHasContent = signal(false);
   readonly suppressForHydratedPrerender = signal(false);
+  /** When true, footer deferral and main reserve are released even if main is empty. */
+  readonly shellHoldReleased = signal(false);
 
   private delayTimer: ReturnType<typeof setTimeout> | null = null;
+  private shellHoldTimer: ReturnType<typeof setTimeout> | null = null;
   private mainObserver: MutationObserver | null = null;
   private watchedMain: HTMLElement | null = null;
   private started = false;
@@ -43,6 +49,15 @@ export class RouteContentLoadingService {
     }),
   );
 
+  /** Holds footer position on CSR shells until routed content mounts. */
+  readonly reserveMainShell = computed(
+    () =>
+      this.isBrowser &&
+      !this.shellHoldReleased() &&
+      !this.mainHasContent() &&
+      !this.suppressForHydratedPrerender(),
+  );
+
   /** Attach after site shell `<main>` exists (browser only). */
   watchMainElement(main: HTMLElement): void {
     if (!this.isBrowser) {
@@ -53,12 +68,14 @@ export class RouteContentLoadingService {
     if (mainElementHasRouteContent(main)) {
       this.suppressForHydratedPrerender.set(true);
       this.mainHasContent.set(true);
+      this.shellHoldReleased.set(true);
     }
     this.mainObserver?.disconnect();
     this.refreshMainFrom(main);
     this.mainObserver = new MutationObserver(() => this.refreshMainFrom(main));
     this.mainObserver.observe(main, { childList: true });
-    this.scheduleDelay();
+    this.resetAndScheduleDelay();
+    this.armShellHoldTimer();
   }
 
   /** Called from `RouterOutlet` activate when a routed component is attached. */
@@ -72,6 +89,13 @@ export class RouteContentLoadingService {
     } else {
       this.mainHasContent.set(true);
     }
+    this.releaseShellHold();
+  }
+
+  /** Test hook: force-release footer deferral / main reserve. */
+  releaseShellHold(): void {
+    this.shellHoldReleased.set(true);
+    this.clearShellHoldTimer();
   }
 
   private ensureStarted(): void {
@@ -83,8 +107,10 @@ export class RouteContentLoadingService {
     this.router.events.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((event) => {
       if (event instanceof NavigationStart) {
         this.suppressForHydratedPrerender.set(false);
+        this.shellHoldReleased.set(false);
         this.navigating.set(true);
-        this.scheduleDelay();
+        this.resetAndScheduleDelay();
+        this.armShellHoldTimer();
       } else if (
         event instanceof NavigationEnd ||
         event instanceof NavigationCancel ||
@@ -94,14 +120,16 @@ export class RouteContentLoadingService {
         if (event instanceof NavigationEnd) {
           this.initialNavigationDone.set(true);
         }
+        if (event instanceof NavigationCancel || event instanceof NavigationError) {
+          this.releaseShellHold();
+        }
         this.refreshMainPresence();
       }
     });
 
     this.destroyRef.onDestroy(() => {
-      if (this.delayTimer) {
-        clearTimeout(this.delayTimer);
-      }
+      this.clearDelayTimer();
+      this.clearShellHoldTimer();
       this.mainObserver?.disconnect();
     });
   }
@@ -121,19 +149,51 @@ export class RouteContentLoadingService {
   }
 
   private refreshMainFrom(main: HTMLElement): void {
-    this.mainHasContent.set(mainElementHasRouteContent(main));
+    const has = mainElementHasRouteContent(main);
+    this.mainHasContent.set(has);
+    if (has) {
+      this.releaseShellHold();
+    }
+  }
+
+  private resetAndScheduleDelay(): void {
+    this.clearDelayTimer();
+    this.delayElapsed.set(false);
+    this.scheduleDelay();
+  }
+
+  private clearDelayTimer(): void {
+    if (this.delayTimer) {
+      clearTimeout(this.delayTimer);
+      this.delayTimer = null;
+    }
   }
 
   private scheduleDelay(): void {
-    if (this.delayElapsed() || !this.isBrowser) {
-      return;
-    }
-    if (this.delayTimer) {
+    if (!this.isBrowser) {
       return;
     }
     this.delayTimer = setTimeout(() => {
       this.delayElapsed.set(true);
       this.delayTimer = null;
     }, ROUTE_CONTENT_LOADER_DELAY_MS);
+  }
+
+  private armShellHoldTimer(): void {
+    this.clearShellHoldTimer();
+    if (!this.isBrowser || this.shellHoldReleased()) {
+      return;
+    }
+    this.shellHoldTimer = setTimeout(() => {
+      this.releaseShellHold();
+      this.shellHoldTimer = null;
+    }, SHELL_HOLD_MAX_MS);
+  }
+
+  private clearShellHoldTimer(): void {
+    if (this.shellHoldTimer) {
+      clearTimeout(this.shellHoldTimer);
+      this.shellHoldTimer = null;
+    }
   }
 }
