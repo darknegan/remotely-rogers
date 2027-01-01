@@ -9,6 +9,16 @@
     "binding": "ASSETS",
     "run_worker_first": ["/api/*"]
   },
+  "vars": {
+    "INQUIRY_FROM_EMAIL": "website@remotelyrogers.com"
+  },
+  // Contact and Work Stays messages. Needs Email Sending set up in Cloudflare: docs/INQUIRY-EMAIL.md.
+  "send_email": [
+    {
+      "name": "INQUIRY_EMAIL",
+      "destination_address": "Jeff@remotelyrogers.com"
+    }
+  ],
   "kv_namespaces": [
     {
       "binding": "BOOKING_STATE",

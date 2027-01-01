@@ -26,6 +26,10 @@ export interface BookingWorkerEnv {
   TURNSTILE_SECRET_KEY?: string;
   /** Comma-separated hostnames allowed in Turnstile siteverify responses (plus built-in defaults). */
   TURNSTILE_ALLOWED_HOSTNAMES?: string;
+  /** Cloudflare Email Service binding for website inquiries (see wrangler `send_email`). */
+  INQUIRY_EMAIL?: SendEmail;
+  /** Sender of inquiry emails. Its domain must be set up for Email Sending in Cloudflare. */
+  INQUIRY_FROM_EMAIL?: string;
 }
 
 export interface ResolvedCabinProduct {
