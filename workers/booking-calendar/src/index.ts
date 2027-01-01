@@ -14,6 +14,7 @@ import {
 } from './booking-status-token';
 import { BookingmoodClient, HttpError, requireBookingmoodClient } from './bookingmood-client';
 import { createChannelBookingCheckout } from './channel-checkout';
+import { sendInquiry } from './inquiry';
 import { readJsonObjectBody } from './read-json-body';
 import { responseErrorForClient, GENERIC_SERVICE_UNAVAILABLE } from './safe-client-error';
 import {
@@ -322,6 +323,22 @@ export default {
           ...result,
           ...(statusToken ? { statusToken } : {}),
         });
+      }
+
+      if (url.pathname === '/api/inquiry' && request.method === 'POST') {
+        const origin = request.headers.get('Origin') ?? '';
+        if (origin !== url.origin && !isAllowedBrowserOrigin(origin)) {
+          throw new HttpError(403, 'Inquiries must be sent from the Remotely Rogers website.');
+        }
+
+        const clientKey = assertTrustedClientIp(request);
+        const rate = await enforceCheckoutRateLimit(env, clientKey, 'inquiry');
+        if (!rate.allowed) {
+          return rateLimitDeniedResponse(request, rate);
+        }
+
+        await sendInquiry(await readJsonObjectBody(request), env);
+        return json(request, { sent: true });
       }
 
       if (url.pathname === '/api/bookingmood/webhook' && request.method === 'POST') {
